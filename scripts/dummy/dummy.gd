@@ -3,9 +3,16 @@
 ## heavies (stays down, then kips up), death (stays down, then gets up with
 ## full HP). Every hit also jolts the upper body (HitJolt, procedural): away
 ## from the blow when standing, a crunch when lying on its back, where hits
-## deal damage without a new clip. Hits during a get-up interrupt it. It never
-## attacks. Hitstop freezes it like the player (its AnimationTree is advanced
-## manually, the jolt holds).
+## deal damage without a new clip. Hits during a get-up interrupt it.
+## Hitstop freezes it like the player (its AnimationTree is advanced manually,
+## the jolt holds).
+##
+## Attacking (Phase 6, `attacks_enabled`): it draws its sword and, while
+## `target` is within `aggro_range`, swings every `attack_interval` s, cycling
+## `attack_ids` (ActionData in data/actions/, slow wind-ups to read and time),
+## turning toward the target while the action's rotation is free. Its swings
+## sweep hurtboxes like the player's and emit hit_landed. A hit interrupts the
+## swing (except in hyperarmor); a deflect staggers it (`deflected_clip`).
 ##
 ## Reactions are a short queue of steps {clip, time}: each clip plays for
 ## `time` s (a non-looping clip holds its last frame), then the next one; an
@@ -15,6 +22,8 @@ class_name TrainingDummy
 extends CharacterBody3D
 
 signal hit_taken(ev: HitEvent)
+## One of its swings hit something (fan out to HitFeedback).
+signal hit_landed(ev: HitEvent)
 
 @export_range(1.0, 1000.0, 1.0) var max_hp := 200.0
 @export var idle_clip := &"ual1/Idle"
@@ -42,6 +51,25 @@ signal hit_taken(ev: HitEvent)
 ## Blend between reaction steps and back to idle (s).
 @export_range(0.0, 0.5, 0.01) var step_blend := 0.12
 @export_range(1.0, 60.0, 0.5) var gravity := 20.0
+@export_group("Attack")
+@export var attacks_enabled := false:
+	set(v):
+		attacks_enabled = v
+		if is_node_ready():
+			model.sword.visible = v
+			if not v:
+				_stop_attack(0.2)
+@export var attack_ids: Array[StringName] = [&"dummy_light", &"dummy_heavy"]
+@export_range(0.5, 10.0, 0.1) var attack_interval := 2.2
+## Swings only while the target is this close (m, centre to centre).
+@export_range(1.0, 10.0, 0.1) var aggro_range := 3.2
+## Turn rate toward the target (rad/s): idle in range, and in rotation-free windows.
+@export_range(0.0, 20.0, 0.5) var turn_speed := 5.0
+## Stagger when its swing is deflected (plays for `deflected_time` s).
+@export var deflected_clip := &"ual2/Idle_Shield_Break"
+@export_range(0.2, 3.0, 0.05) var deflected_time := 1.0
+## Who to swing at (the arena sets the player).
+var target: Node3D
 
 @onready var model: CharacterModel = $Model
 @onready var anim_tree: AnimationTree = $AnimationTree
@@ -61,6 +89,14 @@ var _step_len := 0.0
 var _on_step := Callable()
 var jolt: HitJolt
 var _chest := -1
+var runner := ActionRunner.new()
+var sweep := WeaponSweep.new()
+var actions := {}
+## Swings started and deflects suffered (smoke / HUD).
+var swings := 0
+var deflects := 0
+var _attack_i := 0
+var _attack_timer := 0.0
 
 
 func _ready() -> void:
@@ -75,6 +111,9 @@ func _ready() -> void:
 			(m as MeshInstance3D).material_override = mat
 	jolt = HitJolt.new()
 	model.skeleton.add_child(jolt)
+	actions = ActionData.load_dir()
+	model.sword.visible = attacks_enabled
+	_attack_timer = attack_interval
 	slots = AnimSlots.new(anim_tree)
 	slots.set_locomotion(idle_clip, 0.0)
 	add_to_group(&"lockable")
@@ -107,6 +146,16 @@ func is_down() -> bool:
 
 
 func take_hit(ev: HitEvent) -> void:
+	# Hyperarmor: damage and a jolt, the swing goes on (unless it kills).
+	if runner.is_open(ActionData.Win.HYPERARMOR) and hp - ev.damage > 0.0:
+		jolt.kick(ev.direction, jolt_light)
+		hits += 1
+		last_damage = ev.damage
+		hp -= ev.damage
+		_update_label()
+		hit_taken.emit(ev)
+		return
+	_stop_attack(0.0)
 	var on_back := reaction == knockdown or reaction == death or is_dead()
 	var angle := jolt_heavy if ev.tier == ActionData.Tier.HEAVY else jolt_light
 	if on_back:
@@ -151,8 +200,23 @@ func apply_hitstop(seconds: float) -> void:
 	hitstop = maxf(hitstop, seconds)
 
 
+## Its swing was deflected: the attack stops and it staggers.
+func deflected(_by: Node3D) -> void:
+	deflects += 1
+	_stop_attack(0.0)
+	jolt.kick(-global_basis.z, jolt_heavy)
+	_play_steps([{"clip": deflected_clip, "time": deflected_time}], 0.05)
+	_attack_timer = attack_interval
+
+
+func is_attacking() -> bool:
+	return runner.is_running()
+
+
 ## Restores HP and returns to idle at once.
 func reset() -> void:
+	_stop_attack(0.0)
+	_attack_timer = attack_interval
 	_refill()
 	_steps.clear()
 	reaction = &""
@@ -161,20 +225,120 @@ func reset() -> void:
 
 
 func _physics_process(delta: float) -> void:
+	var frozen := hitstop > 0.0
+	var hv := Vector3.ZERO
+	if not frozen and runner.is_running():
+		hv = _step_attack(delta)
+	velocity.x = hv.x
+	velocity.z = hv.z
 	if is_on_floor():
-		velocity = Vector3.ZERO
+		velocity.y = 0.0
 	else:
 		velocity.y -= gravity * delta
 	move_and_slide()
-	jolt.paused = hitstop > 0.0
-	if hitstop > 0.0:
+	jolt.paused = frozen
+	if frozen:
 		hitstop -= delta
 		return
 	if reaction != &"" or not _steps.is_empty() or _step_len > 0.0:
 		_step_t += delta
 		if _step_t >= _step_len:
 			_next_step(step_blend)
+	elif not runner.is_running():
+		_idle_attack(delta)
 	anim_tree.advance(delta)
+	_update_sweep()
+
+
+func _target_ok() -> bool:
+	return attacks_enabled and target != null and is_instance_valid(target) \
+			and not (target.has_method(&"is_dead") and target.call(&"is_dead")) \
+			and _flat_to_target().length() <= aggro_range
+
+
+func _flat_to_target() -> Vector3:
+	var d := target.global_position - global_position
+	d.y = 0.0
+	return d
+
+
+## Idle: face the target and swing on the timer.
+func _idle_attack(delta: float) -> void:
+	if is_dead() or not _target_ok():
+		_attack_timer = maxf(_attack_timer, attack_interval * 0.5)
+		return
+	_turn_to_target(delta)
+	_attack_timer -= delta
+	if _attack_timer > 0.0 or attack_ids.is_empty():
+		return
+	_attack_timer = attack_interval
+	var a: ActionData = actions.get(attack_ids[_attack_i % attack_ids.size()])
+	_attack_i += 1
+	if a == null:
+		return
+	var anim: Animation = anim_tree.get_animation(a.clip) if anim_tree.has_animation(a.clip) else null
+	var rec: Animation = null
+	if a.clip_rec != &"" and anim_tree.has_animation(a.clip_rec):
+		rec = anim_tree.get_animation(a.clip_rec)
+	runner.start(a, anim, rec)
+	swings += 1
+	slots.play_action(a.clip, a.blend_in, a.speed, a.clip_start)
+
+
+func _turn_to_target(delta: float) -> void:
+	var d := _flat_to_target()
+	if d.length() < 0.05:
+		return
+	var want := atan2(d.x, d.z)
+	rotation.y += clampf(angle_difference(rotation.y, want), -turn_speed * delta, turn_speed * delta)
+
+
+## One tick of the running swing; returns the horizontal root-motion velocity.
+func _step_attack(delta: float) -> Vector3:
+	var a := runner.action
+	if runner.is_open(ActionData.Win.ROTATION_FREE) and _target_ok():
+		_turn_to_target(delta)
+	var rm := runner.step(delta)
+	if runner.rec_started:
+		slots.play_action(a.clip_rec, 0.05, a.speed)
+	if runner.finished():
+		_stop_attack(a.blend_out)
+		return Vector3.ZERO
+	var hv := model.skeleton.global_basis * rm / delta
+	hv.y = 0.0
+	return hv
+
+
+func _stop_attack(fade: float) -> void:
+	if not runner.is_running():
+		return
+	runner.stop()
+	sweep.end()
+	if reaction == &"" and _steps.is_empty():
+		slots.to_locomotion(fade)
+
+
+## Casts its weapon line while the swing's HITBOX window is open (as the player).
+func _update_sweep() -> void:
+	if not runner.is_open(ActionData.Win.HITBOX):
+		if sweep.active:
+			sweep.end()
+		return
+	if not sweep.active:
+		sweep.begin()
+	var own: Array[RID] = [($Hurtbox as Hurtbox).get_rid()]
+	for h in sweep.sweep(get_world_3d().direct_space_state, model.weapon_line(), own):
+		var ev := HitEvent.new()
+		ev.attacker = self
+		ev.action = runner.action
+		ev.damage = runner.action.damage
+		ev.tier = runner.action.tier
+		ev.position = h.position
+		var to: Vector3 = (h.hurtbox as Node3D).global_position - global_position
+		to.y = 0.0
+		ev.direction = to.normalized() if to.length() > 0.01 else global_basis.z
+		(h.hurtbox as Hurtbox).receive(ev)
+		hit_landed.emit(ev)
 
 
 func _death_getup_step() -> Dictionary:

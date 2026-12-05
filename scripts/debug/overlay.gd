@@ -85,7 +85,14 @@ func _process(_delta: float) -> void:
 			player.strafe_weight, _v(player.strafe_vel), player.warp])
 	else:
 		lines.append("lock: -   (R3 / Q / middle mouse)")
+	var pg := player.perfect_guard
+	lines.append("HP %.0f   guard %s %.2f   perfect window %.3f s%s   combo hits %d%s   dodges %d" % [
+		player.hp, "ON" if player.guarding else "-", player.guard_weight, pg.window,
+		"  ACTIVE" if pg.is_active(player.clock) else "", player.combo_hits,
+		"  ESCAPE" if player.is_invulnerable() and player.current_action() != null
+			and player.current_action().id in Player.REACTIONS else "", player.dodges])
 	lines.append("RB/LMB light   RT/F/Shift+LMB heavy   B/Space roll (tap) / sprint (hold)   R3/Q/MMB lock   flick / wheel: switch")
+	lines.append("LB/RMB guard (tap just before a hit: deflect)   X/R heal   F5 dummy attacks on/off")
 	lines.append("F1/View overlay   F2 slow-mo   F3 pause   . step   F4/Menu tuning   Esc: release mouse   Alt: walk")
 	_label.text = "\n".join(lines)
 

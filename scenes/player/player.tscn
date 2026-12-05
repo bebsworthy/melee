@@ -1,11 +1,16 @@
-[gd_scene load_steps=5 format=3]
+[gd_scene load_steps=7 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/player.gd" id="1_player"]
 [ext_resource type="PackedScene" path="res://scenes/player/character_model.tscn" id="2_model"]
 [ext_resource type="Resource" path="res://data/tuning/player_tuning.tres" id="3_tuning"]
+[ext_resource type="Script" path="res://scripts/combat/hurtbox.gd" id="4_hurtbox"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.3
+height = 1.8
+
+[sub_resource type="CapsuleShape3D" id="CapsuleShape3D_hurt"]
+radius = 0.33
 height = 1.8
 
 [node name="Player" type="CharacterBody3D"]
@@ -22,3 +27,10 @@ shape = SubResource("CapsuleShape3D_body")
 [node name="Model" parent="." instance=ExtResource("2_model")]
 
 [node name="AnimationTree" type="AnimationTree" parent="."]
+
+[node name="Hurtbox" type="Area3D" parent="."]
+script = ExtResource("4_hurtbox")
+
+[node name="Shape" type="CollisionShape3D" parent="Hurtbox"]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
+shape = SubResource("CapsuleShape3D_hurt")

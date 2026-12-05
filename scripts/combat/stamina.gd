@@ -42,6 +42,16 @@ func drain(rate: float, delta: float) -> bool:
 	return value > 0.0
 
 
+## Guard damage: subtracts `cost` (never below 0, debt stays as it is) and
+## restarts the regen delay. False when the guard couldn't hold (guard break):
+## stamina would reach 0 or was already at or below it.
+func absorb(cost: float) -> bool:
+	var held := value - cost > 0.0
+	value = maxf(value - cost, minf(value, 0.0))
+	_delay = regen_delay
+	return held
+
+
 ## Advances regen. `scale` < 1 slows it (e.g. 0.2 while guarding).
 func tick(delta: float, scale := 1.0) -> void:
 	if _delay > 0.0:

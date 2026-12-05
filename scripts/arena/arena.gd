@@ -7,7 +7,9 @@
 ##   speeds, stamina drain/regen, turning, floor contact, the camera arm, and
 ##   walking up the stairs and the ramp; then rolls, backstep, buffer, time
 ##   controls, attacks on the dummy (hits, chain, heavy, hitstop, cancels) and
-##   lock-on (acquire, camera, strafe, switch, attack snap / warp, release).
+##   lock-on (acquire, camera, strafe, switch, attack snap / warp, release),
+##   then defense against the attacking dummy (flinch, block, deflect, guard
+##   break, knockdown, roll i-frames, combo escape, heal, death and respawn).
 ##   Hit grids: -- --hitgrid [--turn|--close|--footslide [--free]].
 ##   Add --shots=/abs/dir (windowed run, no --headless) to save a PNG at each stage.
 extends Node3D
@@ -21,6 +23,7 @@ extends Node3D
 var overlay: DebugOverlay
 var panel: TuningPanel
 var feedback: HitFeedback
+var hud: Hud
 
 
 func _ready() -> void:
@@ -33,6 +36,16 @@ func _ready() -> void:
 	feedback.rig = rig
 	add_child(feedback)
 	player.hit_landed.connect(feedback.play)
+	for d in [dummy, dummy2, dummy3]:
+		d.target = player
+		d.hit_landed.connect(feedback.play)
+	# The right-hand dummy swings back (F5 toggles); scripted runs start it off.
+	var scripted := "--smoke" in OS.get_cmdline_user_args() or "--hitgrid" in OS.get_cmdline_user_args()
+	dummy.attacks_enabled = not scripted
+	hud = Hud.new()
+	hud.player = player
+	hud.dummy = dummy
+	add_child(hud)
 	var ids := player.actions.keys()
 	ids.sort()
 	panel.resources = [player.tuning, rig.tuning, feedback.tuning]
@@ -55,6 +68,8 @@ func _on_panel_opened(open: bool) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
+	if event.is_action_pressed(&"debug_dummy_attack"):
+		dummy.attacks_enabled = not dummy.attacks_enabled
 	if event.is_action_pressed(&"release_mouse"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseButton and event.pressed and not panel.is_open \
@@ -150,6 +165,7 @@ func _smoke() -> void:
 	var roll := await _smoke_actions(start, fails)
 	var combat := await _smoke_combat(fails)
 	var lock := await _smoke_lock(fails)
+	var defense := await _smoke_defense(fails)
 
 	# Walk (slowest tier, least momentum) up the stairs and the ramp: the top
 	# must be reachable without a lip blocking the capsule.
@@ -162,7 +178,8 @@ func _smoke() -> void:
 
 	if fails.is_empty():
 		print("SMOKE_OK arena run=%.2f sprint=%.2f skid=%.2f lean=%.2f stamina_after_sprint=%.0f arm=%.2f %s %s stairs_y=%.2f ramp_y=%.2f" % [
-			run, sprint, skid_speed, lean, drained, arm, roll, combat + " " + lock, stairs_y, ramp_y])
+			run, sprint, skid_speed, lean, drained, arm, roll, combat + " " + lock + " " + defense,
+			stairs_y, ramp_y])
 	else:
 		print("SMOKE_FAIL arena: " + "; ".join(fails))
 	get_tree().quit(0 if fails.is_empty() else 1)
@@ -741,3 +758,235 @@ func _hspeed() -> float:
 
 func _wait(seconds: float) -> void:
 	await get_tree().create_timer(seconds, true, true).timeout
+
+
+# --- defense (Phase 6) -----------------------------------------------------------
+
+## The right dummy swings at the player standing 1.3 m in front of it:
+## unguarded light (flinch), guard held early (block), guard pressed just
+## before the hit (deflect: the dummy staggers), guard with no stamina (guard
+## break), unguarded heavy (knockdown), a roll through the swing (i-frames);
+## then synthetic hits for the combo escape, heal (and heal interrupted) and
+## death (ragdoll, respawn).
+func _smoke_defense(fails: PackedStringArray) -> String:
+	var t := player.tuning
+	var results: Array = []
+	var on_hit := func(ev: HitEvent) -> void: results.append(ev.result)
+	player.hit_taken.connect(on_hit)
+	var front := dummy.global_basis.z
+	var at := dummy.global_position + front * 1.3
+	var face := atan2(-front.x, -front.z)
+	var interval := dummy.attack_interval
+	dummy.attack_interval = 0.4
+	dummy.attacks_enabled = true
+	var light: ActionData = player.actions[&"dummy_light"]
+	var heavy: ActionData = player.actions[&"dummy_heavy"]
+	var R := HitEvent.Result
+
+	# 1. Unguarded light: flinch, damage, buffer cleared.
+	await _defense_setup(at, face, [&"dummy_light"])
+	var flinched := false
+	player.buffer.push(&"light", Vector2.ZERO)
+	var hp0 := player.hp
+	for i in 120:
+		await get_tree().physics_frame
+		flinched = flinched or player.is_action(&"flinch")
+		if not results.is_empty():
+			break
+	if results != [R.HIT] or not flinched or absf(player.hp - (hp0 - light.damage)) > 0.01 \
+			or player.buffer.has():
+		fails.append("light hit: results %s flinch %s hp %.1f (want HIT, flinch, %.1f), buffer %s" % [
+			results, flinched, player.hp, hp0 - light.damage, player.buffer.has()])
+	await _shot("7a_flinch")
+	await _wait(0.8)
+
+	# 2. Guard held well before the hit: block (stamina, chip damage).
+	await _defense_setup(at, face, [&"dummy_light"])
+	results.clear()
+	player.input_override = {"move": Vector2.ZERO, "guard": true}
+	hp0 = player.hp
+	var st0 := player.stamina.value
+	await _until(func() -> bool: return not results.is_empty(), 3.0)
+	var chip := light.damage * (1.0 - t.block_absorb)
+	if results != [R.BLOCKED] or absf(player.hp - (hp0 - chip)) > 0.01 \
+			or absf(player.stamina.value - (st0 - light.block_stamina)) > 1.0:
+		fails.append("block: results %s hp %.1f (want %.1f) stamina %.1f (want ~%.1f)" % [
+			results, player.hp, hp0 - chip, player.stamina.value, st0 - light.block_stamina])
+	await _shot("7b_block")
+	var guard_w := player.guard_weight
+	if guard_w < 0.99:
+		fails.append("guard layer weight %.2f while guarding" % guard_w)
+	player.input_override = {"move": Vector2.ZERO}
+	await _wait(0.6)
+
+	# 3. Guard pressed just before the hit: deflect, the dummy staggers.
+	await _defense_setup(at, face, [&"dummy_light"])
+	results.clear()
+	await _until(func() -> bool: return dummy.is_attacking() \
+			and dummy.runner.t >= light.hitbox_start - 0.08, 3.0)
+	player.input_override = {"move": Vector2.ZERO, "guard": true}
+	hp0 = player.hp
+	st0 = player.stamina.value
+	await _until(func() -> bool: return not results.is_empty(), 1.0)
+	await get_tree().physics_frame
+	var staggered := dummy.reaction == dummy.deflected_clip and not dummy.is_attacking()
+	if results != [R.DEFLECTED] or player.hp != hp0 or not staggered or dummy.deflects != 1:
+		fails.append("deflect: results %s hp %.1f (want %.1f) dummy staggered %s deflects %d" % [
+			results, player.hp, hp0, staggered, dummy.deflects])
+	await _shot("7c_deflect")
+	player.input_override = {"move": Vector2.ZERO}
+	await _wait(1.0)
+
+	# 4. Guard with almost no stamina vs the heavy: guard break.
+	await _defense_setup(at, face, [&"dummy_heavy"])
+	results.clear()
+	player.input_override = {"move": Vector2.ZERO, "guard": true}
+	await _wait(0.3)
+	player.stamina.value = 10.0
+	var broke := false
+	for i in 240:
+		await get_tree().physics_frame
+		player.stamina.value = minf(player.stamina.value, 10.0)
+		broke = broke or player.is_action(&"guard_break")
+		if not results.is_empty():
+			break
+	await get_tree().physics_frame
+	broke = broke or player.is_action(&"guard_break")
+	if results != [R.GUARD_BREAK] or not broke:
+		fails.append("guard break: results %s, guard_break action %s" % [results, broke])
+	await _shot("7d_guard_break")
+	player.input_override = {"move": Vector2.ZERO}
+	await _until(func() -> bool: return not dummy.is_attacking(), 3.0)
+	await _wait(0.6)
+
+	# 5. Unguarded heavy: knockdown (with wake-up i-frames).
+	await _defense_setup(at, face, [&"dummy_heavy"])
+	results.clear()
+	hp0 = player.hp
+	var knocked := false
+	var wake_iframes := false
+	for i in 300:
+		await get_tree().physics_frame
+		knocked = knocked or player.is_action(&"knockdown")
+		wake_iframes = wake_iframes or (player.is_action(&"knockdown") and player.is_invulnerable())
+		if knocked and not player.is_action(&"knockdown"):
+			break
+	if results != [R.HIT] or not knocked or not wake_iframes \
+			or absf(player.hp - (hp0 - heavy.damage)) > 0.01:
+		fails.append("heavy hit: results %s knockdown %s iframes %s hp %.1f (want %.1f)" % [
+			results, knocked, wake_iframes, player.hp, hp0 - heavy.damage])
+	await _wait(0.4)
+
+	# 6. Roll sideways as the light comes in: i-frames, no damage.
+	await _defense_setup(at, face, [&"dummy_light"])
+	results.clear()
+	hp0 = player.hp
+	var dodges0 := player.dodges
+	await _until(func() -> bool: return dummy.is_attacking() \
+			and dummy.runner.t >= light.hitbox_start - 0.04, 3.0)
+	await _tap(Vector2(-1, 0))
+	await _until(func() -> bool: return not dummy.is_attacking(), 2.0)
+	if not results.is_empty() or player.hp != hp0:
+		fails.append("roll through swing: hit %s hp %.1f (want no hit)" % [results, player.hp])
+	var dodged := player.dodges - dodges0
+	dummy.attacks_enabled = false
+	dummy.attack_interval = interval
+	player.input_override = {"move": Vector2.ZERO}
+	await _wait(0.5)
+
+	# 7. Combo escape: the Nth hit in a row gets an invulnerable reaction.
+	await _reset(at, face)
+	player.hp = t.hp_max
+	var escape_ok := true
+	for n in t.combo_escape_hits:
+		var ev := _hit_event(light)
+		player.take_hit(ev)
+		await get_tree().physics_frame
+		var want_escape := n + 1 >= t.combo_escape_hits
+		if player.combo_hits != n + 1 or player.is_invulnerable() != want_escape:
+			escape_ok = false
+			fails.append("combo escape: hit %d combo %d invulnerable %s (want %d, %s)" % [
+				n + 1, player.combo_hits, player.is_invulnerable(), n + 1, want_escape])
+		await _wait(0.1)
+	await _wait(1.0)
+
+	# 8. Heal: +flask_heal, one flask; interrupted before the drink: no flask used.
+	await _reset(at + front * 2.0, face)
+	player.hp = 40.0
+	player.flasks = t.flask_count
+	await _tick_input({"heal": true})
+	await _wait(1.4)
+	var healed := player.hp
+	if absf(healed - minf(40.0 + t.flask_heal, t.hp_max)) > 0.01 or player.flasks != t.flask_count - 1:
+		fails.append("heal: hp %.1f flasks %d (want %.1f, %d)" % [healed, player.flasks,
+			minf(40.0 + t.flask_heal, t.hp_max), t.flask_count - 1])
+	await _tick_input({"heal": true})
+	await _wait(0.2)
+	player.take_hit(_hit_event(light))
+	await _wait(1.4)
+	if player.flasks != t.flask_count - 1:
+		fails.append("heal interrupted: flasks %d, want %d" % [player.flasks, t.flask_count - 1])
+
+	# 9. Death: ragdoll falls, then respawn at the start with everything refilled.
+	await _wait(0.6)
+	var respawn := t.respawn_time
+	t.respawn_time = 1.5
+	player.hp = 1.0
+	player.take_hit(_hit_event(heavy))
+	# The physical head body (modified bone poses aren't readable from here).
+	var head := player.ragdoll.get_node("PB_Head") as Node3D
+	var head0 := head.global_position.y
+	await _wait(1.0)
+	await _shot("7e_ragdoll")
+	var head1 := head.global_position.y
+	var limp := player.is_dead() and player.ragdoll.is_ragdoll() and head1 < head0 - 0.8
+	if not limp:
+		fails.append("death: dead %s ragdoll %s head y %.2f → %.2f (want a fall > 0.8 m)" % [
+			player.is_dead(), player.ragdoll.is_ragdoll(), head0, head1])
+	await _until(func() -> bool: return not player.is_dead(), 2.0)
+	await _wait(0.3)
+	var back := not player.is_dead() and player.hp == t.hp_max and player.flasks == t.flask_count \
+			and player.global_position.distance_to(Vector3.ZERO) < 0.3 and not player.ragdoll.is_ragdoll()
+	if not back:
+		fails.append("respawn: dead %s hp %.0f flasks %d at %s" % [player.is_dead(), player.hp,
+			player.flasks, player.global_position])
+	t.respawn_time = respawn
+	player.hit_taken.disconnect(on_hit)
+	return "defense=ok dodges=%d head_fall=%.2f" % [dodged, head0 - head1] if fails.is_empty() \
+			else "defense=FAIL"
+
+
+## Player in place facing the dummy, full HP and stamina; the dummy reset to
+## swing `ids` (first swing after its interval).
+func _defense_setup(at: Vector3, yaw: float, ids: Array[StringName]) -> void:
+	player.input_override = {"move": Vector2.ZERO}
+	await _until(func() -> bool: return player.state == Player.State.LOCO, 3.0)
+	await _reset(at, yaw)
+	player.hp = player.tuning.hp_max
+	player.stamina.value = player.stamina.max_value
+	dummy.attack_ids = ids
+	dummy.reset()
+
+
+func _hit_event(a: ActionData) -> HitEvent:
+	var ev := HitEvent.new()
+	ev.attacker = dummy
+	ev.victim = player
+	ev.action = a
+	ev.damage = a.damage
+	ev.tier = a.tier
+	ev.position = player.global_position + Vector3.UP
+	var d := player.global_position - dummy.global_position
+	d.y = 0.0
+	ev.direction = d.normalized()
+	return ev
+
+
+## Waits (physics ticks) until `cond` is true or `timeout` s pass; returns cond.
+func _until(cond: Callable, timeout: float) -> bool:
+	var n := int(timeout * Engine.physics_ticks_per_second)
+	for i in n:
+		if cond.call():
+			return true
+		await get_tree().physics_frame
+	return cond.call()

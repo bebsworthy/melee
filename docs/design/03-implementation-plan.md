@@ -132,15 +132,28 @@ Each phase lists the deliverable you can play. Rough sizes assume pairing with C
 
 At the end of Phase 5 the M0 prototype is complete (~8–10 working days).
 
-### Phase 6 — M1: defense and getting hit (next iteration)
+### Phase 6 — M1: defense and getting hit ✅ done 2026-12-05, Playtest 5 passed ([log](../playtests/2026-12-05-playtest-5.md)); M1 complete
 - Dummy gains a scripted attack on a timer with a readable wind-up (to test i-frames and parry timing).
 - Guard on an upper-body layer, block stamina damage, guard break, perfect-guard window at guard start (with spam penalty).
 - Player flinch/stagger by hit tier, combo-escape rule, death → ragdoll (PhysicalBoneSimulator3D), heal.
+- **Playtest 5:** "Can I read the dummy's swing and answer it with a roll, a block or a deflect?"
+- *Built (2026-12-05):*
+  - **Attacking dummy.** `TrainingDummy.attacks_enabled` (the right-hand dummy; F5 toggles; off in scripted runs). It draws its sword and swings every `attack_interval` while the player is within `aggro_range`, cycling `dummy_light` (`ual1/Sword_Attack_Standing` 0.8×, strike at 0.46 s) and `dummy_heavy` (`ual2/Sword_Heavy_A` 0.7×, strike at 0.53 s, hyperarmor). It turns toward the player while rotation is free. Its swings use the same `WeaponSweep` and emit `hit_landed` to `HitFeedback`. A hit interrupts the swing outside hyperarmor; a deflect staggers it (`Idle_Shield_Break`).
+  - **Player hurtbox and HP.** `Hurtbox.can_be_hit()` lets swings pass through i-frames without using up the swing's one hit on that target (`dodged` signal).
+  - **Hit reactions.** Unguarded light hits play `flinch` (`Hit_Chest`, pushed along the hit, roll-cancel from 0.22 s). Heavy hits play `knockdown` (`Hit_Knockback` → `KipUp`, facing the attacker, i-frames while down). Getting hit clears the buffer.
+  - **Combo escape.** The `combo_escape_hits`-th hit in a row (each landing during the previous reaction) makes its reaction invulnerable.
+  - **Guard.** Hold LB / RMB in locomotion. The legs keep walking at walk speed while `Sword_Block` @ 0.22 s is held on an `AnimSlots.add_layer` filtered Blend2 (spine_02 and below). Regen ×0.2. Front arc 140°. A block costs the attack's `block_stamina` (`Stamina.absorb`) plus 30% chip damage, with a recoil (the layer jumps to 0.4 s and plays back) and a push. Running out of stamina is a guard break (`guard_break` action, `Idle_Shield_Break`).
+  - **Perfect guard.** `PerfectGuard` (unit-tested): 0.2 s from the press; each press within 0.5 s of the last shrinks it by 0.045 s, down to 0.067 s. A deflect takes no damage or stamina and staggers the attacker.
+  - **Feedback.** `HitEvent.result` (HIT / BLOCKED / GUARD_BREAK / DEFLECTED) picks the `HitFeedback` variant: block and deflect have their own hitstop, sparks and a higher, metallic pitch.
+  - **Heal.** X / R drinks a flask (`heal`, `ual2/Consume`, rooted). HP comes back at 0.75 s; interrupted before then, no flask is used. `flask_count` 4 × `flask_heal` 45.
+  - **Death.** `Ragdoll` (a `PhysicalBoneSimulator3D` built in code: 15 capsules with cone joints, layer 6, colliding with the world only) goes limp from the current pose with a push along the killing blow. Respawn at the start after `respawn_time`, with HP, flasks and stamina refilled.
+  - **HUD.** HP, stamina, flasks, a DEFLECT / BLOCK / GUARD BREAK / YOU DIED callout, and the dummy's attack state.
+  - Values are in `player_tuning` "Defense" and "Animation" (guard pose), `feedback_tuning` "Guard", and `data/actions/{dummy_light,dummy_heavy,flinch,knockdown,guard_break,heal}.tres`.
 
 ### Later
 Running/rolling attacks, charged heavy, a real enemy with AI, SFX/VFX pass, foot IK and head look-at, riposte/backstab.
 
 ## Open decisions (yours)
-1. **Sword only, or sword + shield?** Changes the idle, guard and parry clips. Default: sword + shield (UAL2 has the shield clips).
+1. **Sword only, or sword + shield?** Changes the idle, guard and parry clips. Default: sword + shield (UAL2 has the shield clips). *Phase 6 went sword-only for now:* there is no shield model in the repo, so the guard is `Sword_Block` and the perfect guard is a sword deflect (Lies of P / Sekiro style). A shield can be added later with the shield clip set.
 2. ~~**Buy UAL1 Pro (~$10) for strafes**, or retarget Mixamo?~~ Resolved 2026-12-05: bought the UAL1 + UAL2 Source editions (CC0), which include 8-way walk and jog. See [05-ual-source-catalog.md](05-ual-source-catalog.md).
 3. **"Ragdoll"**: is death/hit ragdoll physics enough, or do you want an active ragdoll (physics-driven body that follows animation, à la TABS/Gang Beasts)? The plan assumes the Souls approach: animation-driven, ragdoll only on death.

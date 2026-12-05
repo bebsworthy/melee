@@ -50,3 +50,20 @@ func test_regen_scale() -> void:
 	s.value = 0.0
 	s.tick(1.0, 0.2)
 	assert_float(s.value).is_equal_approx(9.0, 1e-3)
+
+
+func test_absorb_holds_until_empty_then_breaks() -> void:
+	var s := _stamina()
+	assert_bool(s.absorb(40.0)).is_true()
+	assert_float(s.value).is_equal_approx(60.0, 1e-4)
+	assert_bool(s.absorb(60.0)).is_false()  # reaching 0 breaks the guard
+	assert_float(s.value).is_equal(0.0)
+	s.tick(0.3)
+	assert_float(s.value).is_equal(0.0)  # regen delay restarted
+
+
+func test_absorb_keeps_debt() -> void:
+	var s := _stamina()
+	s.value = -20.0
+	assert_bool(s.absorb(10.0)).is_false()
+	assert_float(s.value).is_equal_approx(-20.0, 1e-4)

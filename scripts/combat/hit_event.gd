@@ -3,6 +3,9 @@
 class_name HitEvent
 extends RefCounted
 
+## What the victim made of it (set in take_hit, read by HitFeedback).
+enum Result { HIT, BLOCKED, GUARD_BREAK, DEFLECTED }
+
 var attacker: Node3D
 var victim: Node3D
 var action: ActionData
@@ -12,3 +15,4 @@ var tier := ActionData.Tier.LIGHT
 var position := Vector3.ZERO
 ## Attacker → victim on the ground plane (world, normalized).
 var direction := Vector3.FORWARD
+var result := Result.HIT

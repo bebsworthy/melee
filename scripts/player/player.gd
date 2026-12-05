@@ -18,6 +18,17 @@
 ## (StrafeBlend, mixed with the free blend); sprinting runs free. Attacks snap
 ## to the target, track it while rotation is free, and their startup root
 ## motion is warped toward a striking distance. The camera frames the target.
+##
+## Defense (Phase 6): holding guard in locomotion raises the sword (an
+## upper-body layer; the legs keep walking, at walk speed). Hits from the
+## front cost stamina (block_stamina of the attack) and some chip damage;
+## running out breaks the guard. A hit within the perfect-guard window of the
+## press is deflected (PerfectGuard: no damage, the attacker staggers).
+## Unguarded hits flinch (light) or knock down (heavy), clear the buffer and
+## can be rolled out of; the Nth hit in a row is the combo escape (its
+## reaction is invulnerable). At 0 HP the body goes limp (Ragdoll) and
+## respawns at the start. Heal drinks a flask (rooted; lost if interrupted
+## before the drink).
 class_name Player
 extends CharacterBody3D
 
@@ -25,8 +36,15 @@ signal roll_tapped
 signal action_started(id: StringName)
 signal hit_landed(ev: HitEvent)
 signal lock_changed(target: Node3D)
+## Every hit that reached the player (ev.result says blocked / deflected / ...).
+signal hit_taken(ev: HitEvent)
+signal died
+signal respawned
 
-enum State { LOCO, ACTION }
+enum State { LOCO, ACTION, DEAD }
+
+## Hit reactions (actions started by take_hit, not by input).
+const REACTIONS: Array[StringName] = [&"flinch", &"knockdown", &"guard_break"]
 
 const ACTIONS_DIR := "res://data/actions"
 ## Collision layer 3: enemy capsules.
@@ -93,11 +111,44 @@ var _pending_switch := 0
 var _mouse_acc := 0.0
 var _mouse_t0 := 0
 var _mouse_cool := 0
+var hp := 100.0
+var flasks := 0
+## Guard held (locomotion only) and the upper-body layer's weight / clip time.
+var guarding := false
+var guard_weight := 0.0
+var _guard_t := 0.0
+var perfect_guard := PerfectGuard.new()
+## Gameplay clock (s): physics time, stopped during hitstop.
+var clock := 0.0
+## Hits in a row (each landing during the previous reaction) and whether the
+## current reaction is the invulnerable combo escape.
+var combo_hits := 0
+var _escape := false
+var _effect_done := false
+var _guard_was := false
+var _heal_was := false
+var _dead_t := 0.0
+var _body_layer := 0
+var _spawn := Transform3D.IDENTITY
+## Last defense outcome ("DEFLECT", "BLOCK", ...) and when (real ms), for the HUD.
+var defense_log := ""
+var defense_log_ms := 0
+## Swings dodged through i-frames (smoke / overlay).
+var dodges := 0
+var ragdoll: Ragdoll
+var jolt: HitJolt
+@onready var hurtbox: Hurtbox = $Hurtbox
 
 
 func _ready() -> void:
-	_load_actions()
+	actions = ActionData.load_dir(ACTIONS_DIR)
 	combat_log = CombatLog.new()
+	_spawn = global_transform
+	_body_layer = collision_layer
+	hp = tuning.hp_max
+	flasks = tuning.flask_count
+	perfect_guard.configure(tuning)
+	hurtbox.dodged.connect(func() -> void: dodges += 1)
 	loco = Locomotion.new(tuning, rotation.y)
 	stamina.configure(tuning)
 	stamina.value = tuning.stamina_max
@@ -112,6 +163,12 @@ func _ready() -> void:
 	loco_blend.param = "parameters/loco/free"
 	strafe_blend.param = "parameters/loco/strafe"
 	slots = AnimSlots.new(anim_tree, mix)
+	slots.add_layer("guard", tuning.guard_clip, upper_body_tracks(model.skeleton, &"spine_02"))
+	jolt = HitJolt.new()
+	model.skeleton.add_child(jolt)
+	ragdoll = Ragdoll.new()
+	model.skeleton.add_child(ragdoll)
+	ragdoll.build()
 	loco_blend.build(tuning, anim_tree, model.skeleton)
 	strafe_blend.build(tuning, anim_tree, model.skeleton)
 	tuning.changed.connect(_on_tuning_changed)
@@ -144,7 +201,25 @@ func _unhandled_input(event: InputEvent) -> void:
 			_mouse_cool = now + 300
 
 
+## Track paths ("Armature/Skeleton3D:<bone>") of `from` and every bone below it.
+static func upper_body_tracks(sk: Skeleton3D, from: StringName) -> Array:
+	var out := []
+	var root := sk.find_bone(from)
+	for i in sk.get_bone_count():
+		var b := i
+		while b >= 0 and b != root:
+			b = sk.get_bone_parent(b)
+		if b == root:
+			out.append(NodePath("Armature/Skeleton3D:" + sk.get_bone_name(i)))
+	return out
+
+
 func _physics_process(delta: float) -> void:
+	if state == State.DEAD:
+		_dead_t += delta
+		if _dead_t >= tuning.respawn_time:
+			respawn()
+		return
 	var inp := _read_input()
 	stick_raw = inp.move
 	stick = Stick.radial(stick_raw, tuning.move_inner_deadzone, tuning.move_outer_deadzone)
@@ -169,11 +244,19 @@ func _physics_process(delta: float) -> void:
 		buffer.push(&"light", move_dir)
 	if inp.heavy and not _heavy_was:
 		buffer.push(&"heavy", move_dir)
+	if inp.heal and not _heal_was:
+		buffer.push(&"heal", move_dir)
 	_light_was = inp.light
 	_heavy_was = inp.heavy
+	_heal_was = inp.heal
+	var guard_pressed: bool = inp.guard and not _guard_was
+	_guard_was = inp.guard
 	if frozen:
 		hitstop -= delta
+		jolt.paused = true
 		return
+	jolt.paused = false
+	clock += delta
 	if not roll_button.holding:
 		_sprint_locked = false
 	var want_sprint := state == State.LOCO and roll_button.holding and stick != Vector2.ZERO \
@@ -181,12 +264,13 @@ func _physics_process(delta: float) -> void:
 	sprinting = want_sprint and stamina.drain(tuning.sprint_cost, delta)
 	if want_sprint and not sprinting:
 		_sprint_locked = true
-	if not sprinting and not (state == State.ACTION and runner.action.regen_block):
-		stamina.tick(delta)
-	_since_sprint = 0.0 if sprinting else _since_sprint + delta
-
 	var prev_yaw := loco.yaw
 	_try_buffered()
+	_update_guard(inp.guard, guard_pressed, delta)
+	if not sprinting and not (state == State.ACTION and runner.action.regen_block):
+		stamina.tick(delta, tuning.guard_regen_scale if guarding else 1.0)
+	_since_sprint = 0.0 if sprinting else _since_sprint + delta
+
 	# Letting go of the stick at sprint speed skids to a stop instead of the
 	# normal stop (the sprint_stop action: braking plus the Sprint_Exit clip).
 	# Releasing button and stick together usually lets go of the button a
@@ -204,7 +288,7 @@ func _physics_process(delta: float) -> void:
 			hv = _stop_at_enemies(hv, delta)
 	else:
 		var face := _to_target() if lock_target != null and not sprinting else Vector2.ZERO
-		hv = loco.step(move_dir, inp.walk, sprinting, delta, face)
+		hv = loco.step(move_dir, inp.walk or guarding, sprinting, delta, face)
 	velocity.x = hv.x
 	velocity.z = hv.z
 	if is_on_floor():
@@ -229,6 +313,7 @@ func _physics_process(delta: float) -> void:
 	var strafe_goal := 1.0 if lock_target != null and not sprinting else 0.0
 	strafe_weight = lerpf(strafe_weight, strafe_goal, 1.0 - exp(-delta / maxf(tuning.strafe_fade, 0.001)))
 	anim_tree.set("parameters/loco/mix/blend_amount", strafe_weight)
+	slots.set_layer("guard", guard_weight, _guard_t)
 	anim_tree.advance(delta)
 	_update_sweep()
 
@@ -240,10 +325,11 @@ func _read_input() -> Dictionary:
 		return {"move": input_override.get("move", Vector2.ZERO),
 			"walk": input_override.get("walk", false), "roll": input_override.get("roll", false),
 			"light": input_override.get("light", false), "heavy": input_override.get("heavy", false),
-			"lock": input_override.get("lock", false), "switch": input_override.get("switch", sw)}
+			"lock": input_override.get("lock", false), "switch": input_override.get("switch", sw),
+			"guard": input_override.get("guard", false), "heal": input_override.get("heal", false)}
 	if not input_enabled:
 		return {"move": Vector2.ZERO, "walk": walk_toggled, "roll": false, "light": false,
-			"heavy": false, "lock": false, "switch": 0}
+			"heavy": false, "lock": false, "switch": 0, "guard": false, "heal": false}
 	# Right-stick flick (locked only; otherwise the stick turns the camera).
 	var look_x := Stick.read_actions(&"look_left", &"look_right", &"look_up", &"look_down").x
 	if absf(look_x) < tuning.switch_flick_off:
@@ -259,6 +345,8 @@ func _read_input() -> Dictionary:
 		"heavy": Input.is_action_pressed(&"attack_heavy"),
 		"lock": Input.is_action_pressed(&"lock_on"),
 		"switch": sw,
+		"guard": Input.is_action_pressed(&"guard"),
+		"heal": Input.is_action_pressed(&"heal"),
 	}
 
 
@@ -373,22 +461,20 @@ func apply_hitstop(seconds: float) -> void:
 	hitstop = maxf(hitstop, seconds)
 
 
-## I-frames: hits are ignored while true (Phase 6 hurtboxes read this).
+## I-frames (roll, knockdown wake-up, combo escape) or dead: hurtboxes let
+## swings pass through.
 func is_invulnerable() -> bool:
-	return state == State.ACTION and runner.is_open(ActionData.Win.IFRAMES)
+	return state == State.DEAD or (state == State.ACTION
+			and (runner.is_open(ActionData.Win.IFRAMES) or _escape))
 
 
-## Clears the buffered press (getting hit, Phase 5).
+func is_dead() -> bool:
+	return state == State.DEAD
+
+
+## Clears the buffered press (getting hit).
 func clear_buffer() -> void:
 	buffer.clear()
-
-
-func _load_actions() -> void:
-	for f in ResourceLoader.list_directory(ACTIONS_DIR):
-		if f.ends_with(".tres"):
-			var a := load(ACTIONS_DIR.path_join(f)) as ActionData
-			if a != null and a.id != &"":
-				actions[a.id] = a
 
 
 ## Fires the buffered press if the current state allows it and there is
@@ -403,7 +489,11 @@ func _try_buffered(ended: ActionData = null) -> void:
 	else:
 		id = ActionRules.pick(buffer.action, ended, 0.0, true)
 	var next: ActionData = actions.get(id)
-	if next == null or not stamina.can_act():
+	if id == &"heal" and flasks <= 0:
+		_log_press("heal dropped: no flasks")
+		buffer.consume()
+		return
+	if next == null or (id != &"heal" and not stamina.can_act()):
 		return  # stays buffered until it expires (stamina may come back)
 	_log_press("%s fired after %.2f s" % [buffer.action, buffer.age])
 	var press := buffer.consume()
@@ -416,6 +506,8 @@ func _log_press(text: String) -> void:
 
 
 func _start_action(action: ActionData, dir: Vector2) -> void:
+	_escape = false
+	_effect_done = false
 	if action.stamina_cost > 0.0:
 		stamina.spend(action.stamina_cost)
 	# Locked on, attacks go at the target whatever the stick says.
@@ -458,6 +550,9 @@ func _step_action(move_dir: Vector2, delta: float) -> Vector3:
 			var need := _flat_to(lock_target.global_position).length() - tuning.lock_attack_spacing
 			warp = clampf(need / rem, 0.0, tuning.lock_warp_max)
 	var rm := runner.step(delta) * warp
+	if a.effect_at > 0.0 and not _effect_done and runner.t >= a.effect_at:
+		_effect_done = true
+		_apply_effect(a)
 	if runner.rec_started:
 		slots.play_action(a.clip_rec, 0.05, a.speed)
 	var hv: Vector3
@@ -495,6 +590,7 @@ func _stop_at_enemies(hv: Vector3, delta: float) -> Vector3:
 
 func _end_action(fade: float) -> void:
 	_close_sweep()
+	_escape = false
 	runner.stop()
 	state = State.LOCO
 	if slots.is_in_action():
@@ -513,7 +609,7 @@ func _update_sweep() -> void:
 		sweep.begin()
 	var line := model.weapon_line()
 	combat_log.sample(self, line, runner.t)
-	var hits := sweep.sweep(get_world_3d().direct_space_state, line)
+	var hits := sweep.sweep(get_world_3d().direct_space_state, line, [hurtbox.get_rid()])
 	for h in hits:
 		combat_log.hit(runner.t, (h.hurtbox as Hurtbox).actor, h.position)
 		var ev := HitEvent.new()
@@ -538,5 +634,146 @@ func _close_sweep() -> void:
 
 func _on_tuning_changed() -> void:
 	stamina.configure(tuning)
+	perfect_guard.configure(tuning)
 	loco_blend.build(tuning, anim_tree, model.skeleton)
 	strafe_blend.build(tuning, anim_tree, model.skeleton)
+
+
+# --- defense, getting hit, heal, death ------------------------------------------
+
+## Guard: held in locomotion (not sprinting). A press that raises it opens the
+## perfect-guard window. The upper-body layer fades with it and plays the
+## guard clip toward the hold pose (raise, and back from a block recoil).
+func _update_guard(held: bool, pressed: bool, delta: float) -> void:
+	var was := guarding
+	guarding = held and state == State.LOCO and not sprinting
+	if guarding and not was:
+		_guard_t = tuning.guard_raise_from if guard_weight < 0.05 else _guard_t
+		if pressed:
+			perfect_guard.press(clock)
+	if not guarding:
+		perfect_guard.close()
+	var goal := 1.0 if guarding else 0.0
+	guard_weight = move_toward(guard_weight, goal, delta / maxf(tuning.guard_fade, 0.001))
+	_guard_t = move_toward(_guard_t, tuning.guard_hold_time, tuning.guard_raise_speed * delta)
+
+
+## Hurtbox entry point. Sets ev.result before HitFeedback plays it.
+func take_hit(ev: HitEvent) -> void:
+	if state == State.DEAD:
+		return
+	clear_buffer()
+	var block_cost := ev.action.block_stamina if ev.action != null else ev.damage
+	if guarding and _in_guard_arc(ev.direction):
+		if perfect_guard.is_active(clock):
+			ev.result = HitEvent.Result.DEFLECTED
+			perfect_guard.close()
+			_guard_recoil(ev.direction, 0.5)
+			if ev.attacker != null and ev.attacker.has_method(&"deflected"):
+				ev.attacker.call(&"deflected", self)
+			_log_defense("DEFLECT")
+		elif stamina.absorb(block_cost):
+			ev.result = HitEvent.Result.BLOCKED
+			_damage(ev.damage * (1.0 - tuning.block_absorb), ev)
+			if state != State.DEAD:
+				_guard_recoil(ev.direction, 1.0)
+				loco.set_velocity(ev.direction * tuning.block_push)
+				_log_defense("BLOCK")
+		else:
+			ev.result = HitEvent.Result.GUARD_BREAK
+			_damage(ev.damage * (1.0 - tuning.block_absorb), ev)
+			if state != State.DEAD:
+				_react(actions.get(&"guard_break"), ev)
+				loco.set_velocity(ev.direction * tuning.block_push)
+				_log_defense("GUARD BREAK")
+	else:
+		ev.result = HitEvent.Result.HIT
+		_damage(ev.damage, ev)
+		if state == State.DEAD:
+			pass
+		elif state == State.ACTION and runner.is_open(ActionData.Win.HYPERARMOR):
+			jolt.kick(ev.direction, 0.25)
+		else:
+			var heavy := ev.tier == ActionData.Tier.HEAVY
+			_react(actions.get(&"knockdown" if heavy else &"flinch"), ev)
+			if not heavy:
+				loco.set_velocity(ev.direction * tuning.flinch_push)
+	hit_taken.emit(ev)
+
+
+## Hit from within the guard arc in front: `dir` is attacker → player.
+func _in_guard_arc(dir: Vector3) -> bool:
+	var f := loco.forward()
+	return Vector2(-dir.x, -dir.z).normalized().dot(Vector2(f.x, f.z).normalized()) \
+			>= cos(deg_to_rad(tuning.guard_arc * 0.5))
+
+
+func _guard_recoil(dir: Vector3, amount: float) -> void:
+	_guard_t = lerpf(tuning.guard_hold_time, tuning.guard_recoil_time, amount)
+	jolt.kick(dir, 0.12 * amount)
+
+
+func _damage(amount: float, ev: HitEvent) -> void:
+	hp = maxf(hp - amount, 0.0)
+	if hp <= 0.0:
+		_die(ev.direction)
+
+
+## Starts a hit reaction; counts the hit toward the combo escape.
+func _react(a: ActionData, ev: HitEvent) -> void:
+	if a == null:
+		return
+	var in_reaction := state == State.ACTION and runner.action.id in REACTIONS
+	combo_hits = combo_hits + 1 if in_reaction else 1
+	var to_attacker := Vector2(-ev.direction.x, -ev.direction.z)
+	guarding = false
+	_start_action(a, to_attacker)
+	_escape = combo_hits >= tuning.combo_escape_hits
+	jolt.kick(ev.direction, 0.15)
+
+
+func _log_defense(text: String) -> void:
+	defense_log = text
+	defense_log_ms = Time.get_ticks_msec()
+
+
+func _apply_effect(a: ActionData) -> void:
+	if a.id == &"heal" and flasks > 0:
+		flasks -= 1
+		hp = minf(hp + tuning.flask_heal, tuning.hp_max)
+
+
+func _die(dir: Vector3) -> void:
+	if state == State.ACTION:
+		_end_action(0.0)
+	state = State.DEAD
+	_dead_t = 0.0
+	guarding = false
+	guard_weight = 0.0
+	slots.set_layer("guard", 0.0, 0.0)
+	sprinting = false
+	_set_lock(null)
+	velocity = Vector3.ZERO
+	loco.set_velocity(Vector3.ZERO)
+	collision_layer = 0
+	ragdoll.start(dir * tuning.ragdoll_push)
+	_log_defense("YOU DIED")
+	died.emit()
+
+
+## Back at the start, full HP, flasks and stamina.
+func respawn() -> void:
+	ragdoll.stop()
+	global_transform = _spawn
+	velocity = Vector3.ZERO
+	loco = Locomotion.new(tuning, _spawn.basis.get_euler().y)
+	rotation.y = loco.yaw
+	collision_layer = _body_layer
+	hp = tuning.hp_max
+	flasks = tuning.flask_count
+	stamina.value = tuning.stamina_max
+	combo_hits = 0
+	buffer.clear()
+	state = State.LOCO
+	slots.to_locomotion(0.0)
+	respawned.emit()

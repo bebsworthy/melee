@@ -74,6 +74,37 @@ extends Resource
 @export_range(0.5, 3.0, 0.05) var lock_attack_spacing := 1.1
 @export_range(1.0, 4.0, 0.05) var lock_warp_max := 1.8
 
+@export_group("Defense")
+@export_range(10.0, 1000.0, 5.0) var hp_max := 100.0
+## Guard (hold): blocks hits from within this arc in front (deg, total).
+@export_range(30.0, 360.0, 5.0) var guard_arc := 140.0
+## Stamina regen multiplier while guarding.
+@export_range(0.0, 1.0, 0.05) var guard_regen_scale := 0.2
+## Share of a blocked hit's damage the guard stops (the rest is chip damage).
+@export_range(0.0, 1.0, 0.05) var block_absorb := 0.7
+## Push back on a block (m/s, braked at the flinch rate).
+@export_range(0.0, 6.0, 0.1) var block_push := 1.6
+## Perfect guard (deflect): a hit within `window` s of the guard press is
+## deflected (no damage, no stamina, the attacker staggers). Each press within
+## `spam_reset` s of the last shrinks the window by `spam_step`, to `floor`.
+@export_range(0.0, 0.5, 0.005) var perfect_guard_window := 0.2
+@export_range(0.0, 0.3, 0.005) var perfect_guard_floor := 0.067
+@export_range(0.0, 0.2, 0.005) var perfect_guard_spam_step := 0.045
+@export_range(0.0, 2.0, 0.05) var perfect_guard_spam_reset := 0.5
+## Getting hit: light hits flinch (data/actions/flinch.tres), heavy ones knock
+## down (knockdown.tres). Push on a flinch (m/s, braked by the action).
+@export_range(0.0, 6.0, 0.1) var flinch_push := 2.0
+## Combo escape: the Nth hit in a row (each landing during the previous hit
+## reaction) makes its reaction invulnerable, so no string locks you forever.
+@export_range(2, 10, 1) var combo_escape_hits := 3
+## Flasks per life and HP each restores (heal.tres times the drink).
+@export_range(0, 20, 1) var flask_count := 4
+@export_range(0.0, 500.0, 5.0) var flask_heal := 45.0
+## Death: ragdoll push along the killing blow (m/s on the torso), then
+## respawn at the start after `respawn_time` s.
+@export_range(0.0, 10.0, 0.1) var ragdoll_push := 3.0
+@export_range(0.5, 15.0, 0.5) var respawn_time := 4.0
+
 @export_group("Animation")
 @export var idle_clip := &"ual2/Idle_Shield"
 @export var walk_clip := &"ual1/Walk"
@@ -95,6 +126,17 @@ extends Resource
 @export var lock_jog_clips: Array[StringName] = [&"custom/Jog_Fwd_Soft", &"ual1/Jog_Fwd_L",
 	&"ual1/Jog_Left", &"ual1/Jog_Bwd_L", &"ual1/Jog_Bwd", &"ual1/Jog_Bwd_R", &"ual1/Jog_Right",
 	&"ual1/Jog_Fwd_R"]
+## Guard pose: `guard_clip` held at `guard_hold_time` (clip time) on the
+## upper body (spine_02 up), raised by playing the clip from `guard_raise_from`
+## at `guard_raise_speed`. A block knocks it to `guard_recoil_time` and it
+## plays back to the hold.
+@export var guard_clip := &"ual2/Sword_Block"
+@export_range(0.0, 1.2, 0.01) var guard_hold_time := 0.22
+@export_range(0.0, 1.2, 0.01) var guard_raise_from := 0.0
+@export_range(0.0, 1.2, 0.01) var guard_recoil_time := 0.4
+@export_range(0.2, 5.0, 0.1) var guard_raise_speed := 2.0
+## Guard layer fade in / out (s).
+@export_range(0.01, 0.5, 0.01) var guard_fade := 0.08
 ## Cross-fade between free and strafe locomotion (time constant, s).
 @export_range(0.01, 0.5, 0.01) var strafe_fade := 0.12
 ## Cross-fade into locomotion after an action (s).

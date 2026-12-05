@@ -1,0 +1,17 @@
+[gd_resource type="Resource" script_class="ActionData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/action_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"knockdown"
+clip = &"ual2/Hit_Knockback"
+clip_rec = &"ual2/KipUp"
+blend_in = 0.067
+blend_out = 0.25
+duration = 2.0
+distance = 1.6
+iframes_start = 0.55
+iframes_end = 1.7
+cancel_roll_start = 1.6
+cancel_roll_end = 2.0

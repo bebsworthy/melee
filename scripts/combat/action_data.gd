@@ -64,6 +64,13 @@ const WINDOW_NAMES := ["iframes", "cancel_roll", "cancel_move", "rotation_free",
 @export var next_heavy := &""
 @export_range(0.0, 200.0, 1.0) var damage := 0.0
 @export var tier := Tier.LIGHT
+## Stamina a guard loses blocking this attack (guard break when it runs out).
+@export_range(0.0, 150.0, 1.0) var block_stamina := 0.0
+
+@export_group("Effect")
+## Action time (s) the action's effect happens (heal: the drink lands). An
+## action interrupted before then has no effect.
+@export_range(0.0, 3.0, 0.01) var effect_at := 0.0
 
 @export_group("Windows (s from action start)")
 @export_range(0.0, 3.0, 0.01) var iframes_start := 0.0
@@ -82,6 +89,17 @@ const WINDOW_NAMES := ["iframes", "cancel_roll", "cancel_move", "rotation_free",
 ## Hits don't interrupt (Phase 6: flinch ignored, damage still taken).
 @export_range(0.0, 3.0, 0.01) var hyperarmor_start := 0.0
 @export_range(0.0, 3.0, 0.01) var hyperarmor_end := 0.0
+
+
+## Every ActionData in `dir` (data/actions/ by default), by id.
+static func load_dir(dir := "res://data/actions") -> Dictionary:
+	var out := {}
+	for f in ResourceLoader.list_directory(dir):
+		if f.ends_with(".tres"):
+			var a := load(dir.path_join(f)) as ActionData
+			if a != null and a.id != &"":
+				out[a.id] = a
+	return out
 
 
 func window(w: Win) -> Vector2:

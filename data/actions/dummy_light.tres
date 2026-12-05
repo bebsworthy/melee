@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ActionData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/action_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"dummy_light"
+clip = &"ual1/Sword_Attack_Standing"
+speed = 0.8
+blend_in = 0.12
+blend_out = 0.3
+duration = 1.35
+root_motion_scale = 0.0
+face_input = false
+damage = 12.0
+block_stamina = 25.0
+rotation_free_end = 0.3
+hitbox_start = 0.46
+hitbox_end = 0.68

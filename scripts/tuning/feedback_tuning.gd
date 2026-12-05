@@ -31,3 +31,14 @@ extends Resource
 @export_range(-40.0, 6.0, 0.5) var sfx_volume_db := -6.0
 @export_range(0.3, 2.0, 0.05) var light_pitch := 1.25
 @export_range(0.3, 2.0, 0.05) var heavy_pitch := 0.8
+
+@export_group("Guard (block / deflect)")
+## Blocks and deflects freeze both sides too; a guard break plays as a heavy hit.
+@export_range(0.0, 0.4, 0.005) var block_hitstop := 0.06
+@export_range(0.0, 0.4, 0.005) var deflect_hitstop := 0.12
+@export_range(0.0, 64.0, 1.0) var block_spark_count := 18.0
+@export_range(0.0, 96.0, 1.0) var deflect_spark_count := 48.0
+## Metal-on-metal: a higher pitch than flesh hits, highest for a deflect.
+@export_range(0.3, 4.0, 0.05) var block_pitch := 1.8
+@export_range(0.3, 4.0, 0.05) var deflect_pitch := 2.6
+@export_range(0.0, 0.3, 0.005) var deflect_shake := 0.03

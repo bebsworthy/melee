@@ -49,3 +49,14 @@ func test_non_attack_without_chain_window_blocks_attacks() -> void:
 	roll.duration = 0.7
 	assert_str(ActionRules.pick(&"light", roll, 0.5)).is_equal("")
 	assert_str(ActionRules.pick(&"light", roll, 0.7, true)).is_equal("light_a")
+
+
+func test_heal_only_when_free() -> void:
+	var light := _attack(&"light_a", &"light_b", &"")
+	light.chain_start = 0.3
+	light.chain_end = 0.8
+	light.cancel_roll_start = 0.3
+	light.cancel_roll_end = 0.8
+	assert_str(ActionRules.pick(&"heal", null, 0.0)).is_equal("heal")
+	assert_str(ActionRules.pick(&"heal", light, 0.5)).is_equal("")  # no cancel into a heal
+	assert_str(ActionRules.pick(&"heal", light, 0.9, true)).is_equal("heal")

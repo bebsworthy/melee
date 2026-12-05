@@ -1,11 +1,12 @@
 ## Which action a buffered press starts, given what is running. Pure (unit
 ## tested); the Player owns the state and the action table.
 ##
-## Presses: &"roll", &"backstep", &"light", &"heavy".
+## Presses: &"roll", &"backstep", &"light", &"heavy", &"heal".
 ## Rolls need the CANCEL_TO_ROLL window; attacks need CHAIN and follow the
 ## running action's combo links (next_light / next_heavy), else start a chain.
 ## In locomotion (no action) or once an action has ended, anything goes, and
 ## an ended action's links still apply (a press in its last frames chains).
+## Heal has no cancel: only from locomotion or once the action has ended.
 class_name ActionRules
 extends RefCounted
 
@@ -30,4 +31,7 @@ static func pick(press: StringName, current: ActionData, t: float, ended := fals
 				if link != &"":
 					return link
 				return LIGHT_START if press == &"light" else HEAVY_START
+		&"heal":
+			if free:
+				return press
 	return &""

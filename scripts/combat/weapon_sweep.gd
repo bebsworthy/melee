@@ -1,7 +1,8 @@
 ## Weapon hit detection: while a HITBOX window is open, each physics tick casts
 ## rays from the previous to the current position of each point of the weapon
 ## line (arm + blade polyline), plus rays along the line itself, against
-## hurtboxes. Each target is hit once per window (swing).
+## hurtboxes. Each target is hit once per window (swing). A target in
+## i-frames isn't hit (and the swing can still catch it once they end).
 class_name WeaponSweep
 extends RefCounted
 
@@ -9,6 +10,7 @@ var mask := Hurtbox.LAYER
 var active := false
 var _prev := PackedVector3Array()
 var _hit := {}
+var _dodged := {}
 
 
 ## Starts a swing: forgets previous points and targets.
@@ -16,6 +18,7 @@ func begin() -> void:
 	active = true
 	_prev.clear()
 	_hit.clear()
+	_dodged.clear()
 
 
 func end() -> void:
@@ -52,8 +55,14 @@ func _cast(space: PhysicsDirectSpaceState3D, q: PhysicsRayQueryParameters3D, fro
 	var r := space.intersect_ray(q)
 	if r.is_empty() or not r.collider is Hurtbox:
 		return
-	var id: int = r.collider.get_instance_id()
+	var hb := r.collider as Hurtbox
+	var id: int = hb.get_instance_id()
 	if _hit.has(id):
+		return
+	if not hb.can_be_hit():
+		if not _dodged.has(id):
+			_dodged[id] = true
+			hb.dodged.emit()
 		return
 	_hit[id] = true
 	out.append({"hurtbox": r.collider, "position": r.position})

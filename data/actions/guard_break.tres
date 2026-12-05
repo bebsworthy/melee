@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ActionData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/action_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"guard_break"
+clip = &"ual2/Idle_Shield_Break"
+blend_in = 0.05
+blend_out = 0.25
+duration = 1.0
+motion = 1
+brake_decel = 10.0
+face_input = false

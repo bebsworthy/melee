@@ -1,7 +1,7 @@
 ## Turns a HitEvent into feel: hitstop on attacker and victim (per actor, not
 ## global), camera shake, pad rumble, a spark at the contact point and a
 ## placeholder impact sound (generated, no asset). Values by tier from
-## FeedbackTuning.
+## FeedbackTuning; blocks and deflects (ev.result) have their own.
 class_name HitFeedback
 extends Node3D
 
@@ -16,12 +16,26 @@ var _sound := _make_sound()
 func play(ev: HitEvent) -> void:
 	played += 1
 	var t := tuning
-	var heavy := ev.tier == ActionData.Tier.HEAVY
-	var stop := minf(t.heavy_hitstop if heavy else t.light_hitstop, t.hitstop_cap)
+	var heavy := ev.tier == ActionData.Tier.HEAVY or ev.result == HitEvent.Result.GUARD_BREAK
+	var stop := t.heavy_hitstop if heavy else t.light_hitstop
+	var shake := t.heavy_shake if heavy else t.light_shake
+	var sparks := t.heavy_spark_count if heavy else t.light_spark_count
+	var pitch := t.heavy_pitch if heavy else t.light_pitch
+	match ev.result:
+		HitEvent.Result.BLOCKED:
+			stop = t.block_hitstop
+			shake = 0.0
+			sparks = t.block_spark_count
+			pitch = t.block_pitch
+		HitEvent.Result.DEFLECTED:
+			stop = t.deflect_hitstop
+			shake = t.deflect_shake
+			sparks = t.deflect_spark_count
+			pitch = t.deflect_pitch
+	stop = minf(stop, t.hitstop_cap)
 	for actor in [ev.attacker, ev.victim]:
 		if actor != null and actor.has_method("apply_hitstop"):
 			actor.apply_hitstop(stop)
-	var shake := t.heavy_shake if heavy else t.light_shake
 	if rig != null and shake > 0.0:
 		rig.shake(shake, t.shake_time, t.shake_frequency)
 	var weak := t.heavy_rumble_weak if heavy else t.light_rumble_weak
@@ -32,8 +46,8 @@ func play(ev: HitEvent) -> void:
 	if (weak > 0.0 or strong > 0.0) and dur > 0.0 and not "--smoke" in OS.get_cmdline_user_args():
 		for pad in Input.get_connected_joypads():
 			Input.start_joy_vibration(pad, weak, strong, dur)
-	_spark(ev.position, ev.direction, int(t.heavy_spark_count if heavy else t.light_spark_count))
-	_play_sound(ev.position, t.heavy_pitch if heavy else t.light_pitch)
+	_spark(ev.position, ev.direction, int(sparks))
+	_play_sound(ev.position, pitch)
 
 
 ## Never leave a pad rumbling when the scene ends or the game quits.

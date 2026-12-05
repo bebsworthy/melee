@@ -1,0 +1,14 @@
+[gd_resource type="Resource" script_class="ActionData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/action_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"heal"
+clip = &"ual2/Consume"
+blend_in = 0.15
+blend_out = 0.25
+duration = 1.3
+root_motion_scale = 0.0
+face_input = false
+effect_at = 0.75

@@ -7,6 +7,9 @@
 ## play_action() loads the clip into whichever slot is idle and cross-fades to it,
 ## so any action can blend into any other (light A → light B → light A ...)
 ## without a hand-built state graph. The tree is advanced manually by the owner.
+##
+## add_layer() puts a filtered Blend2 over the result (e.g. an upper-body
+## guard pose): one clip whose time the owner sets each tick (set_layer).
 class_name AnimSlots
 extends RefCounted
 
@@ -18,6 +21,8 @@ var _root: AnimationNodeBlendTree
 var _xfade: AnimationNodeTransition
 var _active := LOCO  # "loco", "a" or "b"
 var _clip := ""
+## Node feeding the output (layers stack on top of it).
+var _out := "xfade"
 
 
 ## `loco_node`: the locomotion input; defaults to a single AnimationNodeAnimation
@@ -49,6 +54,38 @@ func _init(p_tree: AnimationTree, loco_node: AnimationRootNode = null) -> void:
 	tree.tree_root = _root
 	tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
 	tree.active = true
+
+
+## Adds layer `name` over everything so far: `clip`, frozen at the time given
+## to set_layer(), blended over the tracks in `filters` (NodePaths as in the
+## clips, e.g. "Armature/Skeleton3D:spine_02").
+func add_layer(name: String, clip: StringName, filters: Array) -> void:
+	var anim := AnimationNodeAnimation.new()
+	anim.animation = clip
+	_root.add_node(name + "_anim", anim)
+	_root.add_node(name + "_seek", AnimationNodeTimeSeek.new())
+	_root.add_node(name + "_hold", AnimationNodeTimeScale.new())
+	_root.connect_node(name + "_seek", 0, name + "_anim")
+	_root.connect_node(name + "_hold", 0, name + "_seek")
+	var blend := AnimationNodeBlend2.new()
+	blend.filter_enabled = true
+	for f in filters:
+		blend.set_filter_path(f, true)
+	_root.add_node(name, blend)
+	_root.disconnect_node("output", 0)
+	_root.connect_node(name, 0, _out)
+	_root.connect_node(name, 1, name + "_hold")
+	_root.connect_node("output", 0, name)
+	_out = name
+	tree.set("parameters/%s_hold/scale" % name, 0.0)
+	tree.set("parameters/%s/blend_amount" % name, 0.0)
+
+
+## Layer weight (0..1) and the clip time it shows.
+func set_layer(name: String, weight: float, time: float) -> void:
+	tree.set("parameters/%s/blend_amount" % name, weight)
+	if weight > 0.0:
+		tree.set("parameters/%s_seek/seek_request" % name, time)
 
 
 ## Single-clip locomotion (default loco node only).

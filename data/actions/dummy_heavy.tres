@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="ActionData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/action_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"dummy_heavy"
+clip = &"ual2/Sword_Heavy_A"
+clip_rec = &"ual2/Sword_Heavy_A_Rec"
+speed = 0.7
+blend_in = 0.12
+blend_out = 0.3
+duration = 2.0
+root_motion_scale = 0.5
+face_input = false
+damage = 28.0
+tier = 1
+block_stamina = 55.0
+rotation_free_end = 0.4
+hitbox_start = 0.53
+hitbox_end = 0.8
+hyperarmor_start = 0.3
+hyperarmor_end = 0.8
