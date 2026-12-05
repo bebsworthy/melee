@@ -7,12 +7,22 @@ extends Resource
 @export_group("Movement")
 ## Ground speeds (m/s).
 @export_range(0.5, 4.0, 0.05) var walk_speed := 1.8
-@export_range(2.0, 8.0, 0.05) var run_speed := 5.0
+@export_range(2.0, 8.0, 0.05) var run_speed := 4.2
 @export_range(3.0, 10.0, 0.05) var sprint_speed := 7.0
-## Stick tilt below this walks; above it runs.
-@export_range(0.1, 0.9, 0.01) var walk_threshold := 0.5
-## Seconds from standstill to run speed / from run speed to standstill.
+## Stick tilt (after the dead zone) below this walks; above it runs. High, so
+## most of the stick's travel is walking and the jog sits near full tilt.
+@export_range(0.1, 0.98, 0.01) var walk_threshold := 0.8
+## Once jogging, tilt must drop this far below the threshold to walk again
+## (stops flicker at the boundary).
+@export_range(0.0, 0.2, 0.01) var walk_hysteresis := 0.06
+## Seconds from standstill to run speed.
 @export_range(0.01, 1.0, 0.01) var accel_time := 0.2
+## Seconds from run speed to standstill when the stick is let go, also the rate
+## for dropping a tier (sprint → run, run → walk) along the same heading.
+## Slower than decel_time so stops have weight.
+@export_range(0.01, 1.0, 0.01) var stop_time := 0.3
+## Grip when changing heading (turns, reversals): seconds per run speed of
+## velocity change. Short = responsive cuts.
 @export_range(0.01, 1.0, 0.01) var decel_time := 0.1
 ## Facing smoothing time constant (s): smaller turns snappier.
 @export_range(0.01, 0.5, 0.005) var turn_time := 0.07
@@ -33,14 +43,32 @@ extends Resource
 ## Sprint drain per second.
 @export_range(0.0, 60.0, 0.5) var sprint_cost := 10.0
 
+@export_group("Sprint stop")
+## Letting go of the stick above (run + sprint) / 2 skids: braking at this rate
+## (m/s²) while this clip plays (empty = no clip, braking only).
+@export var sprint_stop_clip := &"ual1/Sprint_Exit"
+@export_range(2.0, 60.0, 0.5) var sprint_stop_decel := 18.0
+## Letting go of the stick within this long (s) after the sprint ended (button
+## released first) still skids.
+@export_range(0.0, 0.6, 0.01) var sprint_stop_grace := 0.25
+## Playback rate of the stop clip.
+@export_range(0.5, 2.0, 0.05) var sprint_stop_clip_speed := 1.3
+## The stick can cancel the skid back into movement after this long (s).
+@export_range(0.0, 1.5, 0.01) var sprint_stop_cancel_time := 0.4
+## Without input, the skid returns to idle after this long (s).
+@export_range(0.2, 2.0, 0.01) var sprint_stop_length := 1.1
+@export_range(0.0, 0.5, 0.01) var sprint_stop_fade_in := 0.1
+@export_range(0.0, 0.8, 0.01) var sprint_stop_fade_out := 0.25
+
 @export_group("Animation")
 @export var idle_clip := &"ual2/Idle_Shield"
 @export var walk_clip := &"ual1/Walk"
-@export var run_clip := &"ual1/Jog_Fwd"
+## Softened jog (half the bounce, 1.75 m steps; see 05-ual-source-catalog.md).
+@export var run_clip := &"custom/Jog_Fwd_Soft"
 @export var sprint_clip := &"ual1/Sprint"
 ## Banked jog clips, blended in by turn rate at run speed and above.
-@export var run_lean_left_clip := &"ual1/Jog_Fwd_LeanL"
-@export var run_lean_right_clip := &"ual1/Jog_Fwd_LeanR"
+@export var run_lean_left_clip := &"custom/Jog_Fwd_LeanL_Soft"
+@export var run_lean_right_clip := &"custom/Jog_Fwd_LeanR_Soft"
 ## Turn rate (rad/s) that gives full lean.
 @export_range(0.5, 10.0, 0.1) var lean_turn_rate := 3.0
 ## Lean smoothing time constant (s): larger = lazier, longer lean.

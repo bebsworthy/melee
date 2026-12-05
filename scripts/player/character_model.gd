@@ -7,6 +7,15 @@ extends Node3D
 const LIB_UAL1 := preload("res://assets/animations/UAL1_RM.glb")
 const LIB_UAL2 := preload("res://assets/animations/UAL2_RM.glb")
 ## Root-motion bone track, relative to `Body` (the mixers' root_node).
+## Our edited clips (tools/blender/soften_jog.py, CC0), one GLB per clip, merged
+## into the "custom" library: "custom/Jog_Fwd_Soft", ...
+const CUSTOM_CLIPS: Array[AnimationLibrary] = [
+	preload("res://assets/animations/UAL1_Jog_Soft_RM.glb"),
+	preload("res://assets/animations/UAL1_Jog_LeanL_Soft_RM.glb"),
+	preload("res://assets/animations/UAL1_Jog_LeanR_Soft_RM.glb"),
+]
+static var _custom_lib: AnimationLibrary
+
 const ROOT_MOTION_TRACK := ^"Armature/Skeleton3D:root"
 
 @onready var body: Node3D = $Body
@@ -16,14 +25,26 @@ const ROOT_MOTION_TRACK := ^"Armature/Skeleton3D:root"
 
 
 ## Adds the UAL libraries to a mixer and wires it to this model.
-## Clips are addressed as "ual1/Roll", "ual2/Sword_Regular_A", ...
+## Clips are addressed as "ual1/Roll", "ual2/Sword_Regular_A", "custom/Jog_Fwd_Soft", ...
 func setup_mixer(mixer: AnimationMixer) -> void:
 	if not mixer.has_animation_library(&"ual1"):
 		mixer.add_animation_library(&"ual1", LIB_UAL1)
 	if not mixer.has_animation_library(&"ual2"):
 		mixer.add_animation_library(&"ual2", LIB_UAL2)
+	if not mixer.has_animation_library(&"custom"):
+		mixer.add_animation_library(&"custom", custom_library())
 	mixer.root_node = mixer.get_path_to(body)
 	mixer.root_motion_track = ROOT_MOTION_TRACK
+
+
+## The "custom" library: every clip of CUSTOM_CLIPS, built once and shared.
+static func custom_library() -> AnimationLibrary:
+	if _custom_lib == null:
+		_custom_lib = AnimationLibrary.new()
+		for lib in CUSTOM_CLIPS:
+			for clip in lib.get_animation_list():
+				_custom_lib.add_animation(clip, lib.get_animation(clip))
+	return _custom_lib
 
 
 ## Ground speed (m/s) a root-motion clip was authored at: root travel / length.

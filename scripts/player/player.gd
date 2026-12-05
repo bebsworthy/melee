@@ -34,7 +34,12 @@ var anim_speed := 0.0
 var lean := 0.0
 ## Out of stamina mid-sprint: the button must be released before sprinting again.
 var _sprint_locked := false
-var _loco_blend: AnimationNodeBlendSpace2D
+## Phase-synced walk/run/sprint blend.
+var loco_blend := LocoBlend.new()
+## Time into the sprint-stop skid; < 0 when not skidding.
+var _skid_t := -1.0
+## Seconds since the player last sprinted (for the skid grace window).
+var _since_sprint := INF
 
 
 func _ready() -> void:
@@ -42,9 +47,8 @@ func _ready() -> void:
 	stamina.configure(tuning)
 	stamina.value = tuning.stamina_max
 	model.setup_mixer(anim_tree)
-	_loco_blend = AnimationNodeBlendSpace2D.new()
-	slots = AnimSlots.new(anim_tree, _loco_blend)
-	_rebuild_loco_blend()
+	slots = AnimSlots.new(anim_tree, loco_blend.node)
+	loco_blend.build(tuning, anim_tree, model.skeleton)
 	tuning.changed.connect(_on_tuning_changed)
 
 
@@ -69,9 +73,27 @@ func _physics_process(delta: float) -> void:
 		_sprint_locked = true
 	if not sprinting:
 		stamina.tick(delta)
+	_since_sprint = 0.0 if sprinting else _since_sprint + delta
 
 	var prev_yaw := loco.yaw
-	var hv := loco.step(_camera_relative(stick), inp.walk, sprinting, delta)
+	var hv: Vector3
+	# Letting go of the stick at sprint speed skids to a stop instead of the
+	# normal stop: a braking curve plus the Sprint_Exit clip, which the stick can
+	# cancel once the skid has bitten. Releasing button and stick together
+	# usually lets go of the button a frame or two first, so a stop shortly
+	# after sprinting still counts.
+	var from_sprint := loco.speed > (tuning.run_speed + tuning.sprint_speed) * 0.5 \
+			or (_since_sprint <= tuning.sprint_stop_grace and loco.speed > tuning.run_speed * 0.5)
+	if not is_skidding() and stick == Vector2.ZERO and from_sprint:
+		_start_skid()
+	if is_skidding():
+		_skid_t += delta
+		hv = loco.brake(tuning.sprint_stop_decel, delta)
+		var cancel := _skid_t >= tuning.sprint_stop_cancel_time and stick != Vector2.ZERO
+		if cancel or _skid_t >= tuning.sprint_stop_length:
+			_end_skid(tuning.loco_fade if cancel else tuning.sprint_stop_fade_out)
+	else:
+		hv = loco.step(_camera_relative(stick), inp.walk, sprinting, delta)
 	velocity.x = hv.x
 	velocity.z = hv.z
 	if is_on_floor():
@@ -88,7 +110,7 @@ func _physics_process(delta: float) -> void:
 	var turn_rate := angle_difference(prev_yaw, loco.yaw) / delta
 	var lean_goal := clampf(turn_rate / tuning.lean_turn_rate, -1.0, 1.0)
 	lean = lerpf(lean, lean_goal, 1.0 - exp(-delta / maxf(tuning.lean_smoothing, 0.001)))
-	slots.set_loco_blend(Vector2(lean, anim_speed))
+	loco_blend.update(anim_tree, lean, anim_speed, delta)
 	anim_tree.advance(delta)
 
 
@@ -114,40 +136,24 @@ func _camera_relative(s: Vector2) -> Vector2:
 	return Vector2(w.x, w.z)
 
 
-# --- locomotion blend space ---------------------------------------------------
+# --- sprint stop -----------------------------------------------------------------
 
-## x = lean (-1 right .. +1 left), y = speed. Idle / walk / run / sprint sit on
-## x = 0; the banked jogs sit at run speed, x = ±1. Each moving clip is
-## time-stretched so its authored ground speed matches the tuned speed at its
-## point (no foot sliding at the tiers). `sync` keeps every clip advancing, so
-## the jog and its lean variants (same length) stay in step when lean fades in.
-func _rebuild_loco_blend() -> void:
-	while _loco_blend.get_blend_point_count() > 0:
-		_loco_blend.remove_blend_point(0)
-	_loco_blend.min_space = Vector2(-1.0, 0.0)
-	_loco_blend.max_space = Vector2(1.0, tuning.sprint_speed)
-	_loco_blend.sync = true
-	_loco_blend.add_blend_point(_clip_node(tuning.idle_clip, 1.0), Vector2.ZERO, -1, &"idle")
-	for p in [[&"walk", tuning.walk_clip, 0.0, tuning.walk_speed], [&"run", tuning.run_clip, 0.0, tuning.run_speed],
-			[&"run_lean_l", tuning.run_lean_left_clip, 1.0, tuning.run_speed],
-			[&"run_lean_r", tuning.run_lean_right_clip, -1.0, tuning.run_speed],
-			[&"sprint", tuning.sprint_clip, 0.0, tuning.sprint_speed]]:
-		var native := CharacterModel.clip_root_speed(anim_tree.get_animation(p[1]))
-		_loco_blend.add_blend_point(_clip_node(p[1], p[3] / native if native > 0.0 else 1.0),
-				Vector2(p[2], p[3]), -1, p[0])
+func is_skidding() -> bool:
+	return _skid_t >= 0.0
 
 
-func _clip_node(clip: StringName, rate: float) -> AnimationNodeAnimation:
-	var n := AnimationNodeAnimation.new()
-	n.animation = clip
-	if not is_equal_approx(rate, 1.0):
-		n.use_custom_timeline = true
-		n.timeline_length = anim_tree.get_animation(clip).length / rate
-		n.stretch_time_scale = true
-		n.loop_mode = Animation.LOOP_LINEAR
-	return n
+func _start_skid() -> void:
+	_skid_t = 0.0
+	if tuning.sprint_stop_clip != &"":
+		slots.play_action(tuning.sprint_stop_clip, tuning.sprint_stop_fade_in, tuning.sprint_stop_clip_speed)
+
+
+func _end_skid(fade: float) -> void:
+	_skid_t = -1.0
+	if slots.is_in_action():
+		slots.to_locomotion(fade)
 
 
 func _on_tuning_changed() -> void:
 	stamina.configure(tuning)
-	_rebuild_loco_blend()
+	loco_blend.build(tuning, anim_tree, model.skeleton)

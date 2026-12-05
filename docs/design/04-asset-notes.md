@@ -6,6 +6,7 @@
 |---|---|---|---|
 | UAL1 Source (root-motion export, 120 clips) | `assets/animations/UAL1_RM.glb` | CC0 (purchased Source edition) | yes |
 | UAL2 Source (root-motion export, 134 clips) | `assets/animations/UAL2_RM.glb` | CC0 (purchased Source edition) | yes |
+| Our edited clips (soft jog + lean variants), `custom/…` library | `assets/animations/UAL1_Jog*_Soft_RM.glb` | CC0 (derived from UAL1 Source) | yes |
 | UAL mannequin body (mesh + skeleton only) | `assets/characters/mannequin/UAL_Mannequin.glb` | CC0 | yes |
 | RetroFleshed Melee 256, arming sword | `assets/_private/weapons/mw_arming_sword.glb` | RetroFleshed, no raw redistribution | **no** (git-ignored) |
 

@@ -74,6 +74,39 @@ func _smoke() -> void:
 	if drained > t.stamina_max - 5.0:
 		fails.append("sprint did not drain stamina (%.1f)" % drained)
 
+	# Let go of the stick mid-sprint: skid, not an instant stop.
+	player.input_override = {"move": Vector2.ZERO, "roll": true}
+	await _wait(0.15)
+	await _shot("2a_skid")
+	var skidding := player.is_skidding()
+	var skid_speed := _hspeed()
+	if not skidding or skid_speed < 1.0:
+		fails.append("no sprint-stop skid (skidding %s, %.2f m/s)" % [skidding, skid_speed])
+	await _wait(1.3)
+	if player.is_skidding() or _hspeed() > 0.05:
+		fails.append("skid did not end (%.2f m/s)" % _hspeed())
+	# Let go of button and stick "together" (button ~0.1 s first): still a skid.
+	player.input_override = {"move": Vector2(0, -1), "roll": true}
+	await _wait(0.8)
+	player.input_override = {"move": Vector2(0, -1)}
+	await _wait(0.1)
+	player.input_override = {"move": Vector2.ZERO}
+	await _wait(0.1)
+	if not player.is_skidding():
+		fails.append("release button + stick together: no skid (%.2f m/s)" % _hspeed())
+	await _wait(1.3)
+	# Stopping from a jog takes a beat (stop_time), not one frame.
+	player.input_override = {"move": Vector2(0, -1)}
+	await _wait(0.8)
+	player.input_override = {"move": Vector2.ZERO}
+	await _wait(player.tuning.stop_time * 0.4)
+	var jog_stop := _hspeed()
+	if jog_stop < 0.5 or player.is_skidding():
+		fails.append("jog stop abrupt or skidding (%.2f m/s after %.2f s)" % [jog_stop, player.tuning.stop_time * 0.4])
+	await _wait(0.5)
+	player.input_override = {"move": Vector2(0, -1)}
+	await _wait(0.6)
+
 	player.input_override = {"move": Vector2(1, 0)}  # stick right → camera right = -X
 	await _wait(0.12)
 	var lean := player.lean  # turning right → banked jog leans right (negative)
@@ -106,8 +139,8 @@ func _smoke() -> void:
 		fails.append("walk up ramp stopped at y=%.2f z=%.2f" % [ramp_y, player.global_position.z])
 
 	if fails.is_empty():
-		print("SMOKE_OK arena run=%.2f sprint=%.2f lean=%.2f stamina_after_sprint=%.0f arm=%.2f stairs_y=%.2f ramp_y=%.2f" % [
-			run, sprint, lean, drained, arm, stairs_y, ramp_y])
+		print("SMOKE_OK arena run=%.2f sprint=%.2f skid=%.2f lean=%.2f stamina_after_sprint=%.0f arm=%.2f stairs_y=%.2f ramp_y=%.2f" % [
+			run, sprint, skid_speed, lean, drained, arm, stairs_y, ramp_y])
 	else:
 		print("SMOKE_FAIL arena: " + "; ".join(fails))
 	get_tree().quit(0 if fails.is_empty() else 1)

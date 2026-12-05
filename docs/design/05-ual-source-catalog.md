@@ -36,6 +36,52 @@ Pelvis height range over one loop (the bounce), and step length:
 The leap is authored into the clip: the hips bounce a lot and each step is long. Playback speed can't fix it.
 With the `.blend` we can make our own jog: damp the pelvis bounce ~50%, shorten the leg swing, and export it as a new clip (still CC0).
 
+## Our edited clips (derived from the `.blend`, CC0)
+
+| File | Clip in Godot | Made by | Status |
+|---|---|---|---|
+| `assets/animations/UAL1_Jog_Soft_RM.glb` (0.7 MB, imported as an AnimationLibrary) | `custom/Jog_Fwd_Soft` (loop, 0.93 s) | `tools/blender/soften_jog.py` with its defaults | Approved by the user 2026-12-05. The game's `run_clip` |
+| `assets/animations/UAL1_Jog_LeanL_Soft_RM.glb` / `UAL1_Jog_LeanR_Soft_RM.glb` | `custom/Jog_Fwd_LeanL_Soft` / `custom/Jog_Fwd_LeanR_Soft` | same script, `--src Jog_Fwd_LeanL_Loop --name Jog_Fwd_LeanL_Soft_Loop` (R likewise) | The game's lean clips (bounce 11.3 cm, step 1.75 m) |
+
+`CharacterModel` merges every edited GLB into one `custom` library (`CUSTOM_CLIPS`).
+
+How the edit works:
+- The UAL `.blend` files hold a full **Rigify control rig**. The clips are animated on its controls, and the 65 export bones follow by constraints.
+- The legs are in IK mode (`thigh_parent.L/R["IK_FK"] = 0`). The arms are FK.
+- The script copies `Jog_Fwd_Loop` and scales these control curves:
+
+| Control curve | Factor | What it changes |
+|---|---|---|
+| `root` and `foot_ik.L/R` location Y | ×0.7 | Stride. Planted feet stay planted |
+| `torso` location Z | ×0.45 | Body bounce |
+| `foot_ik` location Z | ×0.8 | Foot lift |
+| `chest` rotation Z | ×0.65 | Shoulder twist |
+| `upper_arm_fk` rotations | ×0.6 | Arm swing |
+| `forearm_fk` rotation | ×0.8 | Elbow pump |
+
+- It exports only the new action, with Quaternius's GLB settings: selected armature + mesh, +Y up, deform bones only, actions mode, sampled, no animation optimization.
+- The exported skeleton is identical to `UAL1_RM.glb`: same bone names, hierarchy and rest pose.
+
+Result:
+
+| | `Jog_Fwd_Loop` | `Jog_Fwd_Soft` |
+|---|---|---|
+| Pelvis bounce | 24.5 cm | 11.0 cm |
+| Step length | 2.5 m | 1.75 m |
+| Root speed | 5.36 m/s | 3.75 m/s |
+| Playback rate at 5 m/s | 0.93× | 1.33× |
+| Steps per second at 5 m/s | 2.0 | 2.9 |
+| Planted-foot slip (ball) | 6.8 cm | 5.0 cm |
+
+Regenerate, or try other values:
+- Unzip `UAL1.blend` outside the repo.
+- Run `/Applications/Blender.app/Contents/MacOS/Blender -b UAL1.blend --python tools/blender/soften_jog.py -- --out assets/animations/UAL1_Jog_Soft_RM.glb`.
+- Options: `--stride --bounce --lift --twist --arms`.
+- Other clips: `--src <action> --name <new name>`.
+- `--render <dir> --view side|front` writes side-by-side PNG frames against the original, both moving at 5 m/s.
+
+Should apply to the same clips: `Jog_Fwd_LeanL/LeanR_Loop` (the lean blend) and the 8-way `Jog_*` strafes. Check that their controls match before reusing the factors.
+
 ## Catalog
 
 Speeds are root travel ÷ clip length. Clips not in the Standard edition are in **bold**. `+Rec` means a separate recovery clip follows the swing.
@@ -115,7 +161,7 @@ UAL1 `Punch_Jab/Cross`, **`Kick`**, **`PunchKick_Enter/Exit`**. UAL2 `Melee_Hook
 
 **Phase 2 polish (locomotion now)**
 - ✅ Switch to the Source `_RM` GLBs (drop-in, same names). Done 2026-12-05.
-- Replace the leaping jog with our own edit of `Jog_Fwd_Loop` from `UAL1.blend` (less bounce, shorter stride). This is the real fix for the "leaping" feel.
+- ✅ Edited jog in the game (2026-12-05): `custom/Jog_Fwd_Soft` is the run clip, and the lean clips are softened the same way. See "Our edited clips" below.
 - ✅ Banked running: blend `Jog_Fwd_LeanL/LeanR_Loop` by turn rate. Done 2026-12-05 (2D blend space, `lean_turn_rate` / `lean_smoothing` in the tuning panel).
 - Deferred to Phase 3 (they are one-shot clips that need the action runner): sprint start and stop: `Sprint_Enter` (burst) and the first part of `Sprint_Exit` (skid). Optionally `Sprint_Shield_Loop` as the sprint (7.5 m/s, close to our 7.0).
 - Deferred to Phase 3: `Turn180_L/R` and `Turn90_L/R` for about-faces from standing (1.67–2.0 s, root rotation; too slow for free movement without cancel windows).

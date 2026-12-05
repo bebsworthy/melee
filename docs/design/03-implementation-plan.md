@@ -95,6 +95,8 @@ Each phase lists the deliverable you can play. Rough sizes assume pairing with C
 - **As built:**
   - Main scene `scenes/arena/arena.tscn`. Logic in `scripts/player/` (`player.gd`, `locomotion.gd`), `scripts/camera/camera_rig.gd`, `scripts/combat/stamina.gd`, `scripts/input/hold_tap.gd`.
   - Feel values: `data/tuning/player_tuning.tres` and `camera_tuning.tres`. The tuning panel edits them live and "Save to data/" writes them back.
+  - `LocoBlend` (sync group): every moving clip is seeked each tick to one shared step phase, offset per clip so phase 0 is the same foot event; the phase advances at the cycle time interpolated between tiers. Walk ↔ run ↔ sprint blends stay in step.
+  - Sprint stop: releasing the stick at sprint speed skids (braking curve + `Sprint_Exit`, cancellable). A minimal state in `Player` until Phase 3's action runner owns it.
   - Blend space (2D: x = lean, y = speed): idle, walk, run and sprint points sit at the tuned speeds, and the banked jogs `Jog_Fwd_LeanL/R` at run speed, x = ±1, blended by turn rate. `sync` keeps the jog variants in step. Each clip is time-stretched by tuned speed ÷ clip root speed, so feet match the ground at every tier. It rebuilds when a speed changes in the panel.
   - Velocity steers straight toward the stick (accel rate when speeding up along the heading, decel rate otherwise); the body's facing turns separately. Reversals brake and re-accelerate in place rather than arcing.
   - Physics interpolation is on. The camera follows the interpolated body in `_process`.

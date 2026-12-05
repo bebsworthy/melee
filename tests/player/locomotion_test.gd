@@ -17,6 +17,8 @@ func test_speed_tiers() -> void:
 	var l := Locomotion.new(t)
 	assert_float(l.tier_speed(0.0, false, false)).is_equal(0.0)
 	assert_float(l.tier_speed(0.3, false, false)).is_equal(t.walk_speed)
+	assert_float(l.tier_speed(t.walk_threshold - 0.01, false, false)).is_equal(t.walk_speed)
+	assert_float(l.tier_speed(t.walk_threshold, false, false)).is_equal(t.run_speed)
 	assert_float(l.tier_speed(1.0, false, false)).is_equal(t.run_speed)
 	assert_float(l.tier_speed(1.0, true, false)).is_equal(t.walk_speed)
 	assert_float(l.tier_speed(1.0, false, true)).is_equal(t.sprint_speed)
@@ -29,11 +31,13 @@ func test_reaches_run_speed_within_accel_time() -> void:
 	assert_float(l.speed).is_equal_approx(t.run_speed, 1e-3)
 
 
-func test_stops_within_decel_time() -> void:
+func test_stops_within_stop_time() -> void:
 	var t := PlayerTuning.new()
 	var l := Locomotion.new(t)
 	_run(l, Vector2(0, 1), 1.0)
-	_run(l, Vector2.ZERO, t.decel_time + DT)
+	_run(l, Vector2.ZERO, t.stop_time - 0.05)
+	assert_float(l.speed).is_greater(0.0)  # stops have some weight
+	_run(l, Vector2.ZERO, 0.05 + DT)
 	assert_float(l.speed).is_equal(0.0)
 
 
@@ -66,11 +70,39 @@ func test_reversal_brakes_in_place_instead_of_arcing() -> void:
 	assert_float(absf(angle_difference(l.yaw, PI))).is_less(0.1)  # facing turned around too
 
 
-func test_sprint_to_run_slows_at_decel_rate() -> void:
+func test_sprint_to_run_slows_at_stop_rate() -> void:
 	var t := PlayerTuning.new()
 	var l := Locomotion.new(t)
 	_run(l, Vector2(0, 1), 1.0, false, true)
 	assert_float(l.speed).is_equal_approx(t.sprint_speed, 1e-3)
-	var need := (t.sprint_speed - t.run_speed) / (t.run_speed / t.decel_time)
+	var need := (t.sprint_speed - t.run_speed) / (t.run_speed / t.stop_time)
 	_run(l, Vector2(0, 1), need + DT)
 	assert_float(l.speed).is_equal_approx(t.run_speed, 1e-3)
+
+
+func test_walk_run_hysteresis() -> void:
+	var t := PlayerTuning.new()
+	var l := Locomotion.new(t)
+	var dir := Vector2(0, 1)
+	l.step(dir * (t.walk_threshold - 0.01), false, false, DT)
+	assert_float(l.target_speed).is_equal(t.walk_speed)
+	l.step(dir * t.walk_threshold, false, false, DT)
+	assert_float(l.target_speed).is_equal(t.run_speed)
+	# Dropping just under the threshold keeps jogging; past the band walks.
+	l.step(dir * (t.walk_threshold - t.walk_hysteresis * 0.5), false, false, DT)
+	assert_float(l.target_speed).is_equal(t.run_speed)
+	l.step(dir * (t.walk_threshold - t.walk_hysteresis - 0.01), false, false, DT)
+	assert_float(l.target_speed).is_equal(t.walk_speed)
+
+
+func test_brake_keeps_heading_and_stops_at_decel_rate() -> void:
+	var t := PlayerTuning.new()
+	var l := Locomotion.new(t)
+	_run(l, Vector2(1, 0), 1.0, false, true)  # sprinting toward +X
+	var steps := int(ceil(t.sprint_speed / 10.0 / DT))
+	var v := Vector3.ZERO
+	for i in steps - 1:
+		v = l.brake(10.0, DT)
+		assert_float(v.normalized().dot(Vector3.RIGHT)).is_greater(0.999)
+	l.brake(10.0, DT)
+	assert_float(l.speed).is_less(1e-4)  # stopped after sprint_speed / decel (float rounding)

@@ -42,7 +42,9 @@ func _process(_delta: float) -> void:
 	_stamina_bar.value = s.value
 	var real := player.get_real_velocity()
 	var lines := PackedStringArray([
-		"%d fps   state: Locomotion%s" % [Engine.get_frames_per_second(), "  (walk toggle)" if player.walk_toggled else ""],
+		"%d fps   state: %s%s   step phase %.2f" % [Engine.get_frames_per_second(),
+			"SprintStop" if player.is_skidding() else "Locomotion",
+			"  (walk toggle)" if player.walk_toggled else "", player.loco_blend.phase],
 		"speed %.2f m/s  (target %.2f, anim %.2f)   lean %+.2f   vertical %.2f   floor %s" % [
 			Vector2(real.x, real.z).length(), player.loco.target_speed, player.anim_speed, player.lean,
 			real.y, player.is_on_floor()],

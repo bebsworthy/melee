@@ -1,8 +1,9 @@
 ## Free movement (no lock-on): speed tiers (walk / run / sprint) and a facing
 ## that turns toward the stick with exponential smoothing.
 ## Velocity is a ground-plane vector steered straight at the stick direction:
-## speeding up along the heading uses the accel rate; slowing down or changing
-## heading uses the (faster) decel rate. So a reversal brakes through zero and
+## speeding up along the heading uses the accel rate, slowing along it (stick
+## released, dropping a tier) the stop rate, and changing heading the (fastest)
+## decel rate. So a reversal brakes through zero and
 ## re-accelerates on the spot instead of arcing wide at full speed (the "floaty"
 ## feel), and the body turns to face the stick independently.
 ## Pure logic (unit-tested); Player feeds camera-relative input.
@@ -17,6 +18,8 @@ var speed := 0.0
 var yaw := 0.0
 ## Speed tier requested by the last step.
 var target_speed := 0.0
+## In the run tier (for the walk/run hysteresis).
+var jogging := false
 
 
 func _init(p_tuning: PlayerTuning, p_yaw := 0.0) -> void:
@@ -24,13 +27,15 @@ func _init(p_tuning: PlayerTuning, p_yaw := 0.0) -> void:
 	yaw = p_yaw
 
 
-## Speed tier for a stick magnitude (0..1).
-func tier_speed(mag: float, walk: bool, sprint: bool) -> float:
+## Speed tier for a stick magnitude (0..1). Pure: `jogging` widens the run
+## tier down to walk_threshold - walk_hysteresis.
+func tier_speed(mag: float, walk: bool, sprint: bool, p_jogging := false) -> float:
 	if mag <= 0.0:
 		return 0.0
 	if sprint:
 		return tuning.sprint_speed
-	if walk or mag < tuning.walk_threshold:
+	var threshold := tuning.walk_threshold - (tuning.walk_hysteresis if p_jogging else 0.0)
+	if walk or mag < threshold:
 		return tuning.walk_speed
 	return tuning.run_speed
 
@@ -39,15 +44,28 @@ func tier_speed(mag: float, walk: bool, sprint: bool) -> float:
 ## scaled by stick magnitude. Returns the horizontal velocity.
 func step(dir: Vector2, walk: bool, sprint: bool, delta: float) -> Vector3:
 	var mag := minf(dir.length(), 1.0)
-	target_speed = tier_speed(mag, walk, sprint)
+	target_speed = tier_speed(mag, walk, sprint, jogging)
+	jogging = target_speed >= tuning.run_speed
 	var want := Vector2.ZERO
 	if mag > 0.0:
 		want = dir.normalized() * target_speed
 		var k := 1.0 - exp(-delta / maxf(tuning.turn_time, 0.001))
 		yaw = wrapf(yaw + angle_difference(yaw, atan2(dir.x, dir.y)) * k, -PI, PI)
-	var speeding_up := want.length() > speed + 1e-4 and want.dot(velocity) >= 0.0
-	var ramp := tuning.accel_time if speeding_up else tuning.decel_time
+	var ramp := tuning.decel_time  # changing heading: grip
+	if want.length() > speed + 1e-4 and want.dot(velocity) >= 0.0:
+		ramp = tuning.accel_time
+	elif speed > 1e-4 and (want == Vector2.ZERO or want.normalized().dot(velocity / speed) > 0.9):
+		ramp = tuning.stop_time  # slowing down along the heading: stop / tier drop
 	velocity = velocity.move_toward(want, tuning.run_speed / maxf(ramp, 0.001) * delta)
+	speed = velocity.length()
+	return Vector3(velocity.x, 0.0, velocity.y)
+
+
+## Slows along the current heading at `decel` m/s² (skids, stops), facing kept.
+func brake(decel: float, delta: float) -> Vector3:
+	target_speed = 0.0
+	jogging = false
+	velocity = velocity.move_toward(Vector2.ZERO, decel * delta)
 	speed = velocity.length()
 	return Vector3(velocity.x, 0.0, velocity.y)
 
