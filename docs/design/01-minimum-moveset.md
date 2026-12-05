@@ -7,6 +7,7 @@ Source data and rationale: [research report](../research/Souls%20combat%20feel%2
 Tiers:
 - **M0** — needed for the first playtest (move, roll, attack, lock-on).
 - **M1** — next iteration (defense, getting hit, healing).
+- **M2** — context attacks, criticals, a real enemy, SFX/VFX and foot IK. Spec: [06-m2-spec.md](06-m2-spec.md).
 - **Later** — nice to have; not planned yet.
 
 ## 1. Actions
@@ -25,9 +26,11 @@ Tiers:
 | 10 | Perfect guard (deflect window at the start of guard, Lies of P / Sekiro style) | M1 | High-risk, high-reward timing on the same button; cheapest defense to build and tune |
 | 11 | Get hit: flinch / stagger / death (ragdoll) | M1 | Needs a dummy that swings back |
 | 12 | Heal (drink, rooted) | M1 | The classic "commit under pressure" action |
-| 13 | Running attack, rolling attack | Later | Context attacks from existing states |
-| 14 | Charged heavy, jump, jump attack | Later | Not core to the feel |
-| 15 | Riposte / backstab | Later | Needs enemy-side state |
+| 13 | Running attack, rolling attack, backstep attack | M2 | Context attacks from existing states |
+| 14 | Charged heavy | M2 | Risk/reward on the heavy; stance damage |
+| 15 | Riposte / backstab | M2 | Pays off deflects, guard breaks, stance breaks and positioning |
+| 16 | Guard counter (R2 after a block or deflect) | M2 | Makes blocking offensive |
+| 17 | Jump, jump attack | Later | Not core to the feel |
 
 ## 2. Animation clips
 

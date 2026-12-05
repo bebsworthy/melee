@@ -150,8 +150,40 @@ At the end of Phase 5 the M0 prototype is complete (~8–10 working days).
   - **HUD.** HP, stamina, flasks, a DEFLECT / BLOCK / GUARD BREAK / YOU DIED callout, and the dummy's attack state.
   - Values are in `player_tuning` "Defense" and "Animation" (guard pose), `feedback_tuning` "Guard", and `data/actions/{dummy_light,dummy_heavy,flinch,knockdown,guard_break,heal}.tres`.
 
+### M2 (Phases 7–12)
+Spec with rules, starting values, clips and tests: [06-m2-spec.md](06-m2-spec.md). Research: [Souls combat next features](../research/Souls%20combat%20next%20features.md).
+
+### Phase 7 — Context attacks + shared primitives
+- `ActionData` gains an attack-cancel window, `context_light` / `context_heavy`, `stance_damage` and enemy tracking fields. `ActionRules.pick` routes by state.
+- `run_light` (sprint + R1, 0.12 s grace), `roll_light` (R1 from 0.6 s into the roll), `backstep_light`, optional `run_heavy`. Every context attack chains into `light_b`.
+- **Playtest 6:** "Do roll → attack and sprint → attack feel like distinct, useful openers?"
+
+### Phase 8 — Charged heavy, guard counter, stance
+- R2 hold: tap → `heavy_a`, hold past 0.8 s → `heavy_charged` (45 damage, ×3 stance), windup slowed while held.
+- Block or deflect opens a 0.6 s guard-counter window: R2 → `guard_counter`, R1 dropped.
+- Dummy stance meter (50, regen 13/s after 3.8 s); a stance break opens `crit_open` for 2.5 s.
+- **Playtest 7:** "Is the charge worth its risk? Does the guard counter make blocking feel offensive?"
+
+### Phase 9 — Riposte and backstab
+- `crit_open` from deflect / guard break (1.0 s) and stance break (2.5 s). Riposte ≤ 2.0 m from the front; backstab ≤ 1.5 m within ±60° of the back.
+- Aligned sync (0.15 s lerp, both invulnerable), damage anchored to the heavy: riposte ~95, backstab ~65.
+- **Playtest 8:** "Do deflects and backstabs pay off enough to aim for them?"
+
+### Phase 10 — The hollow: a real enemy
+- `scenes/enemy/hollow.tscn` with a hand-written goal-queue AI: distance bands, weighted acts with cooldowns, interrupts on heal / whiff / turtling, perception and leash, attack tokens.
+- Readable telegraphs (≥ 340 ms), tracking that stops on active frames, flinch poise and stance.
+- **Playtest 9:** "Is the hollow readable and fair, and does it punish greed?"
+
+### Phase 11 — SFX/VFX pass
+- Outcome-coded layered sounds (`AudioStreamRandomizer`, pooled 3D players, buses with a limiter and sidechain), ribbon weapon trail that freezes in hitstop, pooled particles (blood, sparks, deflect star and light, guard-break ring), footsteps and body falls.
+- **Playtest 10:** "With sound on, can you tell hit / block / deflect apart with your eyes closed?"
+
+### Phase 12 — Foot IK and head look-at
+- Pelvis offset → `TwoBoneIK3D` legs → foot align; three `LookAtModifier3D`s (spine, neck, head) toward the lock target. Faded by action; `--footik` smoke check.
+- **Playtest 11:** "Do the feet look planted on stairs and the head look alive, without popping?"
+
 ### Later
-Running/rolling attacks, charged heavy, a real enemy with AI, SFX/VFX pass, foot IK and head look-at, riposte/backstab.
+Jump and jump attack. A shield. A parrying elite enemy.
 
 ## Open decisions (yours)
 1. **Sword only, or sword + shield?** Changes the idle, guard and parry clips. Default: sword + shield (UAL2 has the shield clips). *Phase 6 went sword-only for now:* there is no shield model in the repo, so the guard is `Sword_Block` and the perfect guard is a sword deflect (Lies of P / Sekiro style). A shield can be added later with the shield clip set.
