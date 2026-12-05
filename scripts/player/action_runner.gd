@@ -1,9 +1,11 @@
 ## Runs one ActionData: its clock, window queries and root motion.
 ##
-## Root motion is read straight from the clip's root track (position at the
-## new clip time minus the old one), not from the AnimationTree, so blends with
+## Root motion is read straight from the clips' root tracks (travel at the new
+## action time minus the old one), not from the AnimationTree, so blends with
 ## locomotion or a previous action can't leak into it. It is returned in
 ## skeleton space; the Player turns it into world velocity.
+## An action is one or two segments: `clip` from `clip_start` to its end, then
+## `clip_rec` (if any) from 0 to its end, both at the action's `speed`.
 class_name ActionRunner
 extends RefCounted
 
@@ -12,23 +14,31 @@ const ROOT_TRACK := ^"Armature/Skeleton3D:root"
 var action: ActionData
 ## Action time (s since start).
 var t := 0.0
-var _anim: Animation
-var _track := -1
+## True on the step the recovery segment starts (the Player plays its clip).
+var rec_started := false
+## Clip segments: [{anim, track, from, to, dur}] with clip times from → to and
+## action-time length dur.
+var _segs: Array[Dictionary] = []
 var _scale := 1.0
-var _clip_t := 0.0
+var _travel := Vector3.ZERO
 
 
-func start(p_action: ActionData, anim: Animation) -> void:
+func start(p_action: ActionData, anim: Animation, rec: Animation = null) -> void:
 	action = p_action
 	t = 0.0
-	_anim = anim
-	_track = anim.find_track(ROOT_TRACK, Animation.TYPE_POSITION_3D) if anim != null else -1
-	_clip_t = clip_time_at(0.0)
+	rec_started = false
+	_segs.clear()
+	var spd := maxf(action.speed, 0.001)
+	if anim != null:
+		_add_seg(anim, action.clip_start, anim.length, spd)
+	if rec != null:
+		_add_seg(rec, 0.0, rec.length, spd)
 	_scale = action.root_motion_scale
-	if action.distance > 0.0 and _track >= 0:
-		var travel := _horizontal(_root_at(clip_time_at(action.duration)) - _root_at(_clip_t)).length()
+	if action.distance > 0.0:
+		var travel := travel_at(action.duration).length()
 		if travel > 0.01:
 			_scale = action.distance / travel
+	_travel = travel_at(0.0)
 
 
 func is_running() -> bool:
@@ -37,19 +47,21 @@ func is_running() -> bool:
 
 func stop() -> void:
 	action = null
-	_anim = null
+	_segs.clear()
 
 
 ## Advances the clock; returns this step's scaled root motion (skeleton space,
 ## horizontal only). Zero for BRAKE actions or clips without a root track.
 func step(delta: float) -> Vector3:
+	var rec_at := rec_start_time()
+	rec_started = rec_at >= 0.0 and t < rec_at and t + delta >= rec_at
 	t += delta
-	var ct := clip_time_at(t)
-	var d := Vector3.ZERO
-	if _track >= 0 and action.motion == ActionData.Motion.ROOT_MOTION:
-		d = _horizontal(_root_at(ct) - _root_at(_clip_t)) * _scale
-	_clip_t = ct
-	return d
+	var travel := travel_at(t)
+	var d := travel - _travel
+	_travel = travel
+	if action.motion != ActionData.Motion.ROOT_MOTION:
+		return Vector3.ZERO
+	return d * _scale
 
 
 func is_open(w: ActionData.Win) -> bool:
@@ -60,10 +72,35 @@ func finished() -> bool:
 	return action != null and t >= action.duration
 
 
-## Clip time for an action time, clamped to the clip.
+## Action time the recovery clip starts at, or -1 without one.
+func rec_start_time() -> float:
+	return _segs[0].dur if _segs.size() > 1 else -1.0
+
+
+## Clip time of the first segment for an action time, clamped to the clip.
 func clip_time_at(action_t: float) -> float:
-	var ct := action.clip_start + action_t * action.speed
-	return clampf(ct, 0.0, _anim.length) if _anim != null else ct
+	if _segs.is_empty():
+		return action.clip_start + action_t * action.speed
+	var s: Dictionary = _segs[0]
+	return clampf(s.from + action_t * action.speed, s.from, s.to)
+
+
+## Unscaled horizontal root travel (skeleton space) from the action start to
+## action time `action_t`, across segments.
+func travel_at(action_t: float) -> Vector3:
+	var total := Vector3.ZERO
+	var left := action_t
+	for s in _segs:
+		var dt := clampf(left, 0.0, s.dur)
+		if s.track >= 0:
+			var anim: Animation = s.anim
+			var ct: float = s.from + dt * action.speed
+			total += _horizontal(anim.position_track_interpolate(s.track, ct)
+					- anim.position_track_interpolate(s.track, s.from))
+		left -= s.dur
+		if left <= 0.0:
+			break
+	return total
 
 
 ## Root-motion scale in use (distance-fitted or the action's fixed scale).
@@ -71,8 +108,10 @@ func motion_scale() -> float:
 	return _scale
 
 
-func _root_at(ct: float) -> Vector3:
-	return _anim.position_track_interpolate(_track, ct)
+func _add_seg(anim: Animation, from: float, to: float, spd: float) -> void:
+	from = clampf(from, 0.0, to)
+	_segs.append({"anim": anim, "track": anim.find_track(ROOT_TRACK, Animation.TYPE_POSITION_3D),
+		"from": from, "to": to, "dur": (to - from) / spd})
 
 
 static func _horizontal(v: Vector3) -> Vector3:

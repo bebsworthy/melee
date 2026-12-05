@@ -1,11 +1,12 @@
-## One committed action (roll, backstep, sprint stop; attacks in Phase 4): the
+## One committed action (roll, backstep, sprint stop, attacks): the
 ## Souls "TAE" equivalent. Everything here is feel data, edited live in the
 ## tuning panel (F4) and saved to data/actions/*.tres.
 ##
 ## Time: windows and `duration` are in seconds of ACTION time (0 = the action
 ## started, scaled only by the player's local time scale), so they match the
 ## real-time numbers in docs/design/01-minimum-moveset.md whatever the clip's
-## playback `speed`. The clip plays from `clip_start` at `speed`.
+## playback `speed`. The clip plays from `clip_start` at `speed`, then
+## `clip_rec` (the recovery half of UAL attacks) from 0, at the same speed.
 ##
 ## A window is open while start <= t < end; end <= start means never.
 class_name ActionData
@@ -16,9 +17,12 @@ enum Motion {
 	BRAKE,  ## keep the entry velocity and brake at `brake_decel` (skids)
 }
 
-enum Win { IFRAMES, CANCEL_TO_ROLL, CANCEL_TO_MOVE, ROTATION_FREE }
+enum Win { IFRAMES, CANCEL_TO_ROLL, CANCEL_TO_MOVE, ROTATION_FREE, HITBOX, CHAIN, HYPERARMOR }
 
-const WINDOW_NAMES := ["iframes", "cancel_roll", "cancel_move", "rotation_free"]
+enum Tier { LIGHT, HEAVY }
+
+const WINDOW_NAMES := ["iframes", "cancel_roll", "cancel_move", "rotation_free", "hitbox", "chain",
+	"hyperarmor"]
 
 @export var id := &""
 
@@ -26,6 +30,8 @@ const WINDOW_NAMES := ["iframes", "cancel_roll", "cancel_move", "rotation_free"]
 ## Empty = no clip (locomotion keeps playing).
 @export var clip := &""
 @export_range(0.0, 3.0, 0.01) var clip_start := 0.0
+## Played after `clip` ends (empty = none).
+@export var clip_rec := &""
 ## Playback rate of the clip.
 @export_range(0.1, 3.0, 0.05) var speed := 1.0
 @export_range(0.0, 0.5, 0.01) var blend_in := 0.08
@@ -51,6 +57,14 @@ const WINDOW_NAMES := ["iframes", "cancel_roll", "cancel_move", "rotation_free"]
 ## No stamina regen while the action runs.
 @export var regen_block := true
 
+@export_group("Attack")
+## Combo links: the action a light / heavy press goes to while CHAIN is open
+## (or when this action ends). Empty = start of the chain (light_a / heavy_a).
+@export var next_light := &""
+@export var next_heavy := &""
+@export_range(0.0, 200.0, 1.0) var damage := 0.0
+@export var tier := Tier.LIGHT
+
 @export_group("Windows (s from action start)")
 @export_range(0.0, 3.0, 0.01) var iframes_start := 0.0
 @export_range(0.0, 3.0, 0.01) var iframes_end := 0.0
@@ -60,6 +74,14 @@ const WINDOW_NAMES := ["iframes", "cancel_roll", "cancel_move", "rotation_free"]
 @export_range(0.0, 3.0, 0.01) var cancel_move_end := 0.0
 @export_range(0.0, 3.0, 0.01) var rotation_free_start := 0.0
 @export_range(0.0, 3.0, 0.01) var rotation_free_end := 0.0
+@export_range(0.0, 3.0, 0.01) var hitbox_start := 0.0
+@export_range(0.0, 3.0, 0.01) var hitbox_end := 0.0
+## Attack presses go to next_light / next_heavy (or start a chain).
+@export_range(0.0, 3.0, 0.01) var chain_start := 0.0
+@export_range(0.0, 3.0, 0.01) var chain_end := 0.0
+## Hits don't interrupt (Phase 6: flinch ignored, damage still taken).
+@export_range(0.0, 3.0, 0.01) var hyperarmor_start := 0.0
+@export_range(0.0, 3.0, 0.01) var hyperarmor_end := 0.0
 
 
 func window(w: Win) -> Vector2:

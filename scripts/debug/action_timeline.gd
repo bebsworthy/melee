@@ -1,6 +1,6 @@
-## Overlay bar for the running action: one row per window (i-frames, cancel to
-## roll, cancel to move, free rotation) over the action's duration, and a
-## cursor at the current action time. Empty bar when no action runs.
+## Overlay bar for the running action: one row per window over the action's
+## duration, and a cursor at the current action time. Empty when no action
+## runs; rows with no window in the current action are dimmed.
 class_name ActionTimeline
 extends Control
 
@@ -9,10 +9,13 @@ const ROWS := [
 	[ActionData.Win.CANCEL_TO_ROLL, "→roll", Color(0.35, 0.65, 1.0)],
 	[ActionData.Win.CANCEL_TO_MOVE, "→move", Color(0.4, 0.95, 0.5)],
 	[ActionData.Win.ROTATION_FREE, "rotate", Color(0.85, 0.5, 1.0)],
+	[ActionData.Win.HITBOX, "hitbox", Color(1.0, 0.3, 0.25)],
+	[ActionData.Win.CHAIN, "chain", Color(0.3, 0.95, 0.95)],
+	[ActionData.Win.HYPERARMOR, "armor", Color(1.0, 0.6, 0.2)],
 ]
-const LABEL_W := 90.0
-const ROW_H := 14.0
-const FONT_SIZE := 15
+const LABEL_W := 110.0
+const ROW_H := 20.0
+const FONT_SIZE := 18
 
 var action: ActionData
 var t := 0.0

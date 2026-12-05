@@ -1,0 +1,14 @@
+## One landed hit: who hit whom with what, and where. Fanned out to the victim
+## (damage, flinch) and to HitFeedback (hitstop, shake, rumble, spark, sound).
+class_name HitEvent
+extends RefCounted
+
+var attacker: Node3D
+var victim: Node3D
+var action: ActionData
+var damage := 0.0
+var tier := ActionData.Tier.LIGHT
+## Contact point (world).
+var position := Vector3.ZERO
+## Attacker → victim on the ground plane (world, normalized).
+var direction := Vector3.FORWARD

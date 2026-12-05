@@ -8,6 +8,9 @@
 ## Headless smoke:  godot --headless --path . res://scenes/debug/anim_viewer.tscn -- --smoke
 ## Screenshots:     godot --path . res://scenes/debug/anim_viewer.tscn -- \
 ##                    --shots=ual2/Sword_Regular_A@0.3,ual1/Roll@50%,ual1/Idle@0 --out=/abs/dir [--cam=hand]
+## Blade sweep table:  godot --headless --path . res://scenes/debug/anim_viewer.tscn -- \
+##                    --sweep=ual2/Sword_Light_A,ual2/Sword_Heavy_A
+##   prints the blade tip speed (m/s, body space) per 1/30 s, to place hitbox windows.
 extends Node3D
 
 ## Clips most relevant to the prototype, listed first (docs/design/01-minimum-moveset.md).
@@ -60,6 +63,9 @@ func _ready() -> void:
 	for a in args:
 		if a.begins_with("--shots="):
 			_screenshots(args)
+			return
+		if a.begins_with("--sweep="):
+			_sweep(a.trim_prefix("--sweep=").split(","))
 			return
 		if a.begins_with("--grip="):
 			_compute_grip(a.trim_prefix("--grip="))
@@ -329,6 +335,40 @@ func _aim_fist_camera(cam: String) -> void:
 	_camera.fov = 45.0
 	_camera.global_position = centre + hand.basis * offset_local
 	_camera.look_at(centre, hand.basis * Vector3(0, 1, 0))
+
+
+## Prints blade tip and mid-blade speed over each clip (root motion not applied).
+func _sweep(clips: PackedStringArray) -> void:
+	set_process(false)
+	const STEP := 1.0 / 60.0
+	for clip in clips:
+		if not _player.has_animation(clip):
+			print("SWEEP missing ", clip)
+			continue
+		var anim := _player.get_animation(clip)
+		_player.play(clip)
+		_player.seek(0.0, true)
+		await get_tree().process_frame
+		await get_tree().process_frame
+		var prev := _model.blade_segment()
+		var line := PackedStringArray()
+		var peak := [0.0, 0.0]
+		var t := 0.0
+		var i := 0
+		while t < anim.length - 1e-4:
+			_player.advance(STEP)
+			t += STEP
+			i += 1
+			await get_tree().process_frame
+			var seg := _model.blade_segment()
+			var v := seg[1].distance_to(prev[1]) / STEP
+			if v > peak[0]:
+				peak = [v, t]
+			if i % 2 == 0:
+				line.append("%.2f:%.1f" % [t, v])
+			prev = seg
+		print("SWEEP %s len=%.2f peak=%.1f@%.2f | %s" % [clip, anim.length, peak[0], peak[1], " ".join(line)])
+	get_tree().quit(0)
 
 
 ## Renders requested clip@time frames to PNGs (needs a window, not --headless).

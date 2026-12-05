@@ -19,6 +19,11 @@ var look_stick := Vector2.ZERO
 @onready var arm: SpringArm3D = $Pitch/Arm
 @onready var camera: Camera3D = $Pitch/Arm/Camera
 
+var _shake_amp := 0.0
+var _shake_time := 0.0
+var _shake_t := 0.0
+var _shake_freq := 28.0
+
 
 func _ready() -> void:
 	top_level = true
@@ -51,6 +56,31 @@ func _process(delta: float) -> void:
 		var k := 1.0 if tuning.follow_lag <= 0.0 else 1.0 - exp(-delta / tuning.follow_lag)
 		global_position = global_position.lerp(_pivot_goal(), k)
 	_apply_rotation()
+	_apply_shake(delta)
+
+
+## Shakes the view (camera h/v offset, so the boom and collision are untouched):
+## `amplitude` m, decaying to 0 over `time` s. A stronger shake replaces a weaker one.
+func shake(amplitude: float, time: float, frequency := 28.0) -> void:
+	var left := _shake_amp * maxf(1.0 - _shake_t / maxf(_shake_time, 0.001), 0.0)
+	if amplitude < left:
+		return
+	_shake_amp = amplitude
+	_shake_time = time
+	_shake_freq = frequency
+	_shake_t = 0.0
+
+
+func _apply_shake(delta: float) -> void:
+	if _shake_t >= _shake_time:
+		camera.h_offset = 0.0
+		camera.v_offset = 0.0
+		return
+	_shake_t += delta
+	var k := _shake_amp * maxf(1.0 - _shake_t / _shake_time, 0.0)
+	var ph := _shake_t * _shake_freq * TAU
+	camera.h_offset = k * sin(ph)
+	camera.v_offset = k * sin(ph * 1.31 + 1.7)
 
 
 func _unhandled_input(event: InputEvent) -> void:

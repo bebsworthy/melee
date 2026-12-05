@@ -1,8 +1,9 @@
-[gd_scene load_steps=13 format=3]
+[gd_scene load_steps=14 format=3]
 
 [ext_resource type="Script" path="res://scripts/arena/arena.gd" id="1_arena"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
 [ext_resource type="PackedScene" path="res://scenes/camera/camera_rig.tscn" id="3_rig"]
+[ext_resource type="PackedScene" path="res://scenes/dummy/dummy.tscn" id="4_dummy"]
 [ext_resource type="Material" path="res://assets/materials/greybox_floor.tres" id="m_floor"]
 [ext_resource type="Material" path="res://assets/materials/greybox_wall.tres" id="m_wall"]
 [ext_resource type="Material" path="res://assets/materials/greybox_prop.tres" id="m_prop"]
@@ -255,3 +256,6 @@ camera_rig = NodePath("../CameraRig")
 
 [node name="CameraRig" parent="." node_paths=PackedStringArray("target") instance=ExtResource("3_rig")]
 target = NodePath("../Player")
+
+[node name="Dummy" parent="." instance=ExtResource("4_dummy")]
+transform = Transform3D(-0.8575, 0, -0.5145, 0, 1, 0, 0.5145, 0, -0.8575, -3, 0, 5)

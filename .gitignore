@@ -10,3 +10,5 @@ assets/_private/
 .DS_Store
 # Raw downloaded packs (extract what we use into assets/)
 downloads/
+# Debug logs written by the game (combat log)
+logs/

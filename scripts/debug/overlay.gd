@@ -10,7 +10,7 @@ var player: Player
 var rig: CameraRig
 
 var _label: Label
-var _stamina_bar: ProgressBar
+var _stamina_bar: StaminaBar
 var _timeline: ActionTimeline
 
 
@@ -19,10 +19,7 @@ func _ready() -> void:
 	var box := VBoxContainer.new()
 	box.position = Vector2(16, 12)
 	add_child(box)
-	_stamina_bar = ProgressBar.new()
-	_stamina_bar.custom_minimum_size = Vector2(320, 22)
-	_stamina_bar.show_percentage = false
-	_stamina_bar.modulate = Color(0.45, 0.95, 0.5)
+	_stamina_bar = StaminaBar.new()
 	box.add_child(_stamina_bar)
 	_timeline = ActionTimeline.new()
 	box.add_child(_timeline)
@@ -42,9 +39,8 @@ func _process(_delta: float) -> void:
 	if not visible or player == null:
 		return
 	var s := player.stamina
-	_stamina_bar.min_value = s.max_value * s.floor_ratio
-	_stamina_bar.max_value = s.max_value
-	_stamina_bar.value = s.value
+	_stamina_bar.stamina = s
+	_stamina_bar.queue_redraw()
 	var a := player.current_action()
 	_timeline.action = a
 	_timeline.t = player.runner.t if a != null else 0.0
@@ -58,7 +54,11 @@ func _process(_delta: float) -> void:
 		player.buffer.action, _v(player.buffer.direction), player.buffer.age])
 	if Time.get_ticks_msec() - player.press_log_ms < 2000 and player.press_log != "":
 		buf += "   (last: %s)" % player.press_log
+	if player.combat_log != null and player.combat_log.last != "":
+		buf += "   attack %s" % player.combat_log.last
 	var time := ""
+	if player.hitstop > 0.0:
+		state += "  HITSTOP"
 	if get_tree().paused:
 		time = "   PAUSED (F3 resume, . step)"
 	elif Engine.time_scale != 1.0:
@@ -77,6 +77,7 @@ func _process(_delta: float) -> void:
 	if rig != null:
 		lines.append("look stick %s   cam yaw %.0f° pitch %.0f°   arm %.2f / %.2f m" % [
 			_v(rig.look_stick), rad_to_deg(rig.yaw), rad_to_deg(rig.pitch), rig.arm.get_hit_length(), rig.arm.spring_length])
+	lines.append("RB/LMB light   RT/F/Shift+LMB heavy   B/Space roll (tap) / sprint (hold)")
 	lines.append("F1/View overlay   F2 slow-mo   F3 pause   . step   F4/Menu tuning   Esc: release mouse   Alt: walk")
 	_label.text = "\n".join(lines)
 

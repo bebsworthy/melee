@@ -58,6 +58,23 @@ static func clip_root_speed(anim: Animation) -> float:
 	return Vector2(b.x - a.x, b.z - a.z).length() / anim.length
 
 
+## Hit line of the sword arm in world space, as a polyline: elbow,
+## grip, then evenly along the sword to its tip. At point-blank the arms reach
+## past a target and the blade passes behind it, so the arm and hilt count too.
+func weapon_line(blade_samples := 4) -> PackedVector3Array:
+	var out := PackedVector3Array()
+	for bone in [&"lowerarm_r"]:
+		var i := skeleton.find_bone(bone)
+		if i >= 0:
+			out.append(skeleton.global_transform * skeleton.get_bone_global_pose(i).origin)
+	var s := sword.get_node("mw_arming_sword")
+	var grip := (s.get_node("Socket_Grip") as Node3D).global_position
+	var tip := (s.get_node("Socket_Tip") as Node3D).global_position
+	for k in blade_samples:
+		out.append(grip.lerp(tip, float(k) / (blade_samples - 1)))
+	return out
+
+
 ## Blade edge line in world space (for hit sweeps and debug drawing).
 func blade_segment() -> PackedVector3Array:
 	var s := sword.get_node("mw_arming_sword")

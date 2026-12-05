@@ -1,19 +1,22 @@
-## Phase 2 playground: greybox arena with the player, orbit camera, debug
+## Playground: greybox arena with the player, a training dummy, orbit camera, debug
 ## overlay (F1 / View) and tuning panel (F4 / Menu).
 ## Click to capture the mouse, Esc to release it.
 ##
 ## Headless smoke: godot --headless --path . res://scenes/arena/arena.tscn -- --smoke
 ##   drives the player with scripted input (run, sprint, turn, stop) and checks
 ##   speeds, stamina drain/regen, turning, floor contact, the camera arm, and
-##   walking up the stairs and the ramp.
+##   walking up the stairs and the ramp; then rolls, backstep, buffer, time
+##   controls, and attacks on the dummy (hits, chain, heavy, hitstop, cancels).
 ##   Add --shots=/abs/dir (windowed run, no --headless) to save a PNG at each stage.
 extends Node3D
 
 @onready var player: Player = $Player
 @onready var rig: CameraRig = $CameraRig
+@onready var dummy: TrainingDummy = $Dummy
 
 var overlay: DebugOverlay
 var panel: TuningPanel
+var feedback: HitFeedback
 
 
 func _ready() -> void:
@@ -22,13 +25,22 @@ func _ready() -> void:
 	overlay.rig = rig
 	add_child(overlay)
 	panel = TuningPanel.new()
-	panel.resources = [player.tuning, rig.tuning, player.roll_action, player.backstep_action,
-		player.sprint_stop_action]
+	feedback = HitFeedback.new()
+	feedback.rig = rig
+	add_child(feedback)
+	player.hit_landed.connect(feedback.play)
+	var ids := player.actions.keys()
+	ids.sort()
+	panel.resources = [player.tuning, rig.tuning, feedback.tuning]
+	for id in ids:
+		panel.resources.append(player.actions[id])
 	add_child(panel)
 	add_child(TimeControls.new())
 	panel.opened_changed.connect(_on_panel_opened)
 	if "--smoke" in OS.get_cmdline_user_args():
 		_smoke()
+	elif "--hitgrid" in OS.get_cmdline_user_args():
+		_hitgrid()
 
 
 func _on_panel_opened(open: bool) -> void:
@@ -132,6 +144,7 @@ func _smoke() -> void:
 		fails.append("camera arm collapsed (%.2f m)" % arm)
 
 	var roll := await _smoke_actions(start, fails)
+	var combat := await _smoke_combat(fails)
 
 	# Walk (slowest tier, least momentum) up the stairs and the ramp: the top
 	# must be reachable without a lip blocking the capsule.
@@ -143,8 +156,8 @@ func _smoke() -> void:
 		fails.append("walk up ramp stopped at y=%.2f z=%.2f" % [ramp_y, player.global_position.z])
 
 	if fails.is_empty():
-		print("SMOKE_OK arena run=%.2f sprint=%.2f skid=%.2f lean=%.2f stamina_after_sprint=%.0f arm=%.2f %s stairs_y=%.2f ramp_y=%.2f" % [
-			run, sprint, skid_speed, lean, drained, arm, roll, stairs_y, ramp_y])
+		print("SMOKE_OK arena run=%.2f sprint=%.2f skid=%.2f lean=%.2f stamina_after_sprint=%.0f arm=%.2f %s %s stairs_y=%.2f ramp_y=%.2f" % [
+			run, sprint, skid_speed, lean, drained, arm, roll, combat, stairs_y, ramp_y])
 	else:
 		print("SMOKE_FAIL arena: " + "; ".join(fails))
 	get_tree().quit(0 if fails.is_empty() else 1)
@@ -153,7 +166,7 @@ func _smoke() -> void:
 ## Roll (distance, duration, i-frames, stamina), backstep, a buffered roll
 ## chain and a roll out of a sprint-stop skid. Returns a summary for SMOKE_OK.
 func _smoke_actions(at: Vector3, fails: PackedStringArray) -> String:
-	var ra := player.roll_action
+	var ra := player.action(&"roll")
 	await _reset(at)
 	player.stamina.value = player.stamina.max_value
 	# Tap roll with the stick up (camera behind → +Z), let go once it starts.
@@ -170,8 +183,9 @@ func _smoke_actions(at: Vector3, fails: PackedStringArray) -> String:
 
 	await _reset(at)
 	var b := await _tap_and_track(Vector2.ZERO, &"backstep")
-	if b.dir.z > -0.9 or absf(b.dist - player.backstep_action.distance) > 0.3:
-		fails.append("backstep moved %.2f m along %s, want %.2f back (-Z)" % [b.dist, b.dir, player.backstep_action.distance])
+	var bd := player.action(&"backstep").distance
+	if b.dir.z > -0.9 or absf(b.dist - bd) > 0.3:
+		fails.append("backstep moved %.2f m along %s, want %.2f back (-Z)" % [b.dist, b.dir, bd])
 
 	# Press roll again late in the first roll: the buffer chains it.
 	await _reset(at)
@@ -242,6 +256,237 @@ func _smoke_actions(at: Vector3, fails: PackedStringArray) -> String:
 	return "roll=%.2fm/%.2fs iframes=%.2f backstep=%.2fm" % [r.dist, r.time, r.iframe_time, b.dist]
 
 
+## Attacks on the dummy from 1.3 m in front of it: one light hit (damage, one
+## hit per swing), the light chain A → B → C, a heavy (stagger, hitstop that
+## freezes the player), and a roll out of a light's recovery.
+func _smoke_combat(fails: PackedStringArray) -> String:
+	var front := dummy.global_basis.z
+	front.y = 0.0
+	front = front.normalized()
+	var at := dummy.global_position + front * 1.3
+	var face := atan2(-front.x, -front.z)
+	var la := player.action(&"light_a")
+
+	await _reset(at, face)
+	dummy.reset()
+	player.stamina.value = player.stamina.max_value
+	_press(&"light")
+	await _wait(1.0)
+	await _shot("8_light")
+	if dummy.hits != 1 or absf(dummy.hp - (dummy.max_hp - la.damage)) > 0.01:
+		fails.append("light: dummy hits %d, hp %.0f (want 1, %.0f)" % [dummy.hits, dummy.hp, dummy.max_hp - la.damage])
+	var light_hits := dummy.hits
+
+	# Chain: each press lands inside the previous attack's chain window.
+	await _reset(at, face)
+	dummy.reset()
+	player.stamina.value = player.stamina.max_value
+	var ids: Array[StringName] = []
+	var log_id := func(id: StringName) -> void: ids.append(id)
+	player.action_started.connect(log_id)
+	_press(&"light")
+	await _wait(0.45)
+	_press(&"light")
+	await _wait(0.5)
+	_press(&"light")
+	await _wait(1.8)
+	player.action_started.disconnect(log_id)
+	if ids != [&"light_a", &"light_b", &"light_c"] or dummy.hits != 3:
+		fails.append("chain: actions %s, dummy hits %d (want light_a/b/c, 3)" % [ids, dummy.hits])
+	var chain_hits := dummy.hits
+
+	# Heavy: stagger reaction, and hitstop freezes the player's clock and body.
+	await _reset(at, face)
+	dummy.reset()
+	player.stamina.value = player.stamina.max_value
+	_press(&"heavy")
+	var frozen_ok := false
+	var stop_seen := 0.0
+	var staggered := false
+	for i in 120:
+		await get_tree().physics_frame
+		if player.hitstop > 0.0 and not frozen_ok:
+			stop_seen = player.hitstop
+			var t0 := player.runner.t
+			await get_tree().physics_frame
+			frozen_ok = is_equal_approx(player.runner.t, t0)
+		staggered = staggered or dummy.reaction == dummy.knockdown
+	await _shot("9_heavy")
+	if dummy.hits != 1 or not staggered or not frozen_ok:
+		fails.append("heavy: dummy hits %d, knocked down %s, hitstop %.3f froze clock %s" % [
+			dummy.hits, staggered, stop_seen, frozen_ok])
+	# Knocked down: it stays down, kips up, then is back to idle.
+	var got_up := false
+	for i in 150:
+		await get_tree().physics_frame
+		if not got_up and dummy.reaction == dummy.knockdown_getup:
+			got_up = true
+			await _wait(0.1)
+			await _shot("9b_kipup")
+	await _wait(0.4)
+	if not got_up or dummy.reaction != &"":
+		fails.append("knockdown: kip-up seen %s, now %s (want idle)" % [got_up, dummy.reaction])
+
+	# Hits during the kip-up interrupt it; a killing one falls at once.
+	await _reset(at, face)
+	dummy.reset()
+	player.stamina.value = player.stamina.max_value
+	_press(&"heavy")
+	for i in 240:
+		await get_tree().physics_frame
+		if dummy.reaction == dummy.knockdown_getup:
+			break
+	var poke := HitEvent.new()
+	poke.damage = 1.0
+	poke.direction = -front
+	dummy.take_hit(poke)
+	if dummy.reaction == dummy.knockdown_getup:
+		fails.append("light hit during kip-up: no reaction")
+	dummy.hp = 1.0
+	var ev := HitEvent.new()
+	ev.damage = 5.0
+	dummy.take_hit(ev)
+	if dummy.reaction != dummy.death:
+		fails.append("killed during kip-up: reaction %s, want %s" % [dummy.reaction, dummy.death])
+	await _wait(0.5)
+
+	# Death: stays down, then gets up refilled (short respawn for the test).
+	await _reset(at, face)
+	dummy.reset()
+	var respawn := dummy.respawn_time
+	dummy.respawn_time = 0.5
+	dummy.hp = 5.0
+	_press(&"light")
+	await _wait(1.0)
+	var died := dummy.is_dead() and dummy.reaction == dummy.death
+	var rose := false
+	for i in 240:
+		await get_tree().physics_frame
+		rose = rose or (dummy.reaction == dummy.death_getup and dummy.hp == dummy.max_hp)
+	await _wait(1.8)
+	dummy.respawn_time = respawn
+	if not died or not rose or dummy.reaction != &"":
+		fails.append("death: died %s, got up refilled %s, now %s (want idle)" % [died, rose, dummy.reaction])
+
+	# Roll out of a light's recovery (cancel_roll window), not during the swing.
+	await _reset(at, face)
+	dummy.reset()
+	player.stamina.value = player.stamina.max_value
+	_press(&"light")
+	await _wait(0.45)
+	_tap(Vector2(0, 1))  # stick back: roll away; buffered until cancel_roll opens
+	await _wait(0.05)
+	var early := player.current_action()
+	await _wait(la.cancel_roll_start - 0.5 + 0.12)
+	if early == null or early.id != &"light_a" or not player.is_action(&"roll"):
+		fails.append("roll cancel: at 0.5 s in %s (want light_a), after cancel_roll opens in %s (want roll); last press: %s" % [
+			early.id if early else &"-", player.current_action().id if player.current_action() else &"-",
+			player.press_log])
+	await _wait(1.0)
+	player.input_override = {"move": Vector2.ZERO}
+	dummy.reset()
+	# Hit jolt: the head snaps toward the push, then springs back.
+	dummy.reset()
+	await _wait(0.5)
+	var sk := dummy.model.skeleton
+	var head := sk.find_bone(&"Head")
+	# Modified poses are only readable while the skeleton reports its update.
+	var seen := {"head": Vector3.ZERO}
+	var grab := func() -> void: seen.head = sk.global_transform * sk.get_bone_global_pose(head).origin
+	sk.skeleton_updated.connect(grab)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var h0: Vector3 = seen.head
+	var push := -front
+	dummy.jolt.kick(push, 0.4)
+	await get_tree().process_frame
+	await get_tree().process_frame
+	var snap: float = (seen.head - h0).dot(push)
+	await _wait(0.8)
+	var back: float = (seen.head - h0).length()
+	sk.skeleton_updated.disconnect(grab)
+	if snap < 0.1 or back > 0.03:
+		fails.append("hit jolt: head moved %.2f m toward the push (want > 0.1), %.2f m off after 0.8 s" % [snap, back])
+	return "light_hits=%d chain_hits=%d heavy_hitstop=%.2f jolt=%.2fm" % [light_hits, chain_hits,
+		stop_seen, snap]
+
+
+## Debug: attacks the dummy from a grid of distances and angles and prints the
+## hits per attack (-- --hitgrid, headless).
+func _hitgrid() -> void:
+	await _wait(0.5)
+	var front := dummy.global_basis.z
+	front.y = 0.0
+	front = front.normalized()
+	if "--close" in OS.get_cmdline_user_args():
+		# Standing still against the dummy (bodies touching), dummy slightly
+		# off-centre: the play-log misses #8-20 (0.70 m, -9°).
+		for ang in [-180, -90, -60, -30, -20, -9, 0, 9, 20, 30, 60, 90]:
+			var row := PackedStringArray()
+			for d in [0.62, 0.7, 0.8, 0.9]:
+				# Placed in front of the dummy, facing ang° off the line to it.
+				var dir: Vector3 = front.rotated(Vector3.UP, deg_to_rad(ang))
+				await _reset(dummy.global_position + front * d, atan2(-dir.x, -dir.z))
+				dummy.reset()
+				player.stamina.value = player.stamina.max_value
+				player.input_override = {"heavy": true}
+				await get_tree().physics_frame
+				await get_tree().physics_frame
+				player.input_override = {}
+				await _wait(1.6)
+				row.append("%.2f:%d" % [d, dummy.hits])
+			print("HITGRID heavy close ang=%+d  %s" % [ang, "  ".join(row)])
+		get_tree().quit(0)
+		return
+	if "--turn" in OS.get_cmdline_user_args():
+		# Heavy from close range with the stick held at an angle (turning in
+		# the rotation_free window): does the body slide around the dummy?
+		for stick_deg in [-90, -45, -20, 0, 20, 45, 90]:
+			var row := PackedStringArray()
+			for d in [0.62, 0.7, 0.8]:
+				var at: Vector3 = dummy.global_position + front * d
+				await _reset(at, atan2(-front.x, -front.z))
+				dummy.reset()
+				player.stamina.value = player.stamina.max_value
+				var p0 := player.global_position
+				var st := Vector2(0, -1).rotated(deg_to_rad(stick_deg))
+				player.input_override = {"move": st, "heavy": true}
+				await get_tree().physics_frame
+				await get_tree().physics_frame
+				player.input_override = {"move": st}
+				await _wait(0.75)
+				var side := (player.global_position - p0).length()
+				await _wait(0.9)
+				player.input_override = {}
+				row.append("%.2f:%d moved %.2f" % [d, dummy.hits, side])
+			print("HITGRID heavy stick=%+d  %s" % [stick_deg, "  ".join(row)])
+		get_tree().quit(0)
+		return
+	for button in [&"light", &"heavy"]:
+		for ang in [-60, -30, 0, 30, 60]:
+			var row := PackedStringArray()
+			for d in [0.6, 0.8, 1.0, 1.2, 1.4, 1.6, 1.8]:
+				var dir: Vector3 = front.rotated(Vector3.UP, deg_to_rad(ang))
+				var at: Vector3 = dummy.global_position + dir * d
+				await _reset(at, atan2(-dir.x, -dir.z))
+				dummy.reset()
+				player.stamina.value = player.stamina.max_value
+				var p0 := player.global_position
+				_press(button)
+				await _wait(1.7)
+				row.append("%.1f:%d(%.2f)" % [d, dummy.hits, p0.distance_to(dummy.global_position)])
+			print("HITGRID %s ang=%+d  %s" % [button, ang, "  ".join(row)])
+	get_tree().quit(0)
+
+
+## Presses an attack button for two ticks.
+func _press(button: StringName) -> void:
+	player.input_override = {button: true}
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	player.input_override = {}
+
+
 ## Holds roll for two ticks with `stick`, then releases it (a tap fires on release).
 func _tap(stick: Vector2) -> void:
 	player.input_override = {"move": stick, "roll": true}
@@ -280,14 +525,14 @@ func _tap_and_track(stick: Vector2, id: StringName) -> Dictionary:
 	return out
 
 
-## Teleports the player to `at`, stopped and facing +Z (camera behind).
-func _reset(at: Vector3) -> void:
+## Teleports the player to `at`, stopped and facing `yaw` (0 = +Z), camera behind.
+func _reset(at: Vector3, yaw := 0.0) -> void:
 	player.input_override = {"move": Vector2.ZERO}
 	player.global_position = at
 	player.velocity = Vector3.ZERO
 	player.loco.halt()
-	player.loco.yaw = 0.0
-	player.rotation.y = 0.0
+	player.loco.yaw = yaw
+	player.rotation.y = yaw
 	player.reset_physics_interpolation()
 	rig.snap()
 	await _wait(0.3)

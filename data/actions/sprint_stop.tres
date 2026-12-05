@@ -17,3 +17,4 @@ regen_block = false
 cancel_roll_end = 1.1
 cancel_move_start = 0.4
 cancel_move_end = 1.1
+chain_end = 1.1

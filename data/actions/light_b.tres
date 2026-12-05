@@ -1,0 +1,22 @@
+[gd_resource type="Resource" script_class="ActionData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/action_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"light_b"
+clip = &"ual2/Sword_Light_B"
+clip_rec = &"ual2/Sword_Light_B_Rec"
+blend_in = 0.05
+blend_out = 0.2
+duration = 1.0
+stamina_cost = 15.0
+next_light = &"light_c"
+damage = 12.0
+rotation_free_end = 0.08
+hitbox_start = 0.19
+hitbox_end = 0.31
+chain_start = 0.33
+chain_end = 1.0
+cancel_roll_start = 0.58
+cancel_roll_end = 1.0

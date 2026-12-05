@@ -85,3 +85,34 @@ func test_brake_motion_returns_no_root_motion() -> void:
 	d.motion = ActionData.Motion.BRAKE
 	r.start(d, _anim())
 	assert_vector(_run(r, 0.5)).is_equal(Vector3.ZERO)
+
+
+func test_recovery_clip_follows_and_adds_its_root_motion() -> void:
+	# Swing: 0.5 s clip, 1 m forward; recovery: 1 s clip, 0.5 m forward.
+	var swing := Animation.new()
+	swing.length = 0.5
+	var t1 := swing.add_track(Animation.TYPE_POSITION_3D)
+	swing.track_set_path(t1, ActionRunner.ROOT_TRACK)
+	swing.position_track_insert_key(t1, 0.0, Vector3.ZERO)
+	swing.position_track_insert_key(t1, 0.5, Vector3(0, 0, 1))
+	var rec := Animation.new()
+	rec.length = 1.0
+	var t2 := rec.add_track(Animation.TYPE_POSITION_3D)
+	rec.track_set_path(t2, ActionRunner.ROOT_TRACK)
+	rec.position_track_insert_key(t2, 0.0, Vector3(0, 0, 5))  # absolute offset ignored
+	rec.position_track_insert_key(t2, 1.0, Vector3(0, 0, 5.5))
+	var d := ActionData.new()
+	d.speed = 2.0  # swing 0.25 s, recovery 0.5 s of action time
+	d.duration = 0.75
+	var r := ActionRunner.new()
+	r.start(d, swing, rec)
+	assert_float(r.rec_start_time()).is_equal_approx(0.25, 1e-4)
+	var moved := Vector3.ZERO
+	var rec_steps := 0
+	for i in 45:
+		moved += r.step(DT)
+		if r.rec_started:
+			rec_steps += 1
+	assert_int(rec_steps).is_equal(1)
+	assert_float(moved.z).is_equal_approx(1.5, 1e-3)
+	assert_bool(r.finished()).is_true()

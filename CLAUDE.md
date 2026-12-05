@@ -10,4 +10,5 @@
 - Debug scenes: `scenes/debug/anim_viewer.tscn` (all clips, `--shots=` renders PNGs for visual checks, `--grip=` recomputes the sword grip), `scenes/debug/crossfade_spike.tscn`.
 - Main scene: `scenes/arena/arena.tscn` (greybox arena, player, camera). `-- --smoke` runs a scripted run/sprint/turn/stop check; add `--shots=<dir>` (windowed, not headless) to save PNGs of each step.
 - In-game: F1/View overlay (action timeline, buffer), F2 slow-mo 0.25×, F3 pause / resume, "." frame step (while paused), F4/Menu tuning panel (its "Save to data/" writes the `.tres` files). Playtest logs go in `docs/playtests/`.
-- Actions (roll, backstep, sprint stop; attacks next) are `ActionData` resources in `data/actions/`, run by `ActionRunner`; windows are in action time (s), not clip time.
+- Actions (roll, backstep, sprint stop, light/heavy attacks) are `ActionData` resources in `data/actions/` (loaded by id), run by `ActionRunner`; windows are in action time (s), not clip time. Hit timings: `anim_viewer.tscn -- --sweep=<clip,...>` prints blade tip speed. Hit coverage: `arena.tscn -- --hitgrid [--turn|--close]` prints hit grids; every attack is logged to `logs/combat.log` (scripted runs: `combat_scripted.log`) with a MISS verdict.
+- Rumble: never from `--smoke` runs (a process quitting mid-rumble leaves the pad motor on).
