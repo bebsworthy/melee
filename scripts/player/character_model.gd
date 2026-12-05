@@ -26,6 +26,17 @@ func setup_mixer(mixer: AnimationMixer) -> void:
 	mixer.root_motion_track = ROOT_MOTION_TRACK
 
 
+## Ground speed (m/s) a root-motion clip was authored at: root travel / length.
+## Used to set playback rates so feet don't slide at our tuned speeds.
+static func clip_root_speed(anim: Animation) -> float:
+	var t := anim.find_track(ROOT_MOTION_TRACK, Animation.TYPE_POSITION_3D)
+	if t < 0 or anim.length <= 0.0:
+		return 0.0
+	var a: Vector3 = anim.position_track_interpolate(t, 0.0)
+	var b: Vector3 = anim.position_track_interpolate(t, anim.length)
+	return Vector2(b.x - a.x, b.z - a.z).length() / anim.length
+
+
 ## Blade edge line in world space (for hit sweeps and debug drawing).
 func blade_segment() -> PackedVector3Array:
 	var s := sword.get_node("mw_arming_sword")

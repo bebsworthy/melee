@@ -94,5 +94,5 @@ These are what make it "Souls" rather than "action game". All values are startin
 - **Heavy attack.** Startup ~0.6 s, hyperarmor from mid-startup through active, recovery ~0.45 s.
 - **Perfect guard (M1).** Window 0.2 s from guard press; spamming shrinks it (floor 0.067 s, resets after 0.5 s without pressing).
 - **Hit feedback.** Hitstop light 50 ms / heavy 100 ms (per-actor, not global), cap 333 ms; camera shake on heavy only; rumble 60 ms light / 150 ms heavy; victim flinch blends in over ~67 ms.
-- **Movement.** Run 4.2 m/s, walk 1.8 m/s, sprint 6.0 m/s, accel ~0.2 s to full, decel ~0.12 s, free-move turn smoothing 0.1 s, lock-on strafe 0.8× run.
+- **Movement.** Run 5.0 m/s, walk 1.8 m/s, sprint 7.0 m/s (raised from 4.2 / 6.0 after Playtest 1: slower speeds slow-mo the UAL jog/sprint clips and look floaty), accel ~0.2 s to full, decel ~0.1 s, free-move turn smoothing 0.07 s, lock-on strafe 0.8× run.
 - **Camera.** Boom 4 m, pivot 1.6 m, vertical FOV 60°, position lag 0.1 s, no lag on stick input, collision probe 0.25 m.

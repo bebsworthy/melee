@@ -85,13 +85,24 @@ Each phase lists the deliverable you can play. Rough sizes assume pairing with C
 - Spike the two-slot crossfade with root motion.
 - **Done when:** a viewer scene cycles every M0 clip on the character, holding a sword.
 
-### Phase 2 — Locomotion + camera (1–2 days)
+### Phase 2 — Locomotion + camera (1–2 days) 🔶 built 2026-12-05, Playtest 1 pending ([log](../playtests/2026-12-05-playtest-1.md))
 - Greybox arena (floor, walls, pillars, a ramp, stairs, a low ceiling corner to test camera collision).
 - Stick processing, walk/run/sprint with accel/decel and turn smoothing, sprint stamina drain.
 - Locomotion BlendSpace1D, foot speeds matched to clip speeds (prevent sliding).
 - Free camera: SpringArm collision, damping, sensitivity curve, pitch clamp.
 - Debug overlay v1 and tuning panel v1 (movement + camera values).
 - **Playtest 1:** "Does running around feel heavy but responsive?"
+- **As built:**
+  - Main scene `scenes/arena/arena.tscn`. Logic in `scripts/player/` (`player.gd`, `locomotion.gd`), `scripts/camera/camera_rig.gd`, `scripts/combat/stamina.gd`, `scripts/input/hold_tap.gd`.
+  - Feel values: `data/tuning/player_tuning.tres` and `camera_tuning.tres`. The tuning panel edits them live and "Save to data/" writes them back.
+  - Blend space: idle, walk, run and sprint points sit at the tuned speeds. Each clip is time-stretched by tuned speed ÷ clip root speed, so feet match the ground at every tier. It rebuilds when a speed changes in the panel.
+  - Velocity steers straight toward the stick (accel rate when speeding up along the heading, decel rate otherwise); the body's facing turns separately. Reversals brake and re-accelerate in place rather than arcing.
+  - Physics interpolation is on. The camera follows the interpolated body in `_process`.
+  - Stairs are a visual step mesh over an invisible ramp collider.
+- **Known caveats (fix later):**
+  - Walk/jog/sprint blend without phase sync, so legs can briefly cross during speed changes.
+  - On the stairs the feet float up to ~0.1 m mid-tread until foot IK.
+  - No camera auto-recentre behind the player yet.
 
 ### Phase 3 — Action framework: roll, backstep, stamina, buffer (2 days)
 - `ActionData`, `ActionRunner`, `InputBuffer`, `Stamina` + unit tests.

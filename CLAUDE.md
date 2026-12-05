@@ -8,3 +8,5 @@
 - Feel values (timings, speeds, windows) belong in `data/` resources, not hard-coded in scripts.
 - Assets: Quaternius/KayKit (CC0) are committed; non-redistributable assets (Mixamo-derived, RetroFleshed weapons) go in `assets/_private/` (git-ignored). Details and clip timings: `docs/design/04-asset-notes.md`.
 - Debug scenes: `scenes/debug/anim_viewer.tscn` (all clips, `--shots=` renders PNGs for visual checks, `--grip=` recomputes the sword grip), `scenes/debug/crossfade_spike.tscn`.
+- Main scene: `scenes/arena/arena.tscn` (greybox arena, player, camera). `-- --smoke` runs a scripted run/sprint/turn/stop check; add `--shots=<dir>` (windowed, not headless) to save PNGs of each step.
+- In-game: F1/View overlay, F4/Menu tuning panel (its "Save to data/" writes the `.tres` files). Playtest logs go in `docs/playtests/`.

@@ -1,6 +1,6 @@
 ## Code-built AnimationTree with a locomotion input and two ping-pong action slots.
 ##
-##   loco (Animation) ──────────────────────────┐
+##   loco (Animation or any root node, e.g. a speed BlendSpace1D) ──┐
 ##   slot_a (Animation) → speed_a (TimeScale) ──┼─► xfade (Transition) → output
 ##   slot_b (Animation) → speed_b (TimeScale) ──┘
 ##
@@ -20,7 +20,10 @@ var _active := LOCO  # "loco", "a" or "b"
 var _clip := ""
 
 
-func _init(p_tree: AnimationTree) -> void:
+## `loco_node`: the locomotion input; defaults to a single AnimationNodeAnimation
+## driven by set_locomotion(). Pass a BlendSpace1D for speed-blended locomotion
+## and drive it with set_loco_blend().
+func _init(p_tree: AnimationTree, loco_node: AnimationRootNode = null) -> void:
 	tree = p_tree
 	_root = AnimationNodeBlendTree.new()
 	_xfade = AnimationNodeTransition.new()
@@ -32,7 +35,7 @@ func _init(p_tree: AnimationTree) -> void:
 	for i in 3:
 		_xfade.set_input_reset(i, true)
 	_root.add_node("xfade", _xfade)
-	_root.add_node(LOCO, AnimationNodeAnimation.new())
+	_root.add_node(LOCO, loco_node if loco_node != null else AnimationNodeAnimation.new())
 	_root.connect_node("xfade", 0, LOCO)
 	for i in SLOTS.size():
 		var s: String = SLOTS[i]
@@ -46,10 +49,26 @@ func _init(p_tree: AnimationTree) -> void:
 	tree.active = true
 
 
+## Single-clip locomotion (default loco node only).
 func set_locomotion(clip: StringName, fade := 0.2) -> void:
 	(_root.get_node(LOCO) as AnimationNodeAnimation).animation = clip
 	_request(LOCO, fade)
 	_clip = clip
+
+
+## Cross-fades back to the locomotion input (whatever node it is).
+func to_locomotion(fade := 0.2) -> void:
+	_request(LOCO, fade)
+	_clip = LOCO
+
+
+## Blend position of a BlendSpace1D locomotion node.
+func set_loco_blend(value: float) -> void:
+	tree.set("parameters/%s/blend_position" % LOCO, value)
+
+
+func loco_node() -> AnimationRootNode:
+	return _root.get_node(LOCO)
 
 
 func play_action(clip: StringName, fade := 0.05, speed := 1.0) -> void:

@@ -1,0 +1,257 @@
+[gd_scene load_steps=13 format=3]
+
+[ext_resource type="Script" path="res://scripts/arena/arena.gd" id="1_arena"]
+[ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
+[ext_resource type="PackedScene" path="res://scenes/camera/camera_rig.tscn" id="3_rig"]
+[ext_resource type="Material" path="res://assets/materials/greybox_floor.tres" id="m_floor"]
+[ext_resource type="Material" path="res://assets/materials/greybox_wall.tres" id="m_wall"]
+[ext_resource type="Material" path="res://assets/materials/greybox_prop.tres" id="m_prop"]
+[ext_resource type="Material" path="res://assets/materials/greybox_ramp.tres" id="m_ramp"]
+
+[sub_resource type="ProceduralSkyMaterial" id="Sky_mat"]
+sky_horizon_color = Color(0.66, 0.68, 0.72, 1)
+ground_horizon_color = Color(0.66, 0.68, 0.72, 1)
+
+[sub_resource type="Sky" id="Sky_1"]
+sky_material = SubResource("Sky_mat")
+
+[sub_resource type="Environment" id="Env_1"]
+background_mode = 2
+sky = SubResource("Sky_1")
+ambient_light_source = 3
+tonemap_mode = 2
+ssao_enabled = true
+
+[sub_resource type="BoxShape3D" id="StairsRampShape"]
+size = Vector3(4, 0.3, 4.031)
+
+[sub_resource type="BoxShape3D" id="StairsLandingShape"]
+size = Vector3(6, 2, 6.525)
+
+[node name="Arena" type="Node3D"]
+script = ExtResource("1_arena")
+
+[node name="WorldEnvironment" type="WorldEnvironment" parent="."]
+environment = SubResource("Env_1")
+
+[node name="Sun" type="DirectionalLight3D" parent="."]
+rotation = Vector3(-0.95, 0.6, 0)
+shadow_enabled = true
+directional_shadow_max_distance = 60.0
+
+[node name="Geometry" type="Node3D" parent="."]
+
+[node name="Floor" type="CSGBox3D" parent="Geometry"]
+position = Vector3(0, -0.5, 0)
+size = Vector3(60, 1, 60)
+material = ExtResource("m_floor")
+use_collision = true
+collision_layer = 1
+collision_mask = 0
+
+[node name="WallN" type="CSGBox3D" parent="Geometry"]
+position = Vector3(0, 2, 30.5)
+size = Vector3(62, 4, 1)
+material = ExtResource("m_wall")
+use_collision = true
+collision_layer = 1
+collision_mask = 0
+
+[node name="WallS" type="CSGBox3D" parent="Geometry"]
+position = Vector3(0, 2, -30.5)
+size = Vector3(62, 4, 1)
+material = ExtResource("m_wall")
+use_collision = true
+collision_layer = 1
+collision_mask = 0
+
+[node name="WallE" type="CSGBox3D" parent="Geometry"]
+position = Vector3(30.5, 2, 0)
+size = Vector3(1, 4, 60)
+material = ExtResource("m_wall")
+use_collision = true
+collision_layer = 1
+collision_mask = 0
+
+[node name="WallW" type="CSGBox3D" parent="Geometry"]
+position = Vector3(-30.5, 2, 0)
+size = Vector3(1, 4, 60)
+material = ExtResource("m_wall")
+use_collision = true
+collision_layer = 1
+collision_mask = 0
+
+[node name="Pillar1" type="CSGBox3D" parent="Geometry"]
+position = Vector3(6, 2, 10)
+size = Vector3(1.2, 4, 1.2)
+material = ExtResource("m_wall")
+use_collision = true
+collision_layer = 1
+collision_mask = 0
+
+[node name="Pillar2" type="CSGBox3D" parent="Geometry"]
+position = Vector3(-6, 2, 10)
+size = Vector3(1.2, 4, 1.2)
+material = ExtResource("m_wall")
+use_collision = true
+collision_layer = 1
+collision_mask = 0
+
+[node name="Pillar3" type="CSGBox3D" parent="Geometry"]
+position = Vector3(6, 2, 16)
+size = Vector3(1.2, 4, 1.2)
+material = ExtResource("m_wall")
+use_collision = true
+collision_layer = 1
+collision_mask = 0
+
+[node name="Pillar4" type="CSGBox3D" parent="Geometry"]
+position = Vector3(-6, 2, 16)
+size = Vector3(1.2, 4, 1.2)
+material = ExtResource("m_wall")
+use_collision = true
+collision_layer = 1
+collision_mask = 0
+
+[node name="Crate1" type="CSGBox3D" parent="Geometry"]
+position = Vector3(3, 0.5, -4)
+size = Vector3(1, 1, 1)
+material = ExtResource("m_prop")
+use_collision = true
+collision_layer = 1
+collision_mask = 0
+
+[node name="Crate2" type="CSGBox3D" parent="Geometry"]
+position = Vector3(4.5, 0.25, -6)
+size = Vector3(1.5, 0.5, 1.5)
+material = ExtResource("m_prop")
+use_collision = true
+collision_layer = 1
+collision_mask = 0
+
+[node name="RampPlatform" type="CSGBox3D" parent="Geometry"]
+position = Vector3(15, 1, 0)
+size = Vector3(6, 2, 6)
+material = ExtResource("m_prop")
+use_collision = true
+collision_layer = 1
+collision_mask = 0
+
+[node name="Ramp" type="CSGBox3D" parent="Geometry"]
+position = Vector3(15, 0.8551, -6.7113)
+rotation = Vector3(-0.2606, 0, 0)
+size = Vector3(4, 0.3, 7.762)
+material = ExtResource("m_ramp")
+use_collision = true
+collision_layer = 1
+collision_mask = 0
+
+[node name="StairsPlatform" type="CSGBox3D" parent="Geometry"]
+position = Vector3(-15, 1, -0.175)
+size = Vector3(6, 2, 6.35)
+material = ExtResource("m_prop")
+
+[node name="Step1" type="CSGBox3D" parent="Geometry"]
+position = Vector3(-15, 0.1, -6.675)
+size = Vector3(4, 0.2, 0.35)
+material = ExtResource("m_ramp")
+
+[node name="Step2" type="CSGBox3D" parent="Geometry"]
+position = Vector3(-15, 0.2, -6.325)
+size = Vector3(4, 0.4, 0.35)
+material = ExtResource("m_ramp")
+
+[node name="Step3" type="CSGBox3D" parent="Geometry"]
+position = Vector3(-15, 0.3, -5.975)
+size = Vector3(4, 0.6, 0.35)
+material = ExtResource("m_ramp")
+
+[node name="Step4" type="CSGBox3D" parent="Geometry"]
+position = Vector3(-15, 0.4, -5.625)
+size = Vector3(4, 0.8, 0.35)
+material = ExtResource("m_ramp")
+
+[node name="Step5" type="CSGBox3D" parent="Geometry"]
+position = Vector3(-15, 0.5, -5.275)
+size = Vector3(4, 1.0, 0.35)
+material = ExtResource("m_ramp")
+
+[node name="Step6" type="CSGBox3D" parent="Geometry"]
+position = Vector3(-15, 0.6, -4.925)
+size = Vector3(4, 1.2, 0.35)
+material = ExtResource("m_ramp")
+
+[node name="Step7" type="CSGBox3D" parent="Geometry"]
+position = Vector3(-15, 0.7, -4.575)
+size = Vector3(4, 1.4, 0.35)
+material = ExtResource("m_ramp")
+
+[node name="Step8" type="CSGBox3D" parent="Geometry"]
+position = Vector3(-15, 0.8, -4.225)
+size = Vector3(4, 1.6, 0.35)
+material = ExtResource("m_ramp")
+
+[node name="Step9" type="CSGBox3D" parent="Geometry"]
+position = Vector3(-15, 0.9, -3.875)
+size = Vector3(4, 1.8, 0.35)
+material = ExtResource("m_ramp")
+
+[node name="Step10" type="CSGBox3D" parent="Geometry"]
+position = Vector3(-15, 1.0, -3.525)
+size = Vector3(4, 2.0, 0.35)
+material = ExtResource("m_ramp")
+
+[node name="LowCeiling" type="CSGBox3D" parent="Geometry"]
+position = Vector3(-26, 2.55, 26)
+size = Vector3(8, 0.3, 8)
+material = ExtResource("m_wall")
+use_collision = true
+collision_layer = 1
+collision_mask = 0
+
+[node name="CeilingPost" type="CSGBox3D" parent="Geometry"]
+position = Vector3(-22.3, 1.2, 22.3)
+size = Vector3(0.6, 2.4, 0.6)
+material = ExtResource("m_wall")
+use_collision = true
+collision_layer = 1
+collision_mask = 0
+
+[node name="CorridorL" type="CSGBox3D" parent="Geometry"]
+position = Vector3(22, 1.5, 17)
+size = Vector3(0.6, 3, 10)
+material = ExtResource("m_wall")
+use_collision = true
+collision_layer = 1
+collision_mask = 0
+
+[node name="CorridorR" type="CSGBox3D" parent="Geometry"]
+position = Vector3(25, 1.5, 17)
+size = Vector3(0.6, 3, 10)
+material = ExtResource("m_wall")
+use_collision = true
+collision_layer = 1
+collision_mask = 0
+
+[node name="StairsRamp" type="StaticBody3D" parent="Geometry"]
+position = Vector3(-15, 0.8698, -5.2006)
+rotation = Vector3(-0.5191, 0, 0)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Geometry/StairsRamp"]
+shape = SubResource("StairsRampShape")
+
+[node name="StairsLanding" type="StaticBody3D" parent="Geometry"]
+position = Vector3(-15, 1, -0.2625)
+collision_layer = 1
+collision_mask = 0
+
+[node name="Shape" type="CollisionShape3D" parent="Geometry/StairsLanding"]
+shape = SubResource("StairsLandingShape")
+
+[node name="Player" parent="." node_paths=PackedStringArray("camera_rig") instance=ExtResource("2_player")]
+camera_rig = NodePath("../CameraRig")
+
+[node name="CameraRig" parent="." node_paths=PackedStringArray("target") instance=ExtResource("3_rig")]
+target = NodePath("../Player")

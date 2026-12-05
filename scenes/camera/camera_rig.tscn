@@ -1,0 +1,18 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/camera/camera_rig.gd" id="1_rig"]
+[ext_resource type="Resource" path="res://data/tuning/camera_tuning.tres" id="2_tuning"]
+
+[node name="CameraRig" type="Node3D"]
+script = ExtResource("1_rig")
+tuning = ExtResource("2_tuning")
+
+[node name="Pitch" type="Node3D" parent="."]
+
+[node name="Arm" type="SpringArm3D" parent="Pitch"]
+collision_mask = 1
+spring_length = 4.0
+margin = 0.05
+
+[node name="Camera" type="Camera3D" parent="Pitch/Arm"]
+current = true
