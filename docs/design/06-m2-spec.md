@@ -33,7 +33,7 @@ Every value here is a **starting value**. It goes in `data/` (an `ActionData`, a
 **Rules**
 - **Running light:**
   - Trigger: R1 while sprinting at sprint speed. There is no minimum sprint time; hold-to-sprint already tells a sprint from a roll tap.
-  - Grace: R1 within `run_attack_grace` (0.12 s) after the sprint ends still counts. This is a deliberate departure from Elden Ring, which has no grace; set it to 0 to match it.
+  - No grace (decided, as in Elden Ring): R1 must land while the sprint is held. `run_attack_grace` stays in the data at 0 so it can be tuned.
   - In the sprint-stop skid, R1 is a normal `light_a`.
 - **Rolling light:** R1 pressed from the roll's `attack_cancel_start` (0.6 s) to its end. Earlier presses are buffered and fire at 0.6 s; that start is lifted straight from Elden Ring's medium roll (0.667 s of 0.7 s).
 - **Backstep light:** R1 pressed from the backstep's attack cancel (0.3 s) to its end.
@@ -55,7 +55,7 @@ Pick the final clip starts and speeds with `anim_viewer -- --sweep=`. Measure tr
 **Tests**
 - Unit (`ActionRules`):
   - Sprinting gives `run_light`.
-  - The grace window gives `run_light`.
+  - R1 one tick after the sprint ends gives `light_a` (grace 0).
   - The skid gives `light_a`.
   - R1 inside the roll's attack window gives `roll_light`; before the window it is buffered.
   - R1 after a context attack gives `light_b`.
@@ -138,8 +138,8 @@ While open, normal hits deal +40% damage (Dark Souls 1's parry bonus).
   - Victim: `Hit_Knockback` → `KipUp` (existing). For a backstab, the victim plays a forward fall: `Death02`'s fall, held, then `KipUp`.
 
 **Readability**
-- A small mark on the locked target's `lock_point()` while a critical is available (Sekiro-style). Souls games show none, so it's a tuning aid that can be switched off.
-- The F1 line shows `crit_open` time left, distance and angle against the thresholds.
+- No in-game prompt (decided, as in the Souls games): the victim's stagger and posture are the only cues.
+- Debug only: the F1 line shows `crit_open` time left, distance and angle against the thresholds.
 
 **Tests**
 - Unit: the geometry check (range, angles, height) with pure vectors.
@@ -207,7 +207,7 @@ One sword enemy, `scenes/enemy/hollow.tscn`, built the FromSoftware way: distanc
 **Defense:**
 - Flinch poise 20, which refills when the flinch ends. Incoming poise damage ×0.3 during the heavy's hyperarmor.
 - Stance 50 (as the dummy).
-- Guard 25% when the player starts an attack within 3 m. No parries; parries are for an elite variant later.
+- Guard 25% when the player starts an attack within 3 m (decided). No parries; parries are for an elite variant later.
 
 **Debug:**
 - An F1 AI line: state, goal queue with lifetimes, last weights and roll, cooldowns, stance, distance band.
@@ -334,9 +334,9 @@ Godot 4.7.2 nodes, verified on our mannequin (report §6).
 
 **Playtest 11:** "Do the feet look planted on stairs and the head look alive, without popping?"
 
-## Open questions for you
+## Decisions (2026-12-05)
 
-1. **Running-attack grace.** 0.12 s after the sprint ends (friendlier), or 0 (Elden Ring)?
-2. **Critical prompt.** Show a mark when a riposte or backstab is available (Sekiro), or nothing (Souls)?
-3. **Damage scale.** Keep our heavy at 2.9× the light and anchor crits to it (the default above), or bring the heavy down toward Elden Ring's 1.25× and re-derive?
-4. **Enemy guard.** The hollow guards 25% of the time when you start an attack. Keep that, or make it a pure aggressor first?
+1. **Running-attack grace: 0**, as in Elden Ring. The sprint must be held when R1 lands.
+2. **Critical prompt: none**, as in the Souls games. The F1 overlay keeps the debug readout.
+3. **Damage scale: keep** the heavy at 2.9× the light for now, with crits anchored to it. Revisit after Playtest 8.
+4. **Enemy guard: keep** the hollow's 25% guard when you start an attack within 3 m.

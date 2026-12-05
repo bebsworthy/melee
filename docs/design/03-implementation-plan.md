@@ -155,7 +155,7 @@ Spec with rules, starting values, clips and tests: [06-m2-spec.md](06-m2-spec.md
 
 ### Phase 7 — Context attacks + shared primitives
 - `ActionData` gains an attack-cancel window, `context_light` / `context_heavy`, `stance_damage` and enemy tracking fields. `ActionRules.pick` routes by state.
-- `run_light` (sprint + R1, 0.12 s grace), `roll_light` (R1 from 0.6 s into the roll), `backstep_light`, optional `run_heavy`. Every context attack chains into `light_b`.
+- `run_light` (R1 while the sprint is held, no grace), `roll_light` (R1 from 0.6 s into the roll), `backstep_light`, optional `run_heavy`. Every context attack chains into `light_b`.
 - **Playtest 6:** "Do roll → attack and sprint → attack feel like distinct, useful openers?"
 
 ### Phase 8 — Charged heavy, guard counter, stance
