@@ -259,3 +259,9 @@ target = NodePath("../Player")
 
 [node name="Dummy" parent="." instance=ExtResource("4_dummy")]
 transform = Transform3D(-0.8575, 0, -0.5145, 0, 1, 0, 0.5145, 0, -0.8575, -3, 0, 5)
+
+[node name="Dummy2" parent="." instance=ExtResource("4_dummy")]
+transform = Transform3D(-0.8944, 0, 0.4472, 0, 1, 0, -0.4472, 0, -0.8944, 3.5, 0, 7)
+
+[node name="Dummy3" parent="." instance=ExtResource("4_dummy")]
+transform = Transform3D(-0.7071, 0, 0.7071, 0, 1, 0, -0.7071, 0, -0.7071, 9, 0, 9)

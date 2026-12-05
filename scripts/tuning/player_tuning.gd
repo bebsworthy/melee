@@ -53,6 +53,27 @@ extends Resource
 ## first) still skids.
 @export_range(0.0, 0.6, 0.01) var sprint_stop_grace := 0.25
 
+@export_group("Lock-on")
+## Targets within this range (m) and this angle of the view (deg) can be
+## locked; the lock breaks beyond the release range or when the target dies.
+@export_range(3.0, 40.0, 0.5) var lock_range := 15.0
+@export_range(3.0, 50.0, 0.5) var lock_release_range := 20.0
+@export_range(10.0, 180.0, 1.0) var lock_max_angle := 75.0
+## Locked-on movement (facing the target, strafing): walk and jog speeds (m/s).
+## Sprinting while locked runs free (faces the stick).
+@export_range(0.5, 4.0, 0.05) var lock_walk_speed := 1.4
+@export_range(1.0, 8.0, 0.05) var lock_run_speed := 3.36
+## Right-stick flick to switch target: tilt past `on`, re-armed below `off`.
+@export_range(0.3, 1.0, 0.01) var switch_flick_on := 0.7
+@export_range(0.0, 0.6, 0.01) var switch_flick_off := 0.3
+## Mouse flick to switch: horizontal pixels within 0.2 s.
+@export_range(10.0, 600.0, 5.0) var switch_mouse_px := 120.0
+## Attack warp while locked: during startup, root motion is scaled so the
+## swing arrives this far (m, centre to centre) from the target, by at most
+## `lock_warp_max` × (never pushing in closer).
+@export_range(0.5, 3.0, 0.05) var lock_attack_spacing := 1.1
+@export_range(1.0, 4.0, 0.05) var lock_warp_max := 1.8
+
 @export_group("Animation")
 @export var idle_clip := &"ual2/Idle_Shield"
 @export var walk_clip := &"ual1/Walk"
@@ -66,5 +87,15 @@ extends Resource
 @export_range(0.5, 10.0, 0.1) var lean_turn_rate := 3.0
 ## Lean smoothing time constant (s): larger = lazier, longer lean.
 @export_range(0.01, 0.5, 0.01) var lean_smoothing := 0.12
+## Locked-on strafe rings (8 directions each; blend points are placed by each
+## clip's measured root direction, so the order doesn't matter).
+@export var lock_walk_clips: Array[StringName] = [&"ual2/Walk_Fwd", &"ual2/Walk_Fwd_L",
+	&"ual2/Walk_L", &"ual2/Walk_Bwd_L", &"ual2/Walk_Bwd", &"ual2/Walk_Bwd_R", &"ual2/Walk_R",
+	&"ual2/Walk_Fwd_R"]
+@export var lock_jog_clips: Array[StringName] = [&"custom/Jog_Fwd_Soft", &"ual1/Jog_Fwd_L",
+	&"ual1/Jog_Left", &"ual1/Jog_Bwd_L", &"ual1/Jog_Bwd", &"ual1/Jog_Bwd_R", &"ual1/Jog_Right",
+	&"ual1/Jog_Fwd_R"]
+## Cross-fade between free and strafe locomotion (time constant, s).
+@export_range(0.01, 0.5, 0.01) var strafe_fade := 0.12
 ## Cross-fade into locomotion after an action (s).
 @export_range(0.0, 0.5, 0.01) var loco_fade := 0.2

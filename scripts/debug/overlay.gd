@@ -77,7 +77,15 @@ func _process(_delta: float) -> void:
 	if rig != null:
 		lines.append("look stick %s   cam yaw %.0f° pitch %.0f°   arm %.2f / %.2f m" % [
 			_v(rig.look_stick), rad_to_deg(rig.yaw), rad_to_deg(rig.pitch), rig.arm.get_hit_length(), rig.arm.spring_length])
-	lines.append("RB/LMB light   RT/F/Shift+LMB heavy   B/Space roll (tap) / sprint (hold)")
+	if player.lock_target != null:
+		var lt := player.lock_target
+		lines.append("LOCK %s  %.1f m   strafe %.2f  local vel %s   warp %.2f" % [lt.name,
+			Vector2(lt.global_position.x - player.global_position.x,
+				lt.global_position.z - player.global_position.z).length(),
+			player.strafe_weight, _v(player.strafe_vel), player.warp])
+	else:
+		lines.append("lock: -   (R3 / Q / middle mouse)")
+	lines.append("RB/LMB light   RT/F/Shift+LMB heavy   B/Space roll (tap) / sprint (hold)   R3/Q/MMB lock   flick / wheel: switch")
 	lines.append("F1/View overlay   F2 slow-mo   F3 pause   . step   F4/Menu tuning   Esc: release mouse   Alt: walk")
 	_label.text = "\n".join(lines)
 

@@ -28,3 +28,16 @@ extends Resource
 ## Mouse: degrees per pixel.
 @export_range(0.02, 0.5, 0.005) var mouse_sensitivity := 0.12
 @export var invert_y := false
+
+@export_group("Lock-on")
+## Turn toward the target: time constant (s) and top speed (deg/s, so a target
+## brushing past the player doesn't whip the camera round).
+@export_range(0.01, 0.5, 0.005) var lock_turn_time := 0.1
+@export_range(60.0, 1440.0, 10.0) var lock_max_turn_rate := 400.0
+## Pitch: aims at the target's chest, plus this offset (deg, negative = look
+## further down), within these limits.
+@export_range(-40.0, 20.0, 1.0) var lock_pitch_offset := -12.0
+@export_range(-60.0, 0.0, 1.0) var lock_pitch_min := -40.0
+@export_range(-20.0, 30.0, 1.0) var lock_pitch_max := 5.0
+## Lock press with nothing to lock: swing behind the player over this time (s).
+@export_range(0.01, 0.5, 0.01) var recenter_time := 0.08

@@ -28,27 +28,34 @@ func _init(p_tuning: PlayerTuning, p_yaw := 0.0) -> void:
 
 
 ## Speed tier for a stick magnitude (0..1). Pure: `jogging` widens the run
-## tier down to walk_threshold - walk_hysteresis.
-func tier_speed(mag: float, walk: bool, sprint: bool, p_jogging := false) -> float:
+## tier down to walk_threshold - walk_hysteresis. `locked`: lock-on strafe
+## speeds (lock_walk_speed / lock_run_speed).
+func tier_speed(mag: float, walk: bool, sprint: bool, p_jogging := false, locked := false) -> float:
 	if mag <= 0.0:
 		return 0.0
 	if sprint:
 		return tuning.sprint_speed
 	var threshold := tuning.walk_threshold - (tuning.walk_hysteresis if p_jogging else 0.0)
 	if walk or mag < threshold:
-		return tuning.walk_speed
-	return tuning.run_speed
+		return tuning.lock_walk_speed if locked else tuning.walk_speed
+	return tuning.lock_run_speed if locked else tuning.run_speed
 
 
 ## One step. `dir` is the world-space input on the ground plane (x, z),
-## scaled by stick magnitude. Returns the horizontal velocity.
-func step(dir: Vector2, walk: bool, sprint: bool, delta: float) -> Vector3:
+## scaled by stick magnitude. `face`: if set (lock-on), the body turns toward
+## it instead of the stick and moves at the lock-on speeds (strafing).
+## Returns the horizontal velocity.
+func step(dir: Vector2, walk: bool, sprint: bool, delta: float, face := Vector2.ZERO) -> Vector3:
 	var mag := minf(dir.length(), 1.0)
-	target_speed = tier_speed(mag, walk, sprint, jogging)
-	jogging = target_speed >= tuning.run_speed
+	var locked := face != Vector2.ZERO
+	target_speed = tier_speed(mag, walk, sprint, jogging, locked)
+	jogging = target_speed >= (tuning.lock_run_speed if locked else tuning.run_speed)
 	var want := Vector2.ZERO
 	if mag > 0.0:
 		want = dir.normalized() * target_speed
+	if locked:
+		turn_toward(face, delta)
+	elif mag > 0.0:
 		turn_toward(dir, delta)
 	var ramp := tuning.decel_time  # changing heading: grip
 	if want.length() > speed + 1e-4 and want.dot(velocity) >= 0.0:

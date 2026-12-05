@@ -60,6 +60,7 @@ var _step_t := 0.0
 var _step_len := 0.0
 var _on_step := Callable()
 var jolt: HitJolt
+var _chest := -1
 
 
 func _ready() -> void:
@@ -76,12 +77,27 @@ func _ready() -> void:
 	model.skeleton.add_child(jolt)
 	slots = AnimSlots.new(anim_tree)
 	slots.set_locomotion(idle_clip, 0.0)
+	add_to_group(&"lockable")
+	_chest = model.skeleton.find_bone(&"spine_03")
 	hp = max_hp
 	_update_label()
 
 
 func is_dead() -> bool:
 	return hp <= 0.0
+
+
+## Lock-on: a dead dummy can't be locked (an existing lock breaks).
+func can_lock() -> bool:
+	return not is_dead()
+
+
+## Lock-on aim point: the chest, following the animation (falls with it).
+func lock_point() -> Vector3:
+	if _chest < 0:
+		return global_position + Vector3.UP * 1.3
+	var sk := model.skeleton
+	return sk.global_transform * sk.get_bone_global_pose(_chest).origin
 
 
 ## Lying down or getting up (knockdown or death): hits still deal damage but

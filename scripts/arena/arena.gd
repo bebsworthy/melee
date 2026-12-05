@@ -1,4 +1,4 @@
-## Playground: greybox arena with the player, a training dummy, orbit camera, debug
+## Playground: greybox arena with the player, three training dummies, orbit camera, debug
 ## overlay (F1 / View) and tuning panel (F4 / Menu).
 ## Click to capture the mouse, Esc to release it.
 ##
@@ -6,13 +6,17 @@
 ##   drives the player with scripted input (run, sprint, turn, stop) and checks
 ##   speeds, stamina drain/regen, turning, floor contact, the camera arm, and
 ##   walking up the stairs and the ramp; then rolls, backstep, buffer, time
-##   controls, and attacks on the dummy (hits, chain, heavy, hitstop, cancels).
+##   controls, attacks on the dummy (hits, chain, heavy, hitstop, cancels) and
+##   lock-on (acquire, camera, strafe, switch, attack snap / warp, release).
+##   Hit grids: -- --hitgrid [--turn|--close|--footslide [--free]].
 ##   Add --shots=/abs/dir (windowed run, no --headless) to save a PNG at each stage.
 extends Node3D
 
 @onready var player: Player = $Player
 @onready var rig: CameraRig = $CameraRig
 @onready var dummy: TrainingDummy = $Dummy
+@onready var dummy2: TrainingDummy = $Dummy2
+@onready var dummy3: TrainingDummy = $Dummy3
 
 var overlay: DebugOverlay
 var panel: TuningPanel
@@ -145,6 +149,7 @@ func _smoke() -> void:
 
 	var roll := await _smoke_actions(start, fails)
 	var combat := await _smoke_combat(fails)
+	var lock := await _smoke_lock(fails)
 
 	# Walk (slowest tier, least momentum) up the stairs and the ramp: the top
 	# must be reachable without a lip blocking the capsule.
@@ -157,7 +162,7 @@ func _smoke() -> void:
 
 	if fails.is_empty():
 		print("SMOKE_OK arena run=%.2f sprint=%.2f skid=%.2f lean=%.2f stamina_after_sprint=%.0f arm=%.2f %s %s stairs_y=%.2f ramp_y=%.2f" % [
-			run, sprint, skid_speed, lean, drained, arm, roll, combat, stairs_y, ramp_y])
+			run, sprint, skid_speed, lean, drained, arm, roll, combat + " " + lock, stairs_y, ramp_y])
 	else:
 		print("SMOKE_FAIL arena: " + "; ".join(fails))
 	get_tree().quit(0 if fails.is_empty() else 1)
@@ -438,6 +443,44 @@ func _hitgrid() -> void:
 			print("HITGRID heavy close ang=%+d  %s" % [ang, "  ".join(row)])
 		get_tree().quit(0)
 		return
+	if "--footslide" in OS.get_cmdline_user_args():
+		# Locked on, strafe in 8 directions at walk and jog: how fast does the
+		# planted foot (the slower one) move over the ground? ~0 = feet stick.
+		var sk := player.model.skeleton
+		var bones: Array[int] = []
+		for bn in [&"foot_l", &"foot_r", &"ball_l", &"ball_r"]:
+			bones.append(sk.find_bone(bn))
+		for walk in [true, false]:
+			var row := PackedStringArray()
+			for deg in [0, 45, 90, 135, 180, -135, -90, -45]:
+				await _reset(dummy.global_position + front * 12.0, atan2(-front.x, -front.z))
+				if not "--free" in OS.get_cmdline_user_args():
+					player._set_lock(dummy)
+				var st := Vector2(0, -1).rotated(deg_to_rad(deg))
+				player.input_override = {"move": st, "walk": walk}
+				await _wait(0.6)
+				var prev: Array[Vector3] = []
+				var samples := PackedFloat32Array()
+				for i in 60:
+					await get_tree().physics_frame
+					var dt := get_physics_process_delta_time()
+					var cur: Array[Vector3] = []
+					for bi in bones:
+						cur.append(sk.global_transform * sk.get_bone_global_pose(bi).origin)
+					if not prev.is_empty() and dt > 0.0:
+						var low := INF
+						for k in cur.size():
+							low = minf(low, Vector2(cur[k].x - prev[k].x, cur[k].z - prev[k].z).length() / dt)
+						samples.append(low)
+					prev = cur
+				samples.sort()
+				var slide := samples[samples.size() / 5] if samples.size() > 0 else 0.0
+				row.append("%+4d°:%.2f@%.1f" % [deg, slide, _hspeed()])
+				player.input_override = {"move": Vector2.ZERO}
+				player._set_lock(null)
+			print("FOOTSLIDE %s  %s" % ["walk" if walk else "jog ", "  ".join(row)])
+		get_tree().quit(0)
+		return
 	if "--turn" in OS.get_cmdline_user_args():
 		# Heavy from close range with the stick held at an angle (turning in
 		# the rotation_free window): does the body slide around the dummy?
@@ -526,6 +569,128 @@ func _tap_and_track(stick: Vector2, id: StringName) -> Dictionary:
 
 
 ## Teleports the player to `at`, stopped and facing `yaw` (0 = +Z), camera behind.
+## Lock-on: acquire from the spawn (camera and body turn to the target),
+## strafe round it, switch right / left, attack snap + warp, release on press,
+## release when the target dies, recenter when nothing is in range.
+func _smoke_lock(fails: PackedStringArray) -> String:
+	for d in [dummy, dummy2, dummy3]:
+		d.reset()
+	await _reset(Vector3.ZERO, 0.0)
+	await _tick_input({"lock": true})
+	var t := player.lock_target
+	if t == null:
+		fails.append("lock: nothing acquired from the spawn")
+		return "lock=none"
+	await _wait(0.8)
+	var to := t.global_position - player.global_position
+	var cam_fwd := -rig.camera.global_basis.z
+	var cam_err := rad_to_deg(Vector2(cam_fwd.x, cam_fwd.z).angle_to(Vector2(to.x, to.z)))
+	var face_err := rad_to_deg(Vector2(player.loco.forward().x, player.loco.forward().z).angle_to(
+			Vector2(to.x, to.z)))
+	if absf(cam_err) > 8.0 or absf(face_err) > 8.0:
+		fails.append("lock: camera %.0f°, body %.0f° off the target (want < 8°)" % [cam_err, face_err])
+	if rig.lock_target != t:
+		fails.append("lock: camera has no lock target")
+
+	# Strafe right round it: keep facing it, about the same distance, strafe blend up.
+	var d0 := _flat_dist(t)
+	player.input_override = {"move": Vector2(1, 0)}
+	await _wait(1.2)
+	var spd := _hspeed()
+	to = t.global_position - player.global_position
+	face_err = rad_to_deg(Vector2(player.loco.forward().x, player.loco.forward().z).angle_to(
+			Vector2(to.x, to.z)))
+	if absf(face_err) > 15.0 or player.strafe_weight < 0.9 or absf(spd - player.tuning.lock_run_speed) > 0.3 \
+			or absf(_flat_dist(t) - d0) > 1.2:
+		fails.append("strafe: facing %.0f° off, weight %.2f, %.2f m/s (want %.2f), distance %.2f → %.2f" % [
+			face_err, player.strafe_weight, spd, player.tuning.lock_run_speed, d0, _flat_dist(t)])
+	player.input_override = {"move": Vector2.ZERO}
+	await _wait(0.6)
+
+	# Switch: the new target is on the requested side of the old one on screen.
+	var switched := 0
+	for side in [1, -1, -1, 1]:
+		var old := player.lock_target
+		var eye := rig.camera.global_position
+		var view := -rig.camera.global_basis.z
+		await _tick_input({"switch": side})
+		var now := player.lock_target
+		if now != old:
+			switched += 1
+			var gap := TargetLock.screen_angle(eye, view, now.lock_point()) \
+					- TargetLock.screen_angle(eye, view, old.lock_point())
+			if gap * side <= 0.0:
+				fails.append("switch %+d went the wrong way (%s → %s)" % [side, old.name, now.name])
+		await _wait(0.5)
+	if switched == 0:
+		fails.append("switch: target never changed")
+
+	# Attack snap + warp: 2.0 m in front of the dummy, body and stick turned
+	# away; the light goes at the target and its startup closes in.
+	player._set_lock(null)
+	var front := dummy.global_basis.z
+	front.y = 0.0
+	front = front.normalized()
+	await _reset(dummy.global_position + front * 2.0, atan2(front.x, front.z))
+	player._set_lock(dummy)
+	player.stamina.value = player.stamina.max_value
+	player.input_override = {"move": Vector2(1, 0), "light": true}
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	player.input_override = {"move": Vector2(1, 0)}
+	to = dummy.global_position - player.global_position
+	var snap := rad_to_deg(Vector2(player.loco.forward().x, player.loco.forward().z).angle_to(
+			Vector2(to.x, to.z)))
+	var max_warp := 0.0
+	for i in 20:
+		await get_tree().physics_frame
+		max_warp = maxf(max_warp, player.warp)
+	player.input_override = {"move": Vector2.ZERO}
+	await _wait(1.0)
+	if absf(snap) > 5.0 or max_warp <= 1.0 or dummy.hits != 1:
+		fails.append("locked attack: facing %.0f° off at start, warp max %.2f, hits %d (want < 5°, > 1, 1)" % [
+			snap, max_warp, dummy.hits])
+
+	# Release on press; release when the target dies.
+	await _tick_input({"lock": true})
+	if player.lock_target != null or rig.lock_target != null:
+		fails.append("lock: press did not release")
+	player._set_lock(dummy)
+	dummy.hp = 0.0
+	await _wait(0.1)
+	if player.lock_target != null:
+		fails.append("lock: kept a dead target")
+	dummy.reset()
+
+	# Nothing in range: the camera swings behind the player.
+	await _reset(Vector3(20, 0, -20), 0.0)
+	rig.yaw = wrapf(rig.yaw + 1.2, -PI, PI)
+	await _tick_input({"lock": true})
+	await _wait(0.6)
+	var behind := rad_to_deg(angle_difference(rig.yaw, wrapf(player.loco.yaw + PI, -PI, PI)))
+	if player.lock_target != null or absf(behind) > 3.0:
+		fails.append("lock with nothing in range: target %s, camera %.0f° from behind" % [
+			player.lock_target, behind])
+	player.input_override = null
+	return "lock=%s cam_err=%.0f° strafe=%.2fm/s switches=%d warp=%.2f" % [t.name, cam_err, spd,
+		switched, max_warp]
+
+
+## One-tick scripted press (lock / switch), then back to no input.
+func _tick_input(inp: Dictionary) -> void:
+	inp["move"] = inp.get("move", Vector2.ZERO)
+	player.input_override = inp
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	player.input_override = {"move": Vector2.ZERO}
+	await get_tree().physics_frame
+
+
+func _flat_dist(n: Node3D) -> float:
+	var d := n.global_position - player.global_position
+	return Vector2(d.x, d.z).length()
+
+
 func _reset(at: Vector3, yaw := 0.0) -> void:
 	player.input_override = {"move": Vector2.ZERO}
 	player.global_position = at

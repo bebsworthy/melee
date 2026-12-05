@@ -22,15 +22,9 @@ func test_foot_cross_phase_on_real_clips() -> void:
 		assert_object(anim).override_failure_message("missing clip %s" % clip).is_not_null()
 		var p := LocoBlend.foot_cross_phase(anim, model.skeleton)
 		assert_float(p).is_between(0.0, 1.0)
-		var tracks := {}
 		var sk := model.skeleton
-		for k in anim.get_track_count():
-			var bone := sk.find_bone(String(anim.track_get_path(k)).get_slice(":", 1))
-			if bone < 0: continue
-			if not tracks.has(bone): tracks[bone] = [-1, -1]
-			if anim.track_get_type(k) == Animation.TYPE_POSITION_3D: tracks[bone][0] = k
-			elif anim.track_get_type(k) == Animation.TYPE_ROTATION_3D: tracks[bone][1] = k
+		var tracks := LocoBlend.bone_tracks(anim, sk)
 		var t := p * anim.length
-		var gap := LocoBlend._fk_z(anim, sk, tracks, sk.find_bone("foot_l"), t) \
-				- LocoBlend._fk_z(anim, sk, tracks, sk.find_bone("foot_r"), t)
+		var gap := LocoBlend.fk(anim, sk, tracks, sk.find_bone("foot_l"), t).z \
+				- LocoBlend.fk(anim, sk, tracks, sk.find_bone("foot_r"), t).z
 		assert_float(absf(gap)).override_failure_message("%s gap %.3f at phase %.2f" % [clip, gap, p]).is_less(0.12)

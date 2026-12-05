@@ -1,7 +1,9 @@
 ## Third-person orbit camera: yaw node → pitch node → SpringArm3D (collision)
 ## → Camera3D. The pivot follows the target with a short lag; look input
 ## (right stick with dead zone + response curve, or captured mouse) rotates
-## immediately. Free-camera only for now; lock-on framing comes in Phase 5.
+## immediately. Locked on (`lock_target`), it turns to frame the target from
+## behind the player and ignores look input (the player reads it to switch
+## targets); a small marker sits on the target's chest.
 class_name CameraRig
 extends Node3D
 
@@ -14,6 +16,8 @@ var pitch := deg_to_rad(-15.0)
 var input_enabled := true
 ## Processed look stick (debug overlay).
 var look_stick := Vector2.ZERO
+## Lock-on target: any Node3D with lock_point() -> Vector3. null = free camera.
+var lock_target: Node3D = null
 
 @onready var _pitch_node: Node3D = $Pitch
 @onready var arm: SpringArm3D = $Pitch/Arm
@@ -23,6 +27,9 @@ var _shake_amp := 0.0
 var _shake_time := 0.0
 var _shake_t := 0.0
 var _shake_freq := 28.0
+var _recenter := false
+var _recenter_yaw := 0.0
+var _marker: MeshInstance3D
 
 
 func _ready() -> void:
@@ -33,6 +40,7 @@ func _ready() -> void:
 	if target is CollisionObject3D:
 		arm.add_excluded_object((target as CollisionObject3D).get_rid())
 	_apply_tuning()
+	_make_marker()
 	snap()
 
 
@@ -44,19 +52,81 @@ func snap() -> void:
 	_apply_rotation()
 
 
+## Swings the camera behind a body facing `facing_yaw` (lock press with no target).
+func recenter(facing_yaw: float) -> void:
+	_recenter = true
+	_recenter_yaw = wrapf(facing_yaw + PI, -PI, PI)
+
+
+func is_recentering() -> bool:
+	return _recenter
+
+
 func _process(delta: float) -> void:
 	_apply_tuning()
-	if input_enabled:
+	if lock_target != null and not is_instance_valid(lock_target):
+		lock_target = null
+	if lock_target != null:
+		look_stick = Vector2.ZERO
+		_recenter = false
+	elif input_enabled:
 		var raw := Stick.read_actions(&"look_left", &"look_right", &"look_up", &"look_down")
 		look_stick = Stick.radial(raw, tuning.look_inner_deadzone, tuning.look_outer_deadzone, tuning.look_exponent)
 		_turn(look_stick.x * tuning.stick_yaw_speed * delta, look_stick.y * tuning.stick_pitch_speed * delta)
 	else:
 		look_stick = Vector2.ZERO
+	if _recenter and look_stick != Vector2.ZERO:
+		_recenter = false  # the player took over
 	if target != null:
 		var k := 1.0 if tuning.follow_lag <= 0.0 else 1.0 - exp(-delta / tuning.follow_lag)
 		global_position = global_position.lerp(_pivot_goal(), k)
+	if lock_target != null:
+		_track_lock(delta)
+	elif _recenter:
+		var kr := 1.0 - exp(-delta / maxf(tuning.recenter_time, 0.001))
+		var dy := angle_difference(yaw, _recenter_yaw)
+		yaw = wrapf(yaw + dy * kr, -PI, PI)
+		if absf(dy) < deg_to_rad(1.0):
+			_recenter = false
+	_marker.visible = lock_target != null
+	if lock_target != null:
+		_marker.global_position = (lock_target.call(&"lock_point") as Vector3)
 	_apply_rotation()
 	_apply_shake(delta)
+
+
+## Turns (rate-limited) to look from the pivot at the target's chest.
+func _track_lock(delta: float) -> void:
+	var d: Vector3 = (lock_target.call(&"lock_point") as Vector3) - global_position
+	var flat := Vector2(d.x, d.z).length()
+	var k := 1.0 - exp(-delta / maxf(tuning.lock_turn_time, 0.001))
+	var max_step := deg_to_rad(tuning.lock_max_turn_rate) * delta
+	if flat > 0.3:  # right on top of the target the direction is meaningless
+		var dy := angle_difference(yaw, atan2(-d.x, -d.z))
+		yaw = wrapf(yaw + clampf(dy * k, -max_step, max_step), -PI, PI)
+	var goal := clampf(atan2(d.y, maxf(flat, 0.5)) + deg_to_rad(tuning.lock_pitch_offset),
+		deg_to_rad(tuning.lock_pitch_min), deg_to_rad(tuning.lock_pitch_max))
+	pitch += clampf((goal - pitch) * k, -max_step, max_step)
+
+
+func _make_marker() -> void:
+	var mesh := SphereMesh.new()
+	mesh.radius = 0.06
+	mesh.height = 0.12
+	var mat := StandardMaterial3D.new()
+	mat.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	mat.albedo_color = Color(1.0, 1.0, 1.0, 0.9)
+	mat.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	mat.no_depth_test = true
+	mat.render_priority = 10
+	mesh.material = mat
+	_marker = MeshInstance3D.new()
+	_marker.mesh = mesh
+	_marker.name = "LockMarker"
+	_marker.top_level = true
+	_marker.visible = false
+	_marker.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	add_child(_marker)
 
 
 ## Shakes the view (camera h/v offset, so the boom and collision are untouched):
@@ -84,7 +154,7 @@ func _apply_shake(delta: float) -> void:
 
 
 func _unhandled_input(event: InputEvent) -> void:
-	if input_enabled and event is InputEventMouseMotion \
+	if input_enabled and lock_target == null and event is InputEventMouseMotion \
 			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var m := (event as InputEventMouseMotion).relative * tuning.mouse_sensitivity
 		_turn(m.x, m.y)

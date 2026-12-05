@@ -13,8 +13,8 @@
 class_name LocoBlend
 extends RefCounted
 
-const LOCO_PARAM := "parameters/loco"
-
+## Path of `node` in the AnimationTree's parameters.
+var param := "parameters/loco"
 var node := AnimationNodeBlendSpace2D.new()
 ## Shared step phase, 0..1.
 var phase := 0.0
@@ -63,9 +63,9 @@ func build(tuning: PlayerTuning, mixer: AnimationMixer, sk: Skeleton3D) -> void:
 ## Advances the shared phase and drives the blend space.
 func update(tree: AnimationTree, lean: float, speed: float, delta: float) -> void:
 	phase = fposmod(phase + delta / cycle_time(speed), 1.0)
-	tree.set(LOCO_PARAM + "/blend_position", Vector2(lean, speed))
+	tree.set(param + "/blend_position", Vector2(lean, speed))
 	for p in _points:
-		tree.set("%s/%s/seek/seek_request" % [LOCO_PARAM, p.name],
+		tree.set("%s/%s/seek/seek_request" % [param, p.name],
 				fposmod(phase + p.offset, 1.0) * p.len)
 
 
@@ -95,20 +95,11 @@ static func foot_cross_phase(anim: Animation, sk: Skeleton3D, samples := 64) -> 
 	var fr := sk.find_bone("foot_r")
 	if fl < 0 or fr < 0 or anim.length <= 0.0:
 		return 0.0
-	var tracks := {}  # bone → [position track, rotation track]
-	for k in anim.get_track_count():
-		var bone := sk.find_bone(String(anim.track_get_path(k)).get_slice(":", 1))
-		if bone < 0:
-			continue
-		if not tracks.has(bone):
-			tracks[bone] = [-1, -1]
-		match anim.track_get_type(k):
-			Animation.TYPE_POSITION_3D: tracks[bone][0] = k
-			Animation.TYPE_ROTATION_3D: tracks[bone][1] = k
+	var tracks := bone_tracks(anim, sk)
 	var d := PackedFloat32Array()
 	for i in samples:
 		var t := anim.length * i / samples
-		d.append(_fk_z(anim, sk, tracks, fl, t) - _fk_z(anim, sk, tracks, fr, t))
+		d.append(fk(anim, sk, tracks, fl, t).z - fk(anim, sk, tracks, fr, t).z)
 	var down := -1.0
 	var up := -1.0
 	for i in samples:
@@ -130,7 +121,24 @@ static func foot_cross_phase(anim: Animation, sk: Skeleton3D, samples := 64) -> 
 	return fposmod(v.angle() / TAU, 1.0)
 
 
-static func _fk_z(anim: Animation, sk: Skeleton3D, tracks: Dictionary, bone: int, t: float) -> float:
+## The clip's position / rotation tracks by bone: {bone: [pos track, rot track]}.
+static func bone_tracks(anim: Animation, sk: Skeleton3D) -> Dictionary:
+	var tracks := {}
+	for k in anim.get_track_count():
+		var bone := sk.find_bone(String(anim.track_get_path(k)).get_slice(":", 1))
+		if bone < 0:
+			continue
+		if not tracks.has(bone):
+			tracks[bone] = [-1, -1]
+		match anim.track_get_type(k):
+			Animation.TYPE_POSITION_3D: tracks[bone][0] = k
+			Animation.TYPE_ROTATION_3D: tracks[bone][1] = k
+	return tracks
+
+
+## Skeleton-space position of `bone` at clip time `t` (forward kinematics over
+## the rest pose; `tracks` from bone_tracks()).
+static func fk(anim: Animation, sk: Skeleton3D, tracks: Dictionary, bone: int, t: float) -> Vector3:
 	var xf := Transform3D.IDENTITY
 	var b := bone
 	while b >= 0:
@@ -144,4 +152,4 @@ static func _fk_z(anim: Animation, sk: Skeleton3D, tracks: Dictionary, bone: int
 				rot = anim.rotation_track_interpolate(tracks[b][1], t)
 		xf = Transform3D(Basis(rot), pos) * xf
 		b = sk.get_bone_parent(b)
-	return xf.origin.z
+	return xf.origin

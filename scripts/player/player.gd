@@ -11,12 +11,20 @@
 ## through a one-slot InputBuffer so a press during an action fires when the
 ## action allows it (ActionRules: rolls in CANCEL_TO_ROLL, attacks in CHAIN
 ## following the combo links). Actions are loaded from data/actions/ by id.
+##
+## Lock-on (Phase 5): the lock button picks the target nearest the centre of
+## the view (TargetLock) or releases it; a right-stick / mouse flick or the
+## wheel switches left / right. Locked, the body faces the target and strafes
+## (StrafeBlend, mixed with the free blend); sprinting runs free. Attacks snap
+## to the target, track it while rotation is free, and their startup root
+## motion is warped toward a striking distance. The camera frames the target.
 class_name Player
 extends CharacterBody3D
 
 signal roll_tapped
 signal action_started(id: StringName)
 signal hit_landed(ev: HitEvent)
+signal lock_changed(target: Node3D)
 
 enum State { LOCO, ACTION }
 
@@ -70,6 +78,21 @@ var combat_log: CombatLog
 var hitstop := 0.0
 var _light_was := false
 var _heavy_was := false
+## Lock-on target (a "lockable" node with lock_point() / can_lock()), or null.
+var lock_target: Node3D = null
+var strafe_blend := StrafeBlend.new()
+## Free (0) ↔ strafe (1) locomotion mix.
+var strafe_weight := 0.0
+## Local ground velocity fed to the strafe blend (debug overlay).
+var strafe_vel := Vector2.ZERO
+## Root-motion scale applied by the attack warp on the last step (debug).
+var warp := 1.0
+var _lock_was := false
+var _flick_armed := true
+var _pending_switch := 0
+var _mouse_acc := 0.0
+var _mouse_t0 := 0
+var _mouse_cool := 0
 
 
 func _ready() -> void:
@@ -79,14 +102,46 @@ func _ready() -> void:
 	stamina.configure(tuning)
 	stamina.value = tuning.stamina_max
 	model.setup_mixer(anim_tree)
-	slots = AnimSlots.new(anim_tree, loco_blend.node)
+	var mix := AnimationNodeBlendTree.new()
+	mix.add_node("free", loco_blend.node)
+	mix.add_node("strafe", strafe_blend.node)
+	mix.add_node("mix", AnimationNodeBlend2.new())
+	mix.connect_node("mix", 0, "free")
+	mix.connect_node("mix", 1, "strafe")
+	mix.connect_node("output", 0, "mix")
+	loco_blend.param = "parameters/loco/free"
+	strafe_blend.param = "parameters/loco/strafe"
+	slots = AnimSlots.new(anim_tree, mix)
 	loco_blend.build(tuning, anim_tree, model.skeleton)
+	strafe_blend.build(tuning, anim_tree, model.skeleton)
 	tuning.changed.connect(_on_tuning_changed)
 
 
 func _unhandled_input(event: InputEvent) -> void:
 	if input_enabled and event.is_action_pressed(&"walk_toggle"):
 		walk_toggled = not walk_toggled
+	if not input_enabled or lock_target == null:
+		return
+	# Switching target with the mouse: wheel, or a quick horizontal flick.
+	var mb := event as InputEventMouseButton
+	if mb != null and mb.pressed:
+		if mb.button_index == MOUSE_BUTTON_WHEEL_UP:
+			_pending_switch = -1
+		elif mb.button_index == MOUSE_BUTTON_WHEEL_DOWN:
+			_pending_switch = 1
+	var mm := event as InputEventMouseMotion
+	if mm != null and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
+		var now := Time.get_ticks_msec()
+		if now < _mouse_cool:
+			return
+		if now - _mouse_t0 > 200:
+			_mouse_t0 = now
+			_mouse_acc = 0.0
+		_mouse_acc += mm.relative.x
+		if absf(_mouse_acc) > tuning.switch_mouse_px:
+			_pending_switch = int(signf(_mouse_acc))
+			_mouse_acc = 0.0
+			_mouse_cool = now + 300
 
 
 func _physics_process(delta: float) -> void:
@@ -95,6 +150,7 @@ func _physics_process(delta: float) -> void:
 	stick = Stick.radial(stick_raw, tuning.move_inner_deadzone, tuning.move_outer_deadzone)
 
 	var move_dir := _camera_relative(stick)
+	_update_lock(inp)
 
 	roll_button.hold_time = tuning.sprint_hold_time
 	buffer.max_age = tuning.buffer_max_age
@@ -147,7 +203,8 @@ func _physics_process(delta: float) -> void:
 		if state == State.ACTION and runner.action.motion == ActionData.Motion.ROOT_MOTION:
 			hv = _stop_at_enemies(hv, delta)
 	else:
-		hv = loco.step(move_dir, inp.walk, sprinting, delta)
+		var face := _to_target() if lock_target != null and not sprinting else Vector2.ZERO
+		hv = loco.step(move_dir, inp.walk, sprinting, delta, face)
 	velocity.x = hv.x
 	velocity.z = hv.z
 	if is_on_floor():
@@ -165,24 +222,123 @@ func _physics_process(delta: float) -> void:
 	var lean_goal := 0.0 if state == State.ACTION else clampf(turn_rate / tuning.lean_turn_rate, -1.0, 1.0)
 	lean = lerpf(lean, lean_goal, 1.0 - exp(-delta / maxf(tuning.lean_smoothing, 0.001)))
 	loco_blend.update(anim_tree, lean, anim_speed, delta)
+	# Strafe blend: ground velocity in the body's frame (x = left, y = forward).
+	var local := Basis(Vector3.UP, loco.yaw).inverse() * Vector3(real.x, 0.0, real.z)
+	strafe_vel = Vector2(local.x, local.z).limit_length(anim_speed)
+	strafe_blend.update(anim_tree, strafe_vel, delta)
+	var strafe_goal := 1.0 if lock_target != null and not sprinting else 0.0
+	strafe_weight = lerpf(strafe_weight, strafe_goal, 1.0 - exp(-delta / maxf(tuning.strafe_fade, 0.001)))
+	anim_tree.set("parameters/loco/mix/blend_amount", strafe_weight)
 	anim_tree.advance(delta)
 	_update_sweep()
 
 
 func _read_input() -> Dictionary:
+	var sw := _pending_switch
+	_pending_switch = 0
 	if input_override != null:
 		return {"move": input_override.get("move", Vector2.ZERO),
 			"walk": input_override.get("walk", false), "roll": input_override.get("roll", false),
-			"light": input_override.get("light", false), "heavy": input_override.get("heavy", false)}
+			"light": input_override.get("light", false), "heavy": input_override.get("heavy", false),
+			"lock": input_override.get("lock", false), "switch": input_override.get("switch", sw)}
 	if not input_enabled:
-		return {"move": Vector2.ZERO, "walk": walk_toggled, "roll": false, "light": false, "heavy": false}
+		return {"move": Vector2.ZERO, "walk": walk_toggled, "roll": false, "light": false,
+			"heavy": false, "lock": false, "switch": 0}
+	# Right-stick flick (locked only; otherwise the stick turns the camera).
+	var look_x := Stick.read_actions(&"look_left", &"look_right", &"look_up", &"look_down").x
+	if absf(look_x) < tuning.switch_flick_off:
+		_flick_armed = true
+	elif lock_target != null and _flick_armed and absf(look_x) > tuning.switch_flick_on:
+		_flick_armed = false
+		sw = int(signf(look_x))
 	return {
 		"move": Stick.read_actions(&"move_left", &"move_right", &"move_forward", &"move_back"),
 		"walk": walk_toggled,
 		"roll": Input.is_action_pressed(&"roll_sprint"),
 		"light": Input.is_action_pressed(&"attack_light"),
 		"heavy": Input.is_action_pressed(&"attack_heavy"),
+		"lock": Input.is_action_pressed(&"lock_on"),
+		"switch": sw,
 	}
+
+
+# --- lock-on ---------------------------------------------------------------------
+
+## Toggle on press, switch on flick, release when the target dies or is out of range.
+func _update_lock(inp: Dictionary) -> void:
+	var pressed: bool = inp.lock and not _lock_was
+	_lock_was = inp.lock
+	if lock_target != null and (not is_instance_valid(lock_target) or not lock_target.call(&"can_lock")
+			or _flat_to(lock_target.global_position).length() > tuning.lock_release_range):
+		_set_lock(null)
+	if pressed:
+		if lock_target != null:
+			_set_lock(null)
+		else:
+			var t := _find_target()
+			if t == null and camera_rig != null:
+				camera_rig.recenter(loco.yaw)
+			_set_lock(t)
+	var side: int = inp.switch
+	if lock_target != null and side != 0:
+		var c := _lock_candidates()
+		var view := _view()
+		var i := TargetLock.switch_to(global_position, view[0], view[1], c.nodes.find(lock_target),
+			c.points, side, tuning.lock_range)
+		if i >= 0:
+			_set_lock(c.nodes[i])
+
+
+func _find_target() -> Node3D:
+	var c := _lock_candidates()
+	var view := _view()
+	var i := TargetLock.pick(global_position, view[0], view[1], c.points, tuning.lock_range,
+		tuning.lock_max_angle)
+	return c.nodes[i] if i >= 0 else null
+
+
+func _set_lock(t: Node3D) -> void:
+	if t == lock_target:
+		return
+	lock_target = t
+	if camera_rig != null:
+		camera_rig.lock_target = t
+	lock_changed.emit(t)
+
+
+## Lockable nodes (alive) and their aim points: {nodes: Array[Node3D], points: Array[Vector3]}.
+func _lock_candidates() -> Dictionary:
+	var nodes: Array[Node3D] = []
+	var points: Array[Vector3] = []
+	for n in get_tree().get_nodes_in_group(&"lockable"):
+		if n != self and n is Node3D and n.call(&"can_lock"):
+			nodes.append(n)
+			points.append(n.call(&"lock_point"))
+	return {"nodes": nodes, "points": points}
+
+
+## [eye, view direction]: the camera's, or the body's without one.
+func _view() -> Array:
+	if camera_rig != null:
+		var cam := camera_rig.camera
+		return [cam.global_position, -cam.global_basis.z]
+	return [global_position + Vector3.UP * 1.6, loco.forward()]
+
+
+## World ground direction to the lock target (normalized), or zero.
+func _to_target() -> Vector2:
+	if lock_target == null:
+		return Vector2.ZERO
+	var d := _flat_to(lock_target.global_position)
+	return Vector2(d.x, d.z).normalized() if d.length() > 0.05 else Vector2.ZERO
+
+
+func _flat_to(p: Vector3) -> Vector3:
+	return Vector3(p.x - global_position.x, 0.0, p.z - global_position.z)
+
+
+static func is_attack(a: ActionData) -> bool:
+	return a != null and a.hitbox_end > a.hitbox_start
 
 
 ## Stick (x right, y down) → world ground-plane direction (x, z) relative to the camera.
@@ -262,6 +418,9 @@ func _log_press(text: String) -> void:
 func _start_action(action: ActionData, dir: Vector2) -> void:
 	if action.stamina_cost > 0.0:
 		stamina.spend(action.stamina_cost)
+	# Locked on, attacks go at the target whatever the stick says.
+	if lock_target != null and is_attack(action) and _to_target() != Vector2.ZERO:
+		dir = _to_target()
 	if action.face_input and dir != Vector2.ZERO:
 		loco.face(dir)
 		rotation.y = loco.yaw
@@ -285,10 +444,20 @@ func _start_action(action: ActionData, dir: Vector2) -> void:
 ## One physics step of the running action; returns the horizontal velocity.
 func _step_action(move_dir: Vector2, delta: float) -> Vector3:
 	var a := runner.action
+	var locked_attack := lock_target != null and is_attack(a)
 	if runner.is_open(ActionData.Win.ROTATION_FREE):
-		loco.turn_toward(move_dir, delta)
+		loco.turn_toward(_to_target() if locked_attack else move_dir, delta)
 		rotation.y = loco.yaw
-	var rm := runner.step(delta)
+	# Warp: before the hitbox, scale the remaining root travel so the swing
+	# arrives at striking distance (only toward the target, never past it).
+	warp = 1.0
+	if locked_attack and runner.t < a.hitbox_start:
+		var rem := (runner.travel_at(a.hitbox_start) - runner.travel_at(runner.t)).length() \
+				* runner.motion_scale()
+		if rem > 0.02:
+			var need := _flat_to(lock_target.global_position).length() - tuning.lock_attack_spacing
+			warp = clampf(need / rem, 0.0, tuning.lock_warp_max)
+	var rm := runner.step(delta) * warp
 	if runner.rec_started:
 		slots.play_action(a.clip_rec, 0.05, a.speed)
 	var hv: Vector3
@@ -370,3 +539,4 @@ func _close_sweep() -> void:
 func _on_tuning_changed() -> void:
 	stamina.configure(tuning)
 	loco_blend.build(tuning, anim_tree, model.skeleton)
+	strafe_blend.build(tuning, anim_tree, model.skeleton)
