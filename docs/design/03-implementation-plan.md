@@ -1,0 +1,128 @@
+# Implementation plan — Souls-like movement + attack prototype
+
+Engine: Godot 4.7.x, GDScript, Jolt ([decision](02-engine-decision.md)). Moveset and tuning defaults: [01-minimum-moveset.md](01-minimum-moveset.md).
+Principle: **everything that affects feel is data, visible, and tweakable while playing.** Each phase ends in something you can pick up the controller and play.
+
+## Architecture
+
+### Project layout
+```
+project.godot
+assets/
+  characters/      UBC body GLB (CC0)
+  animations/      UAL1/UAL2 GLBs → imported as AnimationLibraries (CC0)
+  weapons/         Quaternius sword/shield (CC0)
+  _private/        Mixamo-derived clips (git-ignored, never pushed public)
+data/
+  actions/         roll.tres, backstep.tres, light_1..3.tres, heavy.tres ...  (ActionData)
+  tuning/          player_tuning.tres, camera_tuning.tres, feedback_tuning.tres
+scenes/
+  arena/arena.tscn        greybox floor, walls, pillars, ramp, stairs
+  player/player.tscn
+  dummy/dummy.tscn        training dummy (hurtboxes, flinch, optional scripted swing)
+  debug/controller_test.tscn
+scripts/
+  player/   player.gd, locomotion.gd, action_runner.gd
+  combat/   action_data.gd, input_buffer.gd, stamina.gd, weapon_sweep.gd, hurtbox.gd, hit_event.gd, hitstop.gd
+  camera/   camera_rig.gd, lock_on.gd
+  input/    stick.gd (dead zones, curves)
+  debug/    overlay.gd, tuning_panel.gd, time_controls.gd, hitbox_draw.gd
+tests/      gdUnit4 suites (pure logic: buffer, stamina, windows, dead zones)
+tools/      run_tests.sh (headless wrapper with log grep), blender/ (import/export scripts)
+```
+
+### Player runtime
+- **`CharacterBody3D` + code FSM** (not the AnimationTree state machine) owns gameplay state: `Locomotion`, `Action`, `HitReact`, `Dead`. Logic never depends on editor-graph wiring.
+- **`ActionData` resource** (Souls "TAE" equivalent): one per action.
+  ```
+  clip, clip_rec (optional), blend_in, blend_out, speed_scale
+  stamina_cost, regen_block
+  root_motion_scale, warp_max_dist, warp_cone_deg
+  windows: Array[Window{type, start, end}]   # seconds on the clip timeline
+    types: HITBOX, IFRAMES, HYPERARMOR, ROTATION_FREE,
+           CANCEL_TO_ROLL, CHAIN_TO_ATTACK, CANCEL_TO_ANY
+  next_on_light, next_on_heavy (combo links)
+  damage, poise_damage, hit_tier (light/heavy) → feedback lookup
+  ```
+  `ActionRunner` advances the clip, evaluates which windows are open at time `t`, and asks the `InputBuffer` whether a buffered input can fire. Tuning a window means moving two numbers, which can be done live in the tuning panel.
+- **Animation:** an `AnimationTree` whose root BlendTree has a **Locomotion** branch (BlendSpace1D for free movement by speed, BlendSpace2D for lock-on strafe) and two **Action slots** (A/B) behind an `AnimationNodeTransition`. Each new action is loaded into the inactive slot and cross-faded in, so light 1 → light 2 → light 3 blend cleanly without a hand-built graph. An upper-body Blend2 with a spine-up filter carries the guard pose (M1).
+  *Spike in Phase 1: confirm the two-slot crossfade with root motion. If it fights us, fall back to an `AnimationNodeStateMachine` with states generated from ActionData at load.*
+- **Manual animation advance:** `callback_mode_process = MANUAL`; the player calls `anim_tree.advance(delta * local_time_scale)` in `_physics_process`. This gives per-actor hitstop/slow-mo for free and keeps root motion in step with physics.
+- **Root motion:** `root_motion_track = Skeleton:Root`. During actions, `velocity = basis * get_root_motion_position() / delta * root_motion_scale`, plus warp toward the lock-on target during startup only. Locomotion uses code velocity (accel/decel/turn rate from tuning).
+- **Hit detection:** `WeaponSweep` samples 3–4 points along the blade every physics tick while a HITBOX window is open, casting a sphere from last to current position (`PhysicsDirectSpaceState3D.cast_motion`/`intersect_shape`) against the hurtbox layer. One hit per target per swing. Hurtboxes are capsule `Area3D`s on `BoneAttachment3D`s.
+- **Hit event → feedback:** one `HitEvent` fans out to hitstop (attacker + victim local time scale), victim flinch (additive) or stagger, camera shake, rumble (`Input.start_joy_vibration`), spark at the contact point, and placeholder SFX. Values come from `feedback_tuning.tres` by hit tier.
+- **Camera:** `CameraRig` with yaw/pitch pivot + `SpringArm3D` (collision) + damped follow; `LockOn` picks targets in a screen-space cone, switches on stick flick, frames player + target, breaks on distance or loss of sight.
+- **Collision layers:** 1 world, 2 player capsule, 3 enemy capsule, 4 hurtbox, 5 weapon query, 6 ragdoll bones.
+
+### Debug and iteration tools (built early, used every session)
+- **Overlay (F1 / View):** FSM state, current action + time, a timeline bar with the open windows coloured, stamina bar, buffer contents + age, speed, stick values after the dead zone.
+- **Time controls:** 0.25× slow-mo, pause + frame step, so windows can be checked by eye.
+- **Hitbox/hurtbox drawing:** blade sweep trails and capsules.
+- **Tuning panel (F4 / Menu):** sliders bound to the tuning resources and the current ActionData; "Save" writes `.tres` back to disk so a good value survives the session and shows up in git diff.
+- **Playtest log:** `docs/playtests/YYYY-MM-DD.md` — what felt wrong, what changed, the values.
+
+### Testing
+- gdUnit4 for pure logic: input buffer (age, last-wins, clear-on-hit), stamina (gate, negative floor, regen delay), window evaluation, dead-zone math, combo routing.
+- `tools/run_tests.sh`: `godot --headless --import`, then the test run with a timeout; fail on any `SCRIPT ERROR|Parse Error|ERROR` in the log or if the test count is lower than expected (Godot often exits 0 on failure).
+- Feel is tested by playing; the overlay and playtest log are the "test report".
+
+## Phases
+
+Each phase lists the deliverable you can play. Rough sizes assume pairing with Claude.
+
+### Phase 0 — Setup (½ day) ✅ done 2026-12-05 (pad + rumble OK on USB and Bluetooth)
+- Install Godot 4.7.x (`brew install --cask godot`), `git init`, `.gitignore` (`.godot/`, `assets/_private/`).
+- Project skeleton, Input Map with all actions from the controls table, collision layer names.
+- `controller_test.tscn`: prints pad name/GUID, live stick vectors, fires rumble. **Test USB and Bluetooth.**
+- gdUnit4 + `tools/run_tests.sh` with one passing test.
+- **Done when:** pad shows up, rumble works (or the fallback is noted), tests run headless.
+
+### Phase 1 — Asset pipeline (1 day)
+- **You download** (from quaternius.com / itch.io): UAL1 Standard, UAL2 Standard, Universal Base Characters, a medieval weapons pack. Optional paid: UAL1 Pro for 8-direction strafes.
+- Blender (scripted where possible): check the rig and rest pose, export GLBs if needed.
+- Godot import: BoneMap/SkeletonProfileHumanoid shared by body and anim libraries; root-motion and in-place variants; sword on `BoneAttachment3D(RightHand)`.
+- Validate walk, one attack and roll: no foot sliding, root motion moves the body, sword follows the hand.
+- Spike the two-slot crossfade with root motion.
+- **Done when:** a viewer scene cycles every M0 clip on the character, holding a sword.
+
+### Phase 2 — Locomotion + camera (1–2 days)
+- Greybox arena (floor, walls, pillars, a ramp, stairs, a low ceiling corner to test camera collision).
+- Stick processing, walk/run/sprint with accel/decel and turn smoothing, sprint stamina drain.
+- Locomotion BlendSpace1D, foot speeds matched to clip speeds (prevent sliding).
+- Free camera: SpringArm collision, damping, sensitivity curve, pitch clamp.
+- Debug overlay v1 and tuning panel v1 (movement + camera values).
+- **Playtest 1:** "Does running around feel heavy but responsive?"
+
+### Phase 3 — Action framework: roll, backstep, stamina, buffer (2 days)
+- `ActionData`, `ActionRunner`, `InputBuffer`, `Stamina` + unit tests.
+- Manual AnimationTree advance; root motion → velocity; action slots A/B.
+- Roll (directional, i-frames window, distance scale), backstep on neutral stick, tap-vs-hold on B for roll vs sprint.
+- Overlay timeline bar, slow-mo and frame step.
+- **Playtest 2:** "Does the roll feel committed but fair? Is the buffer too eager or too strict?"
+
+### Phase 4 — Attacks + training dummy + hit feel (2–3 days)
+- Light ×3 chain (combo links, chain windows, cancel-to-roll), heavy with hyperarmor window.
+- Turning rules: free during early startup, then locked.
+- `WeaponSweep`, hurtboxes, dummy with flinch on hit and an HP readout.
+- Hit feedback: per-actor hitstop, shake, rumble, spark, placeholder SFX, all tiered and tunable.
+- **Playtest 3:** "Does each hit land? Is light vs heavy clearly different? Do I regret bad swings?"
+
+### Phase 5 — Lock-on (1–2 days)
+- Acquire / release / switch targets (add 2–3 dummies), lock-on camera framing.
+- Strafe BlendSpace2D (needs strafe clips: buy UAL1 Pro or retarget Mixamo), roll relative to target, attacks snap to target at start, warp during startup.
+- **Playtest 4:** "Can I circle a target and punish with a roll → attack?"
+
+At the end of Phase 5 the M0 prototype is complete (~8–10 working days).
+
+### Phase 6 — M1: defense and getting hit (next iteration)
+- Dummy gains a scripted attack on a timer with a readable wind-up (to test i-frames and parry timing).
+- Guard on an upper-body layer, block stamina damage, guard break, perfect-guard window at guard start (with spam penalty).
+- Player flinch/stagger by hit tier, combo-escape rule, death → ragdoll (PhysicalBoneSimulator3D), heal.
+
+### Later
+Running/rolling attacks, charged heavy, a real enemy with AI, SFX/VFX pass, foot IK and head look-at, riposte/backstab.
+
+## Open decisions (yours)
+1. **Sword only, or sword + shield?** Changes the idle, guard and parry clips. Default: sword + shield (UAL2 has the shield clips).
+2. **Buy UAL1 Pro (~$10) for strafes**, or retarget Mixamo (free, but has to stay private)? Needed by Phase 5.
+3. **"Ragdoll"**: is death/hit ragdoll physics enough, or do you want an active ragdoll (physics-driven body that follows animation, à la TABS/Gang Beasts)? The plan assumes the Souls approach: animation-driven, ragdoll only on death.

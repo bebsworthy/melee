@@ -1,0 +1,10 @@
+# Godot
+.godot/
+*.tmp
+# Test output
+.test-logs/
+reports/
+# Mixamo-derived or otherwise non-redistributable assets
+assets/_private/
+# macOS
+.DS_Store

@@ -1,0 +1,7 @@
+# Melee prototype docs
+
+- [Research report: Souls combat feel and engine choice](research/Souls%20combat%20feel%20and%20engine%20choice.md): the synthesis.
+  - [Raw notes](research/notes/Souls%20combat%20feel%20and%20engine%20choice/): sourced detail on combat systems and frame data, movement/camera/hit feel, engine assessment, and the animation asset pipeline.
+- [01 Minimum moveset and controls](design/01-minimum-moveset.md)
+- [02 Engine decision](design/02-engine-decision.md)
+- [03 Implementation plan](design/03-implementation-plan.md)
