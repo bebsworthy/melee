@@ -1,4 +1,4 @@
-## The visual character: Quaternius UBC body on the shared UAL skeleton,
+## The visual character: the UAL mannequin (the body the clips were authored on),
 ## with the sword on the right hand. Animation mixers (AnimationPlayer /
 ## AnimationTree) live outside and point their root_node at `Body`.
 class_name CharacterModel

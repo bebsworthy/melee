@@ -7,7 +7,7 @@
 ##
 ## Headless smoke:  godot --headless --path . res://scenes/debug/anim_viewer.tscn -- --smoke
 ## Screenshots:     godot --path . res://scenes/debug/anim_viewer.tscn -- \
-##                    --shots=ual2/Sword_Regular_A@0.3,ual1/Idle@0 --out=/abs/dir [--cam=hand]
+##                    --shots=ual2/Sword_Regular_A@0.3,ual1/Roll@50%,ual1/Idle@0 --out=/abs/dir [--cam=hand]
 extends Node3D
 
 ## Clips most relevant to the prototype, listed first (docs/design/01-minimum-moveset.md).
@@ -188,8 +188,9 @@ func _build_world() -> void:
 	var ui := CanvasLayer.new()
 	_label = Label.new()
 	_label.position = Vector2(16, 12)
-	_label.add_theme_font_size_override("font_size", 16)
-	_label.add_theme_color_override("font_shadow_color", Color.BLACK)
+	_label.add_theme_font_size_override("font_size", 26)
+	_label.add_theme_color_override("font_outline_color", Color.BLACK)
+	_label.add_theme_constant_override("outline_size", 6)
 	ui.add_child(_label)
 	add_child(ui)
 
@@ -353,6 +354,8 @@ func _screenshots(args: PackedStringArray) -> void:
 		var parts := shot.split("@")
 		var clip := parts[0]
 		var t := float(parts[1]) if parts.size() > 1 else 0.0
+		if parts.size() > 1 and parts[1].ends_with("%"):  # clip@40% = fraction of length
+			t = _player.get_animation(clip).length * float(parts[1].trim_suffix("%")) / 100.0
 		_player.play(clip)
 		_player.seek(t, true)
 		_label.text = "%s @ %.2fs  cam=%s  curl=%.2f:%.2f" % [clip, t, cam, _model.hand_grip.curl_base, _model.hand_grip.curl]

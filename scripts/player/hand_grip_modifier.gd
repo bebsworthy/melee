@@ -11,9 +11,9 @@ extends SkeletonModifier3D
 
 ## Middle/tip finger joints (02, 03): 1.0 = animation's fist unchanged,
 ## 0.0 = straight (rest).
-@export_range(0.0, 1.0, 0.01) var curl := 0.6
+@export_range(0.0, 1.0, 0.01) var curl := 0.8
 ## Base knuckles (01), set separately from 02/03.
-@export_range(0.0, 1.0, 0.01) var curl_base := 1.0
+@export_range(0.0, 1.0, 0.01) var curl_base := 0.8
 ## Thumb usually needs less opening than the fingers.
 @export_range(0.0, 1.0, 0.01) var thumb_curl := 0.9
 @export var side := "r"

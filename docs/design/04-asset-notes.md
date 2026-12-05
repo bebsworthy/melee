@@ -6,7 +6,7 @@
 |---|---|---|---|
 | UAL1 Standard (root-motion export) | `assets/animations/UAL1_Standard_RM.glb` | CC0 | yes |
 | UAL2 Standard (root-motion export) | `assets/animations/UAL2_Standard_RM.glb` | CC0 | yes |
-| Universal Base Characters, male body | `assets/characters/ubc/` | CC0 | yes |
+| UAL mannequin body (mesh + skeleton only) | `assets/characters/mannequin/UAL_Mannequin.glb` | CC0 | yes |
 | RetroFleshed Melee 256, arming sword | `assets/_private/weapons/mw_arming_sword.glb` | RetroFleshed, no raw redistribution | **no** (git-ignored) |
 
 Raw zips live in `downloads/` (git-ignored, `.gdignore` so Godot skips it).
@@ -14,19 +14,24 @@ Raw zips live in `downloads/` (git-ignored, `.gdignore` so Godot skips it).
 
 ## Rig and import
 
-- UAL1, UAL2 and UBC share one 65-bone skeleton (UE-style names: `root`, `pelvis`, `spine_01..03`, `hand_r`…). Animations apply directly, so **no BoneMap/retarget is used**. Add one only if a non-Quaternius rig shows up.
+- Body: the **UAL mannequin**, i.e. the body the clips were authored on. `tools/extract_mannequin.gd` pulls it out of `UAL1_Standard_RM.glb` without the animations. Rest pose and proportions match the clips exactly, so feet sit at ±1 mm on the floor and **no BoneMap/retarget is used**.
+- Why not a Universal Base Characters body (tried first, Superhero male):
+  - It shares the 65-bone skeleton (UE-style names: `root`, `pelvis`, `spine_01..03`, `hand_r`…), but its legs are ~7% longer and its rest joint angles are a few degrees off.
+  - Played raw, the feet sank 4–5 cm. A rest-delta retarget plus hip-height scale cut the mean error to ~2 cm, but running still floated ~3 cm.
+  - A different body needs that retarget and foot IK. Raw pack: `downloads/`.
 - The UAL GLBs import as **AnimationLibrary** (`importer="animation_library"` in the `.import`). Character-model mixers load them as `ual1/…` and `ual2/…`.
 - Godot strips the `_Loop` suffix and sets those clips to loop (`ual1/Idle`, `ual1/Jog_Fwd`, `ual2/Idle_Shield`…).
 - Root motion is on the `root` bone; track `Armature/Skeleton3D:root` relative to the `Body` node. We use only the root-motion exports. Setting `root_motion_track` strips root travel from the pose; locomotion simply ignores it.
 - Model forward is **+Z** (root motion travels +Z).
 - Finger bones are not animated (57 tracks for 65 bones): the hand pose is constant, so a single fixed grip transform works.
 - Sword grip: the baked UAL fist is an empty ~22 mm hollow, too small for the 32 × 21 mm handle (tapering to 27 × 18 mm), so fingers went through it.
-  - `HandGripModifier` (a SkeletonModifier3D under Skeleton3D) opens the finger curl: `curl_base` 1.0 (01 knuckles), `curl` 0.6 (02/03), thumb 0.9.
+  - `HandGripModifier` (a SkeletonModifier3D under Skeleton3D) opens the finger curl: `curl_base` 0.8 (01 knuckles), `curl` 0.8 (02/03), thumb 0.9.
   - The sword transform on `RightHand/Sword` was fitted against the skinned hand mesh by `GripFit` (`scripts/debug/grip_fit.gd`). The fit maximises the smallest vertex-to-handle gap, and every finger must wrap at least 200° around the handle so the fit can't slide out of the fist.
-  - Result: worst vertex about 3 mm inside the handle (ring finger), which is invisible in close-ups.
-  - Refit: `godot --headless --path . res://scenes/debug/anim_viewer.tscn -- --grip=ual2/Idle_Shield@0 --curls=1.0:0.6,1.0:0.8`. Check visually with `--shots=… --cam=fist_top --autogrip --curl=1.0:0.6`.
+  - Result on the mannequin hand: worst point about 5 mm short of the fit target (its fingers are chunky); invisible in close-ups. Higher `curl_base` pushes the crossguard through the index finger.
+  - Refit (after changing body or weapon): `godot --headless --path . res://scenes/debug/anim_viewer.tscn -- --grip=ual2/Idle_Shield@0 --curls=0.8:0.8,1.0:0.8`. Check visually with `--shots=ual2/Idle_Shield@0 --cam=fist_top --autogrip --curl=0.8:0.8`.
   - Gotcha: modifier output only exists inside `modification_processed`, because Godot restores the animated pose afterwards. Read bones there, not after a frame.
 - Blade sockets `Socket_Edge_Start/End` (0.66 m apart) feed hit sweeps.
+- `--shots=clip@t` also takes `clip@40%` (fraction of the clip length).
 - Blender import is disabled in project settings (no Blender path needed for headless runs).
 
 ## Measured clips (30 fps, root-motion travel over the whole clip)

@@ -62,10 +62,10 @@ func _build_ui() -> void:
 	right.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	root.add_child(right)
 	_info = Label.new()
-	_info.add_theme_font_size_override("font_size", 15)
+	_info.add_theme_font_size_override("font_size", 22)
 	right.add_child(_info)
 	_log = Label.new()
-	_log.add_theme_font_size_override("font_size", 13)
+	_log.add_theme_font_size_override("font_size", 19)
 	_log.modulate = Color(0.7, 0.8, 1.0)
 	right.add_child(_log)
 
@@ -221,7 +221,7 @@ class StickView extends Control:
 		var r := 115.0
 		var c := Vector2(130, 160)
 		var font := ThemeDB.fallback_font
-		draw_string(font, Vector2(10, 22), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 16)
+		draw_string(font, Vector2(10, 26), title, HORIZONTAL_ALIGNMENT_LEFT, -1, 22)
 		draw_arc(c, r, 0, TAU, 64, Color(0.5, 0.5, 0.55), 2.0)
 		draw_arc(c, r * outer, 0, TAU, 64, Color(0.3, 0.3, 0.35), 1.0)
 		draw_circle(c, r * inner, Color(0.6, 0.2, 0.2, 0.35))

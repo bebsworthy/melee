@@ -9,7 +9,7 @@ Principle: **everything that affects feel is data, visible, and tweakable while 
 ```
 project.godot
 assets/
-  characters/      UBC body GLB (CC0)
+  characters/      UAL mannequin body GLB (CC0, extracted by tools/extract_mannequin.gd)
   animations/      UAL1/UAL2 GLBs → imported as AnimationLibraries (CC0)
   weapons/         Quaternius sword/shield (CC0)
   _private/        Mixamo-derived clips (git-ignored, never pushed public)

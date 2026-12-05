@@ -3,13 +3,13 @@
 importer="scene"
 importer_version=1
 type="PackedScene"
-uid="uid://b7ir5y2w2qudt"
-path="res://.godot/imported/Superhero_Male_FullBody.gltf-81f368001cfeca7cb899938b95afa51d.scn"
+uid="uid://dm0fgmve3bgva"
+path="res://.godot/imported/UAL_Mannequin.glb-18b2932e31745c14595d54282cc82d68.scn"
 
 [deps]
 
-source_file="res://assets/characters/ubc/Superhero_Male_FullBody.gltf"
-dest_files=["res://.godot/imported/Superhero_Male_FullBody.gltf-81f368001cfeca7cb899938b95afa51d.scn"]
+source_file="res://assets/characters/mannequin/UAL_Mannequin.glb"
+dest_files=["res://.godot/imported/UAL_Mannequin.glb-18b2932e31745c14595d54282cc82d68.scn"]
 
 [params]
 
