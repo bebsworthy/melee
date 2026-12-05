@@ -24,6 +24,11 @@ window/size/viewport_height=900
 
 enabled=PackedStringArray("res://addons/gdUnit4/plugin.cfg")
 
+[filesystem]
+
+import/blender/enabled=false
+import/fbx2gltf/enabled=false
+
 [input]
 
 move_left={

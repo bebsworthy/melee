@@ -1,0 +1,95 @@
+## Code-built AnimationTree with a locomotion input and two ping-pong action slots.
+##
+##   loco (Animation) ──────────────────────────┐
+##   slot_a (Animation) → speed_a (TimeScale) ──┼─► xfade (Transition) → output
+##   slot_b (Animation) → speed_b (TimeScale) ──┘
+##
+## play_action() loads the clip into whichever slot is idle and cross-fades to it,
+## so any action can blend into any other (light A → light B → light A ...)
+## without a hand-built state graph. The tree is advanced manually by the owner.
+class_name AnimSlots
+extends RefCounted
+
+const LOCO := "loco"
+const SLOTS := ["a", "b"]
+
+var tree: AnimationTree
+var _root: AnimationNodeBlendTree
+var _xfade: AnimationNodeTransition
+var _active := LOCO  # "loco", "a" or "b"
+var _clip := ""
+
+
+func _init(p_tree: AnimationTree) -> void:
+	tree = p_tree
+	_root = AnimationNodeBlendTree.new()
+	_xfade = AnimationNodeTransition.new()
+	_xfade.input_count = 3
+	_xfade.set_input_name(0, LOCO)
+	_xfade.set_input_name(1, "a")
+	_xfade.set_input_name(2, "b")
+	_xfade.allow_transition_to_self = true
+	for i in 3:
+		_xfade.set_input_reset(i, true)
+	_root.add_node("xfade", _xfade)
+	_root.add_node(LOCO, AnimationNodeAnimation.new())
+	_root.connect_node("xfade", 0, LOCO)
+	for i in SLOTS.size():
+		var s: String = SLOTS[i]
+		_root.add_node("slot_" + s, AnimationNodeAnimation.new())
+		_root.add_node("speed_" + s, AnimationNodeTimeScale.new())
+		_root.connect_node("speed_" + s, 0, "slot_" + s)
+		_root.connect_node("xfade", i + 1, "speed_" + s)
+	_root.connect_node("output", 0, "xfade")
+	tree.tree_root = _root
+	tree.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	tree.active = true
+
+
+func set_locomotion(clip: StringName, fade := 0.2) -> void:
+	(_root.get_node(LOCO) as AnimationNodeAnimation).animation = clip
+	_request(LOCO, fade)
+	_clip = clip
+
+
+func play_action(clip: StringName, fade := 0.05, speed := 1.0) -> void:
+	var slot: String = "b" if _active == "a" else "a"
+	(_root.get_node("slot_" + slot) as AnimationNodeAnimation).animation = clip
+	tree.set("parameters/speed_%s/scale" % slot, speed)
+	_request(slot, fade)
+	_clip = clip
+
+
+func set_action_speed(speed: float) -> void:
+	if _active != LOCO:
+		tree.set("parameters/speed_%s/scale" % _active, speed)
+
+
+## Playback position (seconds, clip time) of the current action slot.
+## NOTE (Phase 1 spike): this lags one tick after play_action() — it still reports the
+## slot's previous clip time until the next advance(). Gameplay timing (windows, chains)
+## must use the action runner's own clock; use this only for debug display.
+func action_time() -> float:
+	if _active == LOCO:
+		return 0.0
+	return tree.get("parameters/slot_%s/current_position" % _active)
+
+
+func action_length() -> float:
+	if _active == LOCO:
+		return 0.0
+	return tree.get("parameters/slot_%s/current_length" % _active)
+
+
+func current_clip() -> String:
+	return _clip
+
+
+func is_in_action() -> bool:
+	return _active != LOCO
+
+
+func _request(input: String, fade: float) -> void:
+	_xfade.xfade_time = fade
+	tree.set("parameters/xfade/transition_request", input)
+	_active = input

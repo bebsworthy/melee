@@ -1,0 +1,370 @@
+## Animation viewer: plays every UAL clip on the character with the sword,
+## optionally applying root motion so you can see travel distance.
+##
+## Pad: D-pad up/down = clip, A = replay, LB/RB = speed -/+, Y = root motion on/off,
+##      B = reset position, right stick = orbit, triggers = zoom.
+## Keys: Up/Down, Enter, [ / ], M, Backspace; mouse drag = orbit, wheel = zoom.
+##
+## Headless smoke:  godot --headless --path . res://scenes/debug/anim_viewer.tscn -- --smoke
+## Screenshots:     godot --path . res://scenes/debug/anim_viewer.tscn -- \
+##                    --shots=ual2/Sword_Regular_A@0.3,ual1/Idle@0 --out=/abs/dir [--cam=hand]
+extends Node3D
+
+## Clips most relevant to the prototype, listed first (docs/design/01-minimum-moveset.md).
+const FEATURED := [
+	"ual2/Idle_Shield", "ual1/Sword_Idle", "ual1/Idle", "ual1/Walk", "ual1/Jog_Fwd", "ual1/Sprint",
+	"ual1/Roll", "ual2/Sword_Regular_A", "ual2/Sword_Regular_A_Rec", "ual2/Sword_Regular_B",
+	"ual2/Sword_Regular_B_Rec", "ual2/Sword_Regular_C", "ual2/Sword_Regular_Combo",
+	"ual2/Sword_Heavy_Combo", "ual2/Sword_Dash", "ual1/Sword_Attack", "ual2/Sword_Block",
+	"ual2/Idle_Shield_Break", "ual1/Hit_Chest", "ual1/Hit_Head", "ual2/Hit_Knockback",
+	"ual1/Death01", "ual2/Consume",
+]
+const CAM_PRESETS := {
+	"full": {"yaw": 35.0, "pitch": -8.0, "dist": 3.6, "target": Vector3(0, 1.0, 0)},
+	"front": {"yaw": 0.0, "pitch": -5.0, "dist": 3.2, "target": Vector3(0, 1.0, 0)},
+	"side": {"yaw": 90.0, "pitch": -5.0, "dist": 3.2, "target": Vector3(0, 1.0, 0)},
+	"hand": {"yaw": 60.0, "pitch": -15.0, "dist": 1.2, "target": Vector3(-0.4, 1.2, 0.3)},
+}
+
+var _model: CharacterModel
+var _player: AnimationPlayer
+var _camera: Camera3D
+var _label: Label
+var _clips: PackedStringArray = []
+var _index := 0
+var _speed := 1.0
+var _apply_root_motion := true
+var _yaw := 35.0
+var _pitch := -8.0
+var _dist := 3.6
+var _target := Vector3(0, 1.0, 0)
+var _follow := true
+var _dragging := false
+
+
+func _ready() -> void:
+	_build_world()
+	_model = preload("res://scenes/player/character_model.tscn").instantiate()
+	add_child(_model)
+	_player = AnimationPlayer.new()
+	_player.name = "AnimationPlayer"
+	add_child(_player)
+	_model.setup_mixer(_player)
+	_player.callback_mode_process = AnimationMixer.ANIMATION_CALLBACK_MODE_PROCESS_MANUAL
+	_collect_clips()
+
+	var args := OS.get_cmdline_user_args()
+	if "--smoke" in args:
+		_smoke()
+		return
+	for a in args:
+		if a.begins_with("--shots="):
+			_screenshots(args)
+			return
+		if a.begins_with("--grip="):
+			_compute_grip(a.trim_prefix("--grip="))
+			return
+	_play(0)
+
+
+func _collect_clips() -> void:
+	for c in FEATURED:
+		if _player.has_animation(c):
+			_clips.append(c)
+	for lib in [&"ual1", &"ual2"]:
+		for n in _player.get_animation_library(lib).get_animation_list():
+			var full := "%s/%s" % [lib, n]
+			if not full in _clips:
+				_clips.append(full)
+
+
+func _play(i: int) -> void:
+	_index = wrapi(i, 0, _clips.size())
+	_model.position = Vector3.ZERO
+	_model.rotation = Vector3.ZERO
+	_player.play(_clips[_index])
+	_player.seek(0.0, true)
+
+
+func _process(delta: float) -> void:
+	_handle_pad(delta)
+	_player.advance(delta * _speed)
+	if _apply_root_motion:
+		var d := _player.get_root_motion_position()
+		_model.position += _model.quaternion * d
+		_model.quaternion *= _player.get_root_motion_rotation()
+	# Loop non-looping clips so they can be watched repeatedly.
+	var anim := _player.get_animation(_clips[_index])
+	if not _player.is_playing() or (anim.loop_mode == Animation.LOOP_NONE and _player.current_animation_position >= anim.length):
+		_play(_index)
+	if _follow:
+		_target = Vector3(_model.position.x, 1.0, _model.position.z)
+	_update_camera()
+	_update_label(anim)
+
+
+func _handle_pad(delta: float) -> void:
+	var look := Vector2(Input.get_joy_axis(0, JOY_AXIS_RIGHT_X), Input.get_joy_axis(0, JOY_AXIS_RIGHT_Y))
+	if look.length() > 0.15:
+		_yaw -= look.x * 120.0 * delta
+		_pitch = clampf(_pitch - look.y * 80.0 * delta, -60.0, 30.0)
+	_dist = clampf(_dist + (Input.get_joy_axis(0, JOY_AXIS_TRIGGER_RIGHT)
+		- Input.get_joy_axis(0, JOY_AXIS_TRIGGER_LEFT)) * 3.0 * delta, 0.6, 12.0)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+	if event is InputEventMouseButton:
+		if event.button_index == MOUSE_BUTTON_LEFT:
+			_dragging = event.pressed
+		elif event.button_index == MOUSE_BUTTON_WHEEL_UP and event.pressed:
+			_dist = maxf(0.6, _dist * 0.9)
+		elif event.button_index == MOUSE_BUTTON_WHEEL_DOWN and event.pressed:
+			_dist = minf(12.0, _dist * 1.1)
+	elif event is InputEventMouseMotion and _dragging:
+		_yaw -= event.relative.x * 0.3
+		_pitch = clampf(_pitch - event.relative.y * 0.3, -60.0, 30.0)
+
+	var pressed := func(key: Key, btn: JoyButton) -> bool:
+		return (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == key) \
+			or (event is InputEventJoypadButton and event.pressed and event.button_index == btn)
+	if pressed.call(KEY_DOWN, JOY_BUTTON_DPAD_DOWN): _play(_index + 1)
+	elif pressed.call(KEY_UP, JOY_BUTTON_DPAD_UP): _play(_index - 1)
+	elif pressed.call(KEY_ENTER, JOY_BUTTON_A): _play(_index)
+	elif pressed.call(KEY_BRACKETLEFT, JOY_BUTTON_LEFT_SHOULDER): _speed = maxf(0.1, _speed - 0.1)
+	elif pressed.call(KEY_BRACKETRIGHT, JOY_BUTTON_RIGHT_SHOULDER): _speed = minf(3.0, _speed + 0.1)
+	elif pressed.call(KEY_M, JOY_BUTTON_Y): _apply_root_motion = not _apply_root_motion
+	elif pressed.call(KEY_BACKSPACE, JOY_BUTTON_B): _model.position = Vector3.ZERO
+	elif pressed.call(KEY_F, JOY_BUTTON_X): _follow = not _follow
+
+
+func _update_camera() -> void:
+	var rot := Basis.from_euler(Vector3(deg_to_rad(_pitch), deg_to_rad(_yaw), 0.0))
+	_camera.global_position = _target + rot * Vector3(0, 0, _dist)
+	_camera.look_at(_target)
+
+
+func _update_label(anim: Animation) -> void:
+	_label.text = "%s   (%d/%d)\nt %.2f / %.2fs   speed %.1fx   loop %s   root motion %s   pos (%.2f, %.2f)\n%s" % [
+		_clips[_index], _index + 1, _clips.size(), _player.current_animation_position, anim.length,
+		_speed, anim.loop_mode != Animation.LOOP_NONE, "ON" if _apply_root_motion else "off",
+		_model.position.x, _model.position.z,
+		"Up/Down or D-pad: clip | Enter/A: replay | [ ] or LB/RB: speed | M/Y: root motion | Backspace/B: reset | F/X: follow"]
+
+
+func _build_world() -> void:
+	var env := WorldEnvironment.new()
+	var e := Environment.new()
+	# A sky gives metal something to reflect (otherwise the blade renders black).
+	var sky := Sky.new()
+	sky.sky_material = ProceduralSkyMaterial.new()
+	e.background_mode = Environment.BG_SKY
+	e.sky = sky
+	e.ambient_light_source = Environment.AMBIENT_SOURCE_SKY
+	e.reflected_light_source = Environment.REFLECTION_SOURCE_SKY
+	e.tonemap_mode = Environment.TONE_MAPPER_FILMIC
+	env.environment = e
+	add_child(env)
+
+	var sun := DirectionalLight3D.new()
+	sun.rotation_degrees = Vector3(-50, 30, 0)
+	sun.shadow_enabled = true
+	add_child(sun)
+
+	var floor_mesh := MeshInstance3D.new()
+	var plane := PlaneMesh.new()
+	plane.size = Vector2(40, 40)
+	floor_mesh.mesh = plane
+	var mat := StandardMaterial3D.new()
+	mat.albedo_color = Color(0.45, 0.45, 0.47)
+	mat.uv1_triplanar = true
+	mat.albedo_texture = _grid_texture()
+	floor_mesh.material_override = mat
+	add_child(floor_mesh)
+
+	_camera = Camera3D.new()
+	_camera.fov = 60.0
+	add_child(_camera)
+
+	var ui := CanvasLayer.new()
+	_label = Label.new()
+	_label.position = Vector2(16, 12)
+	_label.add_theme_font_size_override("font_size", 16)
+	_label.add_theme_color_override("font_shadow_color", Color.BLACK)
+	ui.add_child(_label)
+	add_child(ui)
+
+
+## 1 m grid so root-motion travel is readable.
+func _grid_texture() -> ImageTexture:
+	var img := Image.create(64, 64, false, Image.FORMAT_RGB8)
+	img.fill(Color(0.5, 0.5, 0.52))
+	for i in 64:
+		img.set_pixel(i, 0, Color(0.3, 0.3, 0.32))
+		img.set_pixel(0, i, Color(0.3, 0.3, 0.32))
+	return ImageTexture.create_from_image(img)
+
+
+func _smoke() -> void:
+	set_process(false)
+	var missing := PackedStringArray()
+	for c in FEATURED:
+		if not _player.has_animation(c):
+			missing.append(c)
+	_player.play(_clips[0])
+	_player.advance(0.1)
+	var blade := _model.blade_segment()
+	var blade_len := blade[0].distance_to(blade[1])
+	if missing.size() > 0:
+		push_error("anim_viewer: missing clips %s" % [missing])
+	print("SMOKE_OK anim_viewer clips=%d featured_missing=%d blade_len=%.2f" % [_clips.size(), missing.size(), blade_len])
+	get_tree().quit(0)
+
+
+## Derives the sword's hand-local transform from the (grip-modified) finger bones:
+## the handle runs through the centre of each finger's curled loop (pinky → index),
+## the edge faces the knuckles. Prints a Transform3D for character_model.tscn
+## (sword local: tip -Z, edge +X, flat +Y).
+func _compute_grip(spec: String) -> void:
+	set_process(false)
+	_apply_curl_arg()
+	# --curls=a:b,c:d  (curl_base:curl pairs; a bare value sets both)
+	var curls: Array[Vector2] = [Vector2(_model.hand_grip.curl_base, _model.hand_grip.curl)]
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--curls="):
+			curls.clear()
+			for c in a.trim_prefix("--curls=").split(","):
+				var ab := c.split(":")
+				curls.append(Vector2(float(ab[0]), float(ab[ab.size() - 1])))
+	var parts := spec.split("@")
+	_player.play(parts[0])
+	_player.seek(float(parts[1]) if parts.size() > 1 else 0.0, true)
+	await get_tree().process_frame
+	for c in curls:
+		_model.hand_grip.curl_base = c.x
+		_model.hand_grip.curl = c.y
+		_model.hand_grip._cache()
+		var fit := await _fit_grip()
+		print("GRIP pose=%s curl_base=%.2f curl=%.2f gap=%.1fmm (limited by %s, %d hand verts)" % [spec, c.x, c.y, fit.gap * 1000.0, fit.label, fit.verts])
+		print("  wrap deg (index middle ring pinky) = %s" % str(fit.wraps.map(func(w): return snappedf(w, 1))))
+		print("  transform = %s" % var_to_str(fit.xf))  # tscn serialisation (row-major)
+	get_tree().quit(0)
+
+
+## Hand-local finger joint positions and all skeleton-space bone poses after
+## HandGripModifier has run. Skeleton modifiers' output only exists inside
+## `modification_processed` (Godot restores the animated pose afterwards).
+func _hand_snapshot() -> Dictionary:
+	var sk := _model.skeleton
+	# Modifiers only run when the pose is dirty; touch it so the signal fires.
+	sk.set_bone_pose_rotation(0, sk.get_bone_pose_rotation(0))
+	await _model.hand_grip.modification_processed
+	var inv := sk.get_bone_global_pose(sk.find_bone("hand_r")).affine_inverse()
+	var snap := {}
+	for f in ["index", "middle", "ring", "pinky"]:
+		for j in ["01", "02", "03", "04_leaf"]:
+			var b := "%s_%s_r" % [f, j]
+			snap[b] = inv * sk.get_bone_global_pose(sk.find_bone(b)).origin
+	var poses: Array[Transform3D] = []
+	for i in sk.get_bone_count():
+		poses.append(sk.get_bone_global_pose(i))
+	snap["_poses"] = poses
+	return snap
+
+
+## Sword transform (hand-local) fitted to the skinned fist: the finger-loop
+## estimate refined by GripFit to keep every hand vertex out of the handle.
+func _fit_grip() -> Dictionary:
+	var snap := await _hand_snapshot()
+	var labels := PackedStringArray()
+	var verts := GripFit.hand_vertices(_model.skeleton, snap["_poses"], labels)
+	var chains := []
+	for f in ["index", "middle", "ring", "pinky"]:
+		var chain := PackedVector3Array()
+		for j in ["01", "02", "03", "04_leaf"]:
+			chain.append(snap["%s_%s_r" % [f, j]])
+		chains.append(chain)
+	var res := GripFit.fit(verts, chains, _grip_transform(snap))
+	res["label"] = labels[res.at] if res.at >= 0 else ("finger wrap" if res.at == -2 else "-")
+	res["verts"] = verts.size()
+	return res
+
+
+func _grip_transform(snap: Dictionary) -> Transform3D:
+	var loop := func(f: String) -> Vector3:
+		return (snap[f + "_01_r"] + snap[f + "_02_r"] + snap[f + "_03_r"] + snap[f + "_04_leaf_r"]) / 4.0
+	var index_c: Vector3 = loop.call("index")
+	var pinky_c: Vector3 = loop.call("pinky")
+	var tip_dir := (index_c - pinky_c).normalized()
+	var centre: Vector3 = (index_c + loop.call("middle") + loop.call("ring") + pinky_c) / 4.0
+	var knuckles: Vector3 = (snap["index_01_r"] + snap["middle_01_r"] + snap["ring_01_r"] + snap["pinky_01_r"]) / 4.0
+	var edge := knuckles - centre
+	edge = (edge - tip_dir * edge.dot(tip_dir)).normalized()
+	var z := -tip_dir
+	var y := z.cross(edge).normalized()
+	var x := y.cross(z).normalized()
+	return Transform3D(Basis(x, y, z), centre)
+
+
+func _apply_curl_arg() -> void:
+	for a in OS.get_cmdline_user_args():
+		if a.begins_with("--curl="):  # --curl=base:mid or --curl=both
+			var ab := a.trim_prefix("--curl=").split(":")
+			_model.hand_grip.curl_base = float(ab[0])
+			_model.hand_grip.curl = float(ab[ab.size() - 1])
+			_model.hand_grip._cache()
+
+
+## Close-up of the right fist, framed in hand space: fist_back (back of hand),
+## fist_palm (palm side), fist_end (looking down the handle from the pommel).
+func _aim_fist_camera(cam: String) -> void:
+	var sk := _model.skeleton
+	var hand := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("hand_r"))
+	var centre := hand * Vector3(-0.03, 0.1, 0.0)
+	var offset_local := Vector3(0.22, 0.03, 0.03)  # fist_back: +x side of the hand
+	match cam:
+		"fist_palm": offset_local = Vector3(-0.22, -0.03, 0.03)
+		"fist_end": offset_local = Vector3(-0.02, 0.0, -0.25)
+		"fist_top": offset_local = Vector3(-0.03, 0.25, 0.02)
+	_camera.fov = 45.0
+	_camera.global_position = centre + hand.basis * offset_local
+	_camera.look_at(centre, hand.basis * Vector3(0, 1, 0))
+
+
+## Renders requested clip@time frames to PNGs (needs a window, not --headless).
+func _screenshots(args: PackedStringArray) -> void:
+	set_process(false)
+	var shots: PackedStringArray = []
+	var out_dir := "user://shots"
+	var cam := "full"
+	for a in args:
+		if a.begins_with("--shots="): shots = a.trim_prefix("--shots=").split(",")
+		elif a.begins_with("--out="): out_dir = a.trim_prefix("--out=")
+		elif a.begins_with("--cam="): cam = a.trim_prefix("--cam=")
+	DirAccess.make_dir_recursive_absolute(out_dir)
+	_apply_curl_arg()
+	var autogrip := "--autogrip" in args
+	var preset: Dictionary = CAM_PRESETS.get(cam, CAM_PRESETS["full"])
+	_yaw = preset.yaw
+	_pitch = preset.pitch
+	_dist = preset.dist
+	_target = preset.target
+	_update_camera()
+	for shot in shots:
+		var parts := shot.split("@")
+		var clip := parts[0]
+		var t := float(parts[1]) if parts.size() > 1 else 0.0
+		_player.play(clip)
+		_player.seek(t, true)
+		_label.text = "%s @ %.2fs  cam=%s  curl=%.2f:%.2f" % [clip, t, cam, _model.hand_grip.curl_base, _model.hand_grip.curl]
+		await get_tree().process_frame
+		await get_tree().process_frame
+		if autogrip:
+			_model.sword.transform = (await _fit_grip()).xf
+		if cam.begins_with("fist"):
+			_aim_fist_camera(cam)
+		await get_tree().process_frame
+		await RenderingServer.frame_post_draw
+		var path := "%s/%s_%.2f_%s.png" % [out_dir, clip.replace("/", "_"), t, cam]
+		get_viewport().get_texture().get_image().save_png(path)
+		print("SHOT ", path)
+	get_tree().quit(0)

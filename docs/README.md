@@ -5,3 +5,4 @@
 - [01 Minimum moveset and controls](design/01-minimum-moveset.md)
 - [02 Engine decision](design/02-engine-decision.md)
 - [03 Implementation plan](design/03-implementation-plan.md)
+- [04 Asset notes](design/04-asset-notes.md): what was imported, rig facts, measured clip timings, crossfade spike

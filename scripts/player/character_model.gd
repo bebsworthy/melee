@@ -1,0 +1,35 @@
+## The visual character: Quaternius UBC body on the shared UAL skeleton,
+## with the sword on the right hand. Animation mixers (AnimationPlayer /
+## AnimationTree) live outside and point their root_node at `Body`.
+class_name CharacterModel
+extends Node3D
+
+const LIB_UAL1 := preload("res://assets/animations/UAL1_Standard_RM.glb")
+const LIB_UAL2 := preload("res://assets/animations/UAL2_Standard_RM.glb")
+## Root-motion bone track, relative to `Body` (the mixers' root_node).
+const ROOT_MOTION_TRACK := ^"Armature/Skeleton3D:root"
+
+@onready var body: Node3D = $Body
+@onready var skeleton: Skeleton3D = $Body/Armature/Skeleton3D
+@onready var sword: Node3D = $Body/Armature/Skeleton3D/RightHand/Sword
+@onready var hand_grip: HandGripModifier = $Body/Armature/Skeleton3D/HandGrip
+
+
+## Adds the UAL libraries to a mixer and wires it to this model.
+## Clips are addressed as "ual1/Roll", "ual2/Sword_Regular_A", ...
+func setup_mixer(mixer: AnimationMixer) -> void:
+	if not mixer.has_animation_library(&"ual1"):
+		mixer.add_animation_library(&"ual1", LIB_UAL1)
+	if not mixer.has_animation_library(&"ual2"):
+		mixer.add_animation_library(&"ual2", LIB_UAL2)
+	mixer.root_node = mixer.get_path_to(body)
+	mixer.root_motion_track = ROOT_MOTION_TRACK
+
+
+## Blade edge line in world space (for hit sweeps and debug drawing).
+func blade_segment() -> PackedVector3Array:
+	var s := sword.get_node("mw_arming_sword")
+	return PackedVector3Array([
+		(s.get_node("Socket_Edge_Start") as Node3D).global_position,
+		(s.get_node("Socket_Edge_End") as Node3D).global_position,
+	])

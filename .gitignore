@@ -8,3 +8,5 @@ reports/
 assets/_private/
 # macOS
 .DS_Store
+# Raw downloaded packs (extract what we use into assets/)
+downloads/

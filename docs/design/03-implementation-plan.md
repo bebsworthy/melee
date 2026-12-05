@@ -77,7 +77,7 @@ Each phase lists the deliverable you can play. Rough sizes assume pairing with C
 - gdUnit4 + `tools/run_tests.sh` with one passing test.
 - **Done when:** pad shows up, rumble works (or the fallback is noted), tests run headless.
 
-### Phase 1 — Asset pipeline (1 day)
+### Phase 1 — Asset pipeline (1 day) ✅ done 2026-12-05 (see [04-asset-notes.md](04-asset-notes.md))
 - **You download** (from quaternius.com / itch.io): UAL1 Standard, UAL2 Standard, Universal Base Characters, a medieval weapons pack. Optional paid: UAL1 Pro for 8-direction strafes.
 - Blender (scripted where possible): check the rig and rest pose, export GLBs if needed.
 - Godot import: BoneMap/SkeletonProfileHumanoid shared by body and anim libraries; root-motion and in-place variants; sword on `BoneAttachment3D(RightHand)`.

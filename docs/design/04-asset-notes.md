@@ -1,0 +1,59 @@
+# Asset notes (Phase 1)
+
+## What's in the project
+
+| Asset | Path | License | In git |
+|---|---|---|---|
+| UAL1 Standard (root-motion export) | `assets/animations/UAL1_Standard_RM.glb` | CC0 | yes |
+| UAL2 Standard (root-motion export) | `assets/animations/UAL2_Standard_RM.glb` | CC0 | yes |
+| Universal Base Characters, male body | `assets/characters/ubc/` | CC0 | yes |
+| RetroFleshed Melee 256, arming sword | `assets/_private/weapons/mw_arming_sword.glb` | RetroFleshed, no raw redistribution | **no** (git-ignored) |
+
+Raw zips live in `downloads/` (git-ignored, `.gdignore` so Godot skips it).
+**Fresh clone:** unzip `mw_arming_sword.glb` from the Melee 256 GLB zips (`glb/sword_eu/`) into `assets/_private/weapons/`, or `character_model.tscn` won't load.
+
+## Rig and import
+
+- UAL1, UAL2 and UBC share one 65-bone skeleton (UE-style names: `root`, `pelvis`, `spine_01..03`, `hand_r`…). Animations apply directly, so **no BoneMap/retarget is used**. Add one only if a non-Quaternius rig shows up.
+- The UAL GLBs import as **AnimationLibrary** (`importer="animation_library"` in the `.import`). Character-model mixers load them as `ual1/…` and `ual2/…`.
+- Godot strips the `_Loop` suffix and sets those clips to loop (`ual1/Idle`, `ual1/Jog_Fwd`, `ual2/Idle_Shield`…).
+- Root motion is on the `root` bone; track `Armature/Skeleton3D:root` relative to the `Body` node. We use only the root-motion exports. Setting `root_motion_track` strips root travel from the pose; locomotion simply ignores it.
+- Model forward is **+Z** (root motion travels +Z).
+- Finger bones are not animated (57 tracks for 65 bones): the hand pose is constant, so a single fixed grip transform works.
+- Sword grip: the baked UAL fist is an empty ~22 mm hollow, too small for the 32 × 21 mm handle (tapering to 27 × 18 mm), so fingers went through it.
+  - `HandGripModifier` (a SkeletonModifier3D under Skeleton3D) opens the finger curl: `curl_base` 1.0 (01 knuckles), `curl` 0.6 (02/03), thumb 0.9.
+  - The sword transform on `RightHand/Sword` was fitted against the skinned hand mesh by `GripFit` (`scripts/debug/grip_fit.gd`). The fit maximises the smallest vertex-to-handle gap, and every finger must wrap at least 200° around the handle so the fit can't slide out of the fist.
+  - Result: worst vertex about 3 mm inside the handle (ring finger), which is invisible in close-ups.
+  - Refit: `godot --headless --path . res://scenes/debug/anim_viewer.tscn -- --grip=ual2/Idle_Shield@0 --curls=1.0:0.6,1.0:0.8`. Check visually with `--shots=… --cam=fist_top --autogrip --curl=1.0:0.6`.
+  - Gotcha: modifier output only exists inside `modification_processed`, because Godot restores the animated pose afterwards. Read bones there, not after a frame.
+- Blade sockets `Socket_Edge_Start/End` (0.66 m apart) feed hit sweeps.
+- Blender import is disabled in project settings (no Blender path needed for headless runs).
+
+## Measured clips (30 fps, root-motion travel over the whole clip)
+
+| Clip | Length | Root travel | Notes vs. targets in 01-minimum-moveset |
+|---|---|---|---|
+| `ual1/Idle` (loop) | 2.50 s | 0 | |
+| `ual2/Idle_Shield` (loop) | 2.50 s | 0 | Guard stance, left fist up. Candidate combat idle |
+| `ual1/Sword_Idle` | 1.67 s | 0 | **Not a loop** |
+| `ual1/Walk` (loop) | 1.33 s | 1.30 m → 0.97 m/s | Target walk 1.8 m/s → play at ~1.85× or retune |
+| `ual1/Jog_Fwd` (loop) | 0.93 s | 5.00 m → 5.36 m/s | Target run 4.2 m/s → play at ~0.78× |
+| `ual1/Sprint` (loop) | 0.67 s | 5.50 m → 8.25 m/s | Target sprint 6.0 m/s → play at ~0.73× |
+| `ual1/Roll` | 1.47 s | 4.99 m | Target ~0.7 s / ~3.2 m → speed ~1.6–2×, root-motion scale ~0.65, cancel early |
+| `ual2/Sword_Regular_A` | 0.43 s | 0.82 m | Light 1 (swing only); `_A_Rec` 0.97 s / 0.31 m |
+| `ual2/Sword_Regular_B` | 0.53 s | 0.05 m | Light 2; `_B_Rec` 1.03 s / 0.37 m |
+| `ual2/Sword_Regular_C` | 2.00 s | 1.56 m | Light 3 finisher (swing + recovery in one) |
+| `ual2/Sword_Heavy_Combo` | 4.33 s | 5.32 m | Needs splitting for a single heavy |
+| `ual2/Sword_Dash` | 1.57 s | 3.69 m | Lunge, a heavy/running-attack candidate |
+| `ual1/Sword_Attack` | 1.53 s | 1.50 m | Generic lunge |
+| `ual2/Hit_Knockback` | 0.83 s | 3.00 m back | Stagger |
+| `ual1/Hit_Chest` / `Hit_Head` | 0.33 / 0.43 s | 0 | Flinch |
+| `ual1/Death01` | 2.40 s | 0.65 m back | |
+
+Full list: `godot --headless --path . -s res://tools/inspect_assets.gd`.
+
+## Crossfade spike result (two-slot AnimationTree, `scripts/player/anim_slots.gd`)
+
+- Chained A → B → C → idle and roll → roll at 60 Hz: **no root-motion pops**. Largest single-tick step is 0.069 m in the chain and 0.096 m at roll start; the threshold is 0.15 m. The two-slot design stands.
+- **Gotcha:** a slot's `current_position` parameter lags one tick after a transition request (it reports the previous clip's time). The Phase 3 action runner keeps its own clock.
+- Rerun: `godot --headless --path . res://scenes/debug/crossfade_spike.tscn -- --smoke`.

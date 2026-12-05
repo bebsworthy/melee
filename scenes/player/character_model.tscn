@@ -1,0 +1,23 @@
+[gd_scene load_steps=5 format=3]
+
+[ext_resource type="PackedScene" uid="uid://b7ir5y2w2qudt" path="res://assets/characters/ubc/Superhero_Male_FullBody.gltf" id="1_body"]
+[ext_resource type="PackedScene" uid="uid://bpw0g1n8i4cf1" path="res://assets/_private/weapons/mw_arming_sword.glb" id="2_sword"]
+[ext_resource type="Script" path="res://scripts/player/character_model.gd" id="3_model"]
+[ext_resource type="Script" path="res://scripts/player/hand_grip_modifier.gd" id="4_grip"]
+
+[node name="CharacterModel" type="Node3D"]
+script = ExtResource("3_model")
+
+[node name="Body" parent="." instance=ExtResource("1_body")]
+
+[node name="HandGrip" type="SkeletonModifier3D" parent="Body/Armature/Skeleton3D"]
+script = ExtResource("4_grip")
+curl = 0.6
+curl_base = 1.0
+
+[node name="RightHand" type="BoneAttachment3D" parent="Body/Armature/Skeleton3D"]
+bone_name = "hand_r"
+bone_idx = 34
+
+[node name="Sword" parent="Body/Armature/Skeleton3D/RightHand" instance=ExtResource("2_sword")]
+transform = Transform3D(0.9323211, -0.34438124, -0.11035849, -0.35924295, -0.917001, -0.1733602, -0.041496843, 0.20127283, -0.9786559, -0.044064242, 0.09770092, 0.01132527)
