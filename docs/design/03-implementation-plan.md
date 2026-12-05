@@ -85,7 +85,7 @@ Each phase lists the deliverable you can play. Rough sizes assume pairing with C
 - Spike the two-slot crossfade with root motion.
 - **Done when:** a viewer scene cycles every M0 clip on the character, holding a sword.
 
-### Phase 2 — Locomotion + camera (1–2 days) 🔶 built 2026-12-05, Playtest 1 pending ([log](../playtests/2026-12-05-playtest-1.md))
+### Phase 2 — Locomotion + camera (1–2 days) ✅ done 2026-12-05, Playtest 1 passed ([log](../playtests/2026-12-05-playtest-1.md))
 - Greybox arena (floor, walls, pillars, a ramp, stairs, a low ceiling corner to test camera collision).
 - Stick processing, walk/run/sprint with accel/decel and turn smoothing, sprint stamina drain.
 - Locomotion BlendSpace1D, foot speeds matched to clip speeds (prevent sliding).
@@ -97,21 +97,24 @@ Each phase lists the deliverable you can play. Rough sizes assume pairing with C
   - Feel values: `data/tuning/player_tuning.tres` and `camera_tuning.tres`. The tuning panel edits them live and "Save to data/" writes them back.
   - `LocoBlend` (sync group): every moving clip is seeked each tick to one shared step phase, offset per clip so phase 0 is the same foot event; the phase advances at the cycle time interpolated between tiers. Walk ↔ run ↔ sprint blends stay in step.
   - Sprint stop: releasing the stick at sprint speed skids (braking curve + `Sprint_Exit`, cancellable). A minimal state in `Player` until Phase 3's action runner owns it.
-  - Blend space (2D: x = lean, y = speed): idle, walk, run and sprint points sit at the tuned speeds, and the banked jogs `Jog_Fwd_LeanL/R` at run speed, x = ±1, blended by turn rate. `sync` keeps the jog variants in step. Each clip is time-stretched by tuned speed ÷ clip root speed, so feet match the ground at every tier. It rebuilds when a speed changes in the panel.
-  - Velocity steers straight toward the stick (accel rate when speeding up along the heading, decel rate otherwise); the body's facing turns separately. Reversals brake and re-accelerate in place rather than arcing.
+  - Blend space (2D: x = lean, y = speed): idle, walk, run and sprint points sit at the tuned speeds, and the banked jogs at run speed, x = ±1, blended by turn rate. At each point the step cycle is stride ÷ tuned speed, so feet match the ground. It rebuilds when a speed changes in the panel.
+  - Run clip: our softened jog `custom/Jog_Fwd_Soft` (and softened lean variants), made by `tools/blender/soften_jog.py`.
+  - Velocity steers straight toward the stick: accel rate when speeding up, stop rate (`stop_time`) when slowing along the heading, quick grip (`decel_time`) when changing heading; the body's facing turns separately. Reversals brake and re-accelerate in place rather than arcing.
   - Physics interpolation is on. The camera follows the interpolated body in `_process`.
   - Stairs are a visual step mesh over an invisible ramp collider.
 - **Known caveats (fix later):**
-  - Walk/jog/sprint blend without phase sync, so legs can briefly cross during speed changes.
   - On the stairs the feet float up to ~0.1 m mid-tread until foot IK.
   - No camera auto-recentre behind the player yet.
+  - Sprint-stop skid too dramatic; sword crossguard reaches the face in the run cycle (see the playtest log).
 
-### Phase 3 — Action framework: roll, backstep, stamina, buffer (2 days)
+### Phase 3 — Action framework: roll, backstep, stamina, buffer (2 days) ✅ done 2026-12-05, Playtest 2 passed ([log](../playtests/2026-12-05-playtest-2.md))
 - `ActionData`, `ActionRunner`, `InputBuffer`, `Stamina` + unit tests.
 - Manual AnimationTree advance; root motion → velocity; action slots A/B.
 - Roll (directional, i-frames window, distance scale), backstep on neutral stick, tap-vs-hold on B for roll vs sprint.
 - Overlay timeline bar, slow-mo and frame step.
 - **Playtest 2:** "Does the roll feel committed but fair? Is the buffer too eager or too strict?"
+- *Built (2026-12-05):* `ActionData` uses flat start/end window fields in **action time** (s since the action started, independent of clip `speed`) so the spec's real-time numbers map 1:1 and the tuning panel can edit them; `clip_start` + `speed` map action time to clip time. `ActionRunner` reads root motion from the clip's root track directly (not the blended tree), scaled so the action covers `distance`. Motion is `ROOT_MOTION` or `BRAKE` (keep entry velocity, brake: the sprint-stop skid is now `data/actions/sprint_stop.tres`). Player FSM is LOCO / ACTION; presses go through `InputBuffer` and fire in LOCO, in an open `cancel_roll` window, or when the action ends. Backstep is a placeholder (one stride of `Jog_Bwd`); no hop clip exists. Debug: overlay timeline bar, F2 slow-mo 0.25×, F3 pause / resume, "." frame step. Playtest 2 log: [2026-12-05-playtest-2.md](../playtests/2026-12-05-playtest-2.md).
+  - Carried forward (animation): sword crossguard through the face (run and roll), backstep is a jog-stride placeholder (needs a hop), 180° reversals have no momentum and a 170° flick skips the sprint skid (see the playtest log).
 
 ### Phase 4 — Attacks + training dummy + hit feel (2–3 days)
 - Light ×3 chain (combo links, chain windows, cancel-to-roll), heavy with hyperarmor window.

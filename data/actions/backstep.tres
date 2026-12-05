@@ -1,0 +1,18 @@
+[gd_resource type="Resource" script_class="ActionData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/action_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"backstep"
+clip = &"ual1/Jog_Bwd"
+speed = 1.2
+blend_in = 0.05
+blend_out = 0.2
+duration = 0.45
+distance = 1.5
+face_input = false
+stamina_cost = 12.0
+iframes_end = 0.2
+cancel_roll_start = 0.35
+cancel_roll_end = 0.45

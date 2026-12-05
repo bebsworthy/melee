@@ -43,7 +43,8 @@ func _init() -> void:
 	# --- Debug / tools ---
 	_action("debug_overlay", BUTTON_DZ, [_key(KEY_F1), _btn(JOY_BUTTON_BACK)])
 	_action("debug_slowmo", BUTTON_DZ, [_key(KEY_F2)])
-	_action("debug_step", BUTTON_DZ, [_key(KEY_F3)])
+	_action("debug_pause", BUTTON_DZ, [_key(KEY_F3)])
+	_action("debug_step", BUTTON_DZ, [_key(KEY_PERIOD)])
 	_action("tuning_panel", BUTTON_DZ, [_key(KEY_F4), _btn(JOY_BUTTON_START)])
 	_action("release_mouse", BUTTON_DZ, [_key(KEY_ESCAPE)])
 

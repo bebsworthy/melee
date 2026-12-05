@@ -49,8 +49,7 @@ func step(dir: Vector2, walk: bool, sprint: bool, delta: float) -> Vector3:
 	var want := Vector2.ZERO
 	if mag > 0.0:
 		want = dir.normalized() * target_speed
-		var k := 1.0 - exp(-delta / maxf(tuning.turn_time, 0.001))
-		yaw = wrapf(yaw + angle_difference(yaw, atan2(dir.x, dir.y)) * k, -PI, PI)
+		turn_toward(dir, delta)
 	var ramp := tuning.decel_time  # changing heading: grip
 	if want.length() > speed + 1e-4 and want.dot(velocity) >= 0.0:
 		ramp = tuning.accel_time
@@ -68,6 +67,29 @@ func brake(decel: float, delta: float) -> Vector3:
 	velocity = velocity.move_toward(Vector2.ZERO, decel * delta)
 	speed = velocity.length()
 	return Vector3(velocity.x, 0.0, velocity.y)
+
+
+## Turns the facing toward a world ground direction with the free-move smoothing.
+func turn_toward(dir: Vector2, delta: float) -> void:
+	if dir == Vector2.ZERO:
+		return
+	var k := 1.0 - exp(-delta / maxf(tuning.turn_time, 0.001))
+	yaw = wrapf(yaw + angle_difference(yaw, atan2(dir.x, dir.y)) * k, -PI, PI)
+
+
+## Snaps the facing to a world ground direction (roll start).
+func face(dir: Vector2) -> void:
+	if dir != Vector2.ZERO:
+		yaw = atan2(dir.x, dir.y)
+
+
+## Sets the ground velocity directly (root-motion actions), so locomotion picks
+## up from it when the action ends.
+func set_velocity(v: Vector3) -> void:
+	velocity = Vector2(v.x, v.z)
+	speed = velocity.length()
+	target_speed = 0.0
+	jogging = false
 
 
 ## Drops all ground speed (teleports, hard stops).

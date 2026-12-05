@@ -1,8 +1,8 @@
 ## Code-built AnimationTree with a locomotion input and two ping-pong action slots.
 ##
 ##   loco (Animation or any root node, e.g. a speed blend space) ──┐
-##   slot_a (Animation) → speed_a (TimeScale) ──┼─► xfade (Transition) → output
-##   slot_b (Animation) → speed_b (TimeScale) ──┘
+##   slot_a (Animation) → seek_a (TimeSeek) → speed_a (TimeScale) ──┼─► xfade (Transition) → output
+##   slot_b (Animation) → seek_b (TimeSeek) → speed_b (TimeScale) ──┘
 ##
 ## play_action() loads the clip into whichever slot is idle and cross-fades to it,
 ## so any action can blend into any other (light A → light B → light A ...)
@@ -40,8 +40,10 @@ func _init(p_tree: AnimationTree, loco_node: AnimationRootNode = null) -> void:
 	for i in SLOTS.size():
 		var s: String = SLOTS[i]
 		_root.add_node("slot_" + s, AnimationNodeAnimation.new())
+		_root.add_node("seek_" + s, AnimationNodeTimeSeek.new())
 		_root.add_node("speed_" + s, AnimationNodeTimeScale.new())
-		_root.connect_node("speed_" + s, 0, "slot_" + s)
+		_root.connect_node("seek_" + s, 0, "slot_" + s)
+		_root.connect_node("speed_" + s, 0, "seek_" + s)
 		_root.connect_node("xfade", i + 1, "speed_" + s)
 	_root.connect_node("output", 0, "xfade")
 	tree.tree_root = _root
@@ -71,10 +73,12 @@ func loco_node() -> AnimationRootNode:
 	return _root.get_node(LOCO)
 
 
-func play_action(clip: StringName, fade := 0.05, speed := 1.0) -> void:
+## `from`: clip time to start at (s).
+func play_action(clip: StringName, fade := 0.05, speed := 1.0, from := 0.0) -> void:
 	var slot: String = "b" if _active == "a" else "a"
 	(_root.get_node("slot_" + slot) as AnimationNodeAnimation).animation = clip
 	tree.set("parameters/speed_%s/scale" % slot, speed)
+	tree.set("parameters/seek_%s/seek_request" % slot, from)
 	_request(slot, fade)
 	_clip = clip
 

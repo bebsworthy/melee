@@ -14,7 +14,7 @@ Tiers:
 | # | Action | Tier | Why it is in the minimum set |
 |---|---|---|---|
 | 1 | Idle (sword stance) | M0 | Base pose; everything blends out of it |
-| 2 | Walk / run (stick magnitude) | M0 | Analog speed is part of the feel; walk under 0.5 stick |
+| 2 | Walk / run (stick magnitude) | M0 | Analog speed is part of the feel; walk under 0.8 stick (raised from 0.5 in Playtest 1) |
 | 3 | Sprint (hold roll button) | M0 | Stamina drain, gap-closing, Souls button convention |
 | 4 | Roll (directional, root motion, i-frames) | M0 | The core defensive commitment |
 | 5 | Backstep (roll with neutral stick) | M0 | Cheap short evade; free from the same button |
@@ -74,7 +74,7 @@ Souls conventions by default (Elden Ring layout). Every binding lives in the God
 | Switch target | Flick right stick left/right | Mouse wheel or flick mouse |
 | Heal (M1) | X | R |
 | Debug overlay | View (Back) | F1 |
-| Slow-mo 0.25× / frame step | — | F2 / F3 |
+| Slow-mo 0.25× / pause / frame step | — | F2 / F3 / . (period) |
 | Tuning panel | Menu (Start) | F4 |
 
 Stick processing: scaled radial dead zone (inner 0.15 move / 0.12 look, outer 0.95), look response curve exponent ~1.8.
@@ -95,4 +95,4 @@ These are what make it "Souls" rather than "action game". All values are startin
 - **Perfect guard (M1).** Window 0.2 s from guard press; spamming shrinks it (floor 0.067 s, resets after 0.5 s without pressing).
 - **Hit feedback.** Hitstop light 50 ms / heavy 100 ms (per-actor, not global), cap 333 ms; camera shake on heavy only; rumble 60 ms light / 150 ms heavy; victim flinch blends in over ~67 ms.
 - **Movement.** Run 4.2 m/s, walk 1.8 m/s, sprint 7.0 m/s (sprint raised from 6.0 in Playtest 1: slower plays the UAL sprint clip in slow motion; run went to 5.0 for the same reason, then back to 4.2 once the softened jog replaced the leaping one), accel ~0.2 s to full, stop ~0.3 s, turn/reversal grip ~0.1 s, free-move turn smoothing 0.07 s, lock-on strafe 0.8× run.
-- **Camera.** Boom 4 m, pivot 1.6 m, vertical FOV 60°, position lag 0.1 s, no lag on stick input, collision probe 0.25 m.
+- **Camera.** Boom 4 m, pivot 1.6 m, vertical FOV 60°, position lag 0.05 s (0.1 felt floaty in Playtest 1), no lag on stick input, collision probe 0.25 m.

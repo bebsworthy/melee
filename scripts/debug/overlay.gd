@@ -1,5 +1,6 @@
-## Debug overlay (F1 / View): live player and camera state, stamina bar.
-## Phase 3 adds the action timeline bar and input-buffer contents.
+## Debug overlay (F1 / View): live player and camera state, stamina bar, the
+## running action's timeline (windows + cursor) and the input buffer.
+## Runs while the game is paused (frame step) so it always shows the frame.
 class_name DebugOverlay
 extends CanvasLayer
 
@@ -10,9 +11,11 @@ var rig: CameraRig
 
 var _label: Label
 var _stamina_bar: ProgressBar
+var _timeline: ActionTimeline
 
 
 func _ready() -> void:
+	process_mode = Node.PROCESS_MODE_ALWAYS
 	var box := VBoxContainer.new()
 	box.position = Vector2(16, 12)
 	add_child(box)
@@ -21,6 +24,8 @@ func _ready() -> void:
 	_stamina_bar.show_percentage = false
 	_stamina_bar.modulate = Color(0.45, 0.95, 0.5)
 	box.add_child(_stamina_bar)
+	_timeline = ActionTimeline.new()
+	box.add_child(_timeline)
 	_label = Label.new()
 	_label.add_theme_font_size_override("font_size", FONT_SIZE)
 	_label.add_theme_color_override("font_outline_color", Color.BLACK)
@@ -40,22 +45,39 @@ func _process(_delta: float) -> void:
 	_stamina_bar.min_value = s.max_value * s.floor_ratio
 	_stamina_bar.max_value = s.max_value
 	_stamina_bar.value = s.value
+	var a := player.current_action()
+	_timeline.action = a
+	_timeline.t = player.runner.t if a != null else 0.0
+	_timeline.queue_redraw()
 	var real := player.get_real_velocity()
+	var state := "Locomotion"
+	if a != null:
+		state = "Action %s  t %.2f / %.2f%s" % [a.id, player.runner.t, a.duration,
+			"  I-FRAMES" if player.is_invulnerable() else ""]
+	var buf := "buffer: %s" % ("-" if not player.buffer.has() else "%s %s age %.2f" % [
+		player.buffer.action, _v(player.buffer.direction), player.buffer.age])
+	if Time.get_ticks_msec() - player.press_log_ms < 2000 and player.press_log != "":
+		buf += "   (last: %s)" % player.press_log
+	var time := ""
+	if get_tree().paused:
+		time = "   PAUSED (F3 resume, . step)"
+	elif Engine.time_scale != 1.0:
+		time = "   SLOW-MO %.2fx" % Engine.time_scale
 	var lines := PackedStringArray([
-		"%d fps   state: %s%s   step phase %.2f" % [Engine.get_frames_per_second(),
-			"SprintStop" if player.is_skidding() else "Locomotion",
-			"  (walk toggle)" if player.walk_toggled else "", player.loco_blend.phase],
+		"%d fps   state: %s%s   step phase %.2f%s" % [Engine.get_frames_per_second(), state,
+			"  (walk toggle)" if player.walk_toggled else "", player.loco_blend.phase, time],
 		"speed %.2f m/s  (target %.2f, anim %.2f)   lean %+.2f   vertical %.2f   floor %s" % [
 			Vector2(real.x, real.z).length(), player.loco.target_speed, player.anim_speed, player.lean,
 			real.y, player.is_on_floor()],
 		"stamina %.0f / %.0f%s" % [s.value, s.max_value, "   SPRINT" if player.sprinting else ""],
-		"roll/sprint button: held %.2fs %s" % [player.roll_button.held, "(hold)" if player.roll_button.holding else ""],
+		"roll/sprint button: held %.2fs %s   %s" % [player.roll_button.held,
+			"(hold)" if player.roll_button.holding else "", buf],
 		"move stick  raw %s → %s  |%.2f|" % [_v(player.stick_raw), _v(player.stick), player.stick.length()],
 	])
 	if rig != null:
 		lines.append("look stick %s   cam yaw %.0f° pitch %.0f°   arm %.2f / %.2f m" % [
 			_v(rig.look_stick), rad_to_deg(rig.yaw), rad_to_deg(rig.pitch), rig.arm.get_hit_length(), rig.arm.spring_length])
-	lines.append("F1/View overlay   F4/Menu tuning   click: capture mouse   Esc: release   Alt: walk")
+	lines.append("F1/View overlay   F2 slow-mo   F3 pause   . step   F4/Menu tuning   Esc: release mouse   Alt: walk")
 	_label.text = "\n".join(lines)
 
 

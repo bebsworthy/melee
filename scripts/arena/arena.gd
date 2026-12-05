@@ -22,8 +22,10 @@ func _ready() -> void:
 	overlay.rig = rig
 	add_child(overlay)
 	panel = TuningPanel.new()
-	panel.resources = [player.tuning, rig.tuning]
+	panel.resources = [player.tuning, rig.tuning, player.roll_action, player.backstep_action,
+		player.sprint_stop_action]
 	add_child(panel)
+	add_child(TimeControls.new())
 	panel.opened_changed.connect(_on_panel_opened)
 	if "--smoke" in OS.get_cmdline_user_args():
 		_smoke()
@@ -129,6 +131,8 @@ func _smoke() -> void:
 	if arm < 1.0:
 		fails.append("camera arm collapsed (%.2f m)" % arm)
 
+	var roll := await _smoke_actions(start, fails)
+
 	# Walk (slowest tier, least momentum) up the stairs and the ramp: the top
 	# must be reachable without a lip blocking the capsule.
 	var stairs_y := await _climb(Vector3(-15, 0, -9), 5.0, "5_stairs")
@@ -139,18 +143,147 @@ func _smoke() -> void:
 		fails.append("walk up ramp stopped at y=%.2f z=%.2f" % [ramp_y, player.global_position.z])
 
 	if fails.is_empty():
-		print("SMOKE_OK arena run=%.2f sprint=%.2f skid=%.2f lean=%.2f stamina_after_sprint=%.0f arm=%.2f stairs_y=%.2f ramp_y=%.2f" % [
-			run, sprint, skid_speed, lean, drained, arm, stairs_y, ramp_y])
+		print("SMOKE_OK arena run=%.2f sprint=%.2f skid=%.2f lean=%.2f stamina_after_sprint=%.0f arm=%.2f %s stairs_y=%.2f ramp_y=%.2f" % [
+			run, sprint, skid_speed, lean, drained, arm, roll, stairs_y, ramp_y])
 	else:
 		print("SMOKE_FAIL arena: " + "; ".join(fails))
 	get_tree().quit(0 if fails.is_empty() else 1)
 
 
-## Teleports the player to `from` facing +Z, walks forward (+Z) for `seconds`
-## and returns the final height.
-func _climb(from: Vector3, seconds: float, tag: String) -> float:
+## Roll (distance, duration, i-frames, stamina), backstep, a buffered roll
+## chain and a roll out of a sprint-stop skid. Returns a summary for SMOKE_OK.
+func _smoke_actions(at: Vector3, fails: PackedStringArray) -> String:
+	var ra := player.roll_action
+	await _reset(at)
+	player.stamina.value = player.stamina.max_value
+	# Tap roll with the stick up (camera behind → +Z), let go once it starts.
+	var r := await _tap_and_track(Vector2(0, -1), &"roll")
+	await _shot("7_roll")
+	if absf(r.dist - ra.distance) > 0.3 or r.dir.z < 0.9:
+		fails.append("roll moved %.2f m along %s, want %.2f along +Z" % [r.dist, r.dir, ra.distance])
+	if absf(r.time - ra.duration) > 0.05:
+		fails.append("roll lasted %.2f s, want %.2f" % [r.time, ra.duration])
+	if not r.iframes_at_start or absf(r.iframe_time - ra.iframes_end) > 0.05:
+		fails.append("roll i-frames start %s, %.2f s, want 0..%.2f" % [r.iframes_at_start, r.iframe_time, ra.iframes_end])
+	if absf(r.stamina_spent - ra.stamina_cost) > 0.5:
+		fails.append("roll cost %.1f stamina, want %.0f" % [r.stamina_spent, ra.stamina_cost])
+
+	await _reset(at)
+	var b := await _tap_and_track(Vector2.ZERO, &"backstep")
+	if b.dir.z > -0.9 or absf(b.dist - player.backstep_action.distance) > 0.3:
+		fails.append("backstep moved %.2f m along %s, want %.2f back (-Z)" % [b.dist, b.dir, player.backstep_action.distance])
+
+	# Press roll again late in the first roll: the buffer chains it.
+	await _reset(at)
+	var started := [0]
+	var count := func(_id: StringName) -> void: started[0] += 1
+	player.action_started.connect(count)
+	_tap(Vector2(0, -1))
+	await _wait(ra.duration - 0.15)
+	_tap(Vector2(0, -1))
+	await _wait(0.3)
+	player.action_started.disconnect(count)
+	if started[0] != 2 or not player.is_action(&"roll"):
+		fails.append("buffered roll did not chain (%d actions, in %s)" % [started[0], player.current_action()])
+	await _wait(1.0)
+
+	# Roll out of a sprint-stop skid (cancel_roll window).
+	await _reset(at)
+	player.input_override = {"move": Vector2(0, -1), "roll": true}
+	await _wait(1.0)
+	player.input_override = {"move": Vector2.ZERO, "roll": false}
+	await _wait(0.15)
+	var skid := player.is_skidding()
+	_tap(Vector2.ZERO)
+	await _wait(0.12)
+	if not skid or not player.is_action(&"backstep"):
+		fails.append("no backstep out of the skid (skid %s, now %s)" % [skid, player.current_action()])
+	await _wait(1.0)
+
+	# Real key events (not input_override) in slow-mo: a quick tap still
+	# backsteps (stick neutral).
+	Engine.time_scale = 0.25
+	await _reset(at)
+	player.stamina.value = player.stamina.max_value
+	player.input_override = null
+	_key_event(&"roll_sprint", true)
+	await _wait_real(0.12)
+	_key_event(&"roll_sprint", false)
+	await _wait_real(0.1)
+	if not player.is_action(&"backstep"):
+		fails.append("slow-mo tap did not backstep (%s; %s)" % [player.current_action(), player.press_log])
+	Engine.time_scale = 1.0
+	await _wait(1.0)
+
+	# F3 pauses and resumes; "." steps one tick while paused.
+	player.input_override = {"move": Vector2(0, -1)}
+	await _wait(0.5)
+	_key_event(&"debug_pause", true)
+	_key_event(&"debug_pause", false)
+	await _wait_real(0.1)
+	var paused := get_tree().paused
+	var p0 := player.global_position
+	await _wait_real(0.1)
+	var still := player.global_position.distance_to(p0)
+	_key_event(&"debug_step", true)
+	_key_event(&"debug_step", false)
+	await _wait_real(0.1)
+	var stepped := player.global_position.distance_to(p0)
+	var paused_after_step := get_tree().paused
+	_key_event(&"debug_pause", true)
+	_key_event(&"debug_pause", false)
+	await _wait_real(0.1)
+	if not paused or still > 1e-4 or stepped < 0.01 or stepped > 0.2 or not paused_after_step \
+			or get_tree().paused:
+		fails.append("pause/step: paused %s, moved %.3f while paused, step moved %.3f, paused after step %s, resumed %s" % [
+			paused, still, stepped, paused_after_step, not get_tree().paused])
+	get_tree().paused = false
 	player.input_override = {"move": Vector2.ZERO}
-	player.global_position = from
+	return "roll=%.2fm/%.2fs iframes=%.2f backstep=%.2fm" % [r.dist, r.time, r.iframe_time, b.dist]
+
+
+## Holds roll for two ticks with `stick`, then releases it (a tap fires on release).
+func _tap(stick: Vector2) -> void:
+	player.input_override = {"move": stick, "roll": true}
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	player.input_override = {"move": stick}
+
+
+## Taps roll and tracks the action `id` it should start until it ends.
+func _tap_and_track(stick: Vector2, id: StringName) -> Dictionary:
+	var out := {"dist": 0.0, "dir": Vector3.ZERO, "time": 0.0, "iframe_time": 0.0,
+		"iframes_at_start": false, "stamina_spent": 0.0}
+	var stamina_before := player.stamina.value
+	var p0 := player.global_position
+	_tap(stick)
+	var frames := 0
+	while not player.is_action(id) and frames < 30:
+		p0 = player.global_position
+		await get_tree().physics_frame
+		frames += 1
+	if not player.is_action(id):
+		return out
+	out.stamina_spent = stamina_before - player.stamina.value
+	out.iframes_at_start = player.is_invulnerable()
+	player.input_override = {"move": Vector2.ZERO}
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	while player.is_action(id):
+		out.time += dt
+		if player.is_invulnerable():
+			out.iframe_time += dt
+		await get_tree().physics_frame
+	var d := player.global_position - p0
+	d.y = 0.0
+	out.dist = d.length()
+	out.dir = d.normalized()
+	return out
+
+
+## Teleports the player to `at`, stopped and facing +Z (camera behind).
+func _reset(at: Vector3) -> void:
+	player.input_override = {"move": Vector2.ZERO}
+	player.global_position = at
 	player.velocity = Vector3.ZERO
 	player.loco.halt()
 	player.loco.yaw = 0.0
@@ -158,6 +291,12 @@ func _climb(from: Vector3, seconds: float, tag: String) -> float:
 	player.reset_physics_interpolation()
 	rig.snap()
 	await _wait(0.3)
+
+
+## Teleports the player to `from` facing +Z, walks forward (+Z) for `seconds`
+## and returns the final height.
+func _climb(from: Vector3, seconds: float, tag: String) -> float:
+	await _reset(from)
 	player.input_override = {"move": Vector2(0, -1), "walk": true}
 	await _wait(seconds)
 	await _shot(tag)
@@ -172,6 +311,17 @@ func _shot(tag: String) -> void:
 			var path := a.trim_prefix("--shots=").path_join("arena_%s.png" % tag)
 			get_viewport().get_texture().get_image().save_png(path)
 			print("SHOT ", path)
+
+
+func _key_event(action: StringName, pressed: bool) -> void:
+	var e := InputEventAction.new()
+	e.action = action
+	e.pressed = pressed
+	Input.parse_input_event(e)
+
+
+func _wait_real(seconds: float) -> void:
+	await get_tree().create_timer(seconds, true, true, true).timeout
 
 
 func _hspeed() -> float:

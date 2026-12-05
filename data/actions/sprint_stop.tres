@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ActionData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/action_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"sprint_stop"
+clip = &"ual1/Sprint_Exit"
+speed = 1.3
+blend_in = 0.1
+blend_out = 0.25
+duration = 1.1
+motion = 1
+brake_decel = 18.0
+face_input = false
+regen_block = false
+cancel_roll_end = 1.1
+cancel_move_start = 0.4
+cancel_move_end = 1.1

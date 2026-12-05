@@ -1,0 +1,15 @@
+[gd_resource type="Resource" script_class="ActionData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/action_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"roll"
+clip = &"ual1/Roll"
+speed = 1.4
+blend_in = 0.06
+blend_out = 0.25
+duration = 0.7
+distance = 3.2
+stamina_cost = 18.0
+iframes_end = 0.43

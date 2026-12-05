@@ -31,8 +31,11 @@ extends Resource
 @export_group("Input")
 @export_range(0.0, 0.5, 0.01) var move_inner_deadzone := 0.15
 @export_range(0.5, 1.0, 0.01) var move_outer_deadzone := 0.95
-## Holding roll/sprint longer than this sprints; a shorter press is a roll (Phase 3).
+## Holding roll/sprint longer than this sprints; a shorter press (on release) rolls.
 @export_range(0.05, 0.6, 0.01) var sprint_hold_time := 0.2
+## A press made during an action fires when the action allows it, if it is no
+## older than this (s). One slot, last press wins.
+@export_range(0.0, 1.0, 0.01) var buffer_max_age := 0.25
 
 @export_group("Stamina")
 @export_range(10.0, 300.0, 1.0) var stamina_max := 100.0
@@ -44,21 +47,11 @@ extends Resource
 @export_range(0.0, 60.0, 0.5) var sprint_cost := 10.0
 
 @export_group("Sprint stop")
-## Letting go of the stick above (run + sprint) / 2 skids: braking at this rate
-## (m/s²) while this clip plays (empty = no clip, braking only).
-@export var sprint_stop_clip := &"ual1/Sprint_Exit"
-@export_range(2.0, 60.0, 0.5) var sprint_stop_decel := 18.0
-## Letting go of the stick within this long (s) after the sprint ended (button
-## released first) still skids.
+## Letting go of the stick above (run + sprint) / 2 starts the sprint_stop
+## action (data/actions/sprint_stop.tres: skid clip, braking, cancel windows).
+## Letting go within this long (s) after the sprint ended (button released
+## first) still skids.
 @export_range(0.0, 0.6, 0.01) var sprint_stop_grace := 0.25
-## Playback rate of the stop clip.
-@export_range(0.5, 2.0, 0.05) var sprint_stop_clip_speed := 1.3
-## The stick can cancel the skid back into movement after this long (s).
-@export_range(0.0, 1.5, 0.01) var sprint_stop_cancel_time := 0.4
-## Without input, the skid returns to idle after this long (s).
-@export_range(0.2, 2.0, 0.01) var sprint_stop_length := 1.1
-@export_range(0.0, 0.5, 0.01) var sprint_stop_fade_in := 0.1
-@export_range(0.0, 0.8, 0.01) var sprint_stop_fade_out := 0.25
 
 @export_group("Animation")
 @export var idle_clip := &"ual2/Idle_Shield"
