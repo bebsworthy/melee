@@ -38,5 +38,12 @@ extends Resource
 @export var walk_clip := &"ual1/Walk"
 @export var run_clip := &"ual1/Jog_Fwd"
 @export var sprint_clip := &"ual1/Sprint"
+## Banked jog clips, blended in by turn rate at run speed and above.
+@export var run_lean_left_clip := &"ual1/Jog_Fwd_LeanL"
+@export var run_lean_right_clip := &"ual1/Jog_Fwd_LeanR"
+## Turn rate (rad/s) that gives full lean.
+@export_range(0.5, 10.0, 0.1) var lean_turn_rate := 3.0
+## Lean smoothing time constant (s): larger = lazier, longer lean.
+@export_range(0.01, 0.5, 0.01) var lean_smoothing := 0.12
 ## Cross-fade into locomotion after an action (s).
 @export_range(0.0, 0.5, 0.01) var loco_fade := 0.2

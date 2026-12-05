@@ -4,8 +4,8 @@
 
 | Asset | Path | License | In git |
 |---|---|---|---|
-| UAL1 Standard (root-motion export) | `assets/animations/UAL1_Standard_RM.glb` | CC0 | yes |
-| UAL2 Standard (root-motion export) | `assets/animations/UAL2_Standard_RM.glb` | CC0 | yes |
+| UAL1 Source (root-motion export, 120 clips) | `assets/animations/UAL1_RM.glb` | CC0 (purchased Source edition) | yes |
+| UAL2 Source (root-motion export, 134 clips) | `assets/animations/UAL2_RM.glb` | CC0 (purchased Source edition) | yes |
 | UAL mannequin body (mesh + skeleton only) | `assets/characters/mannequin/UAL_Mannequin.glb` | CC0 | yes |
 | RetroFleshed Melee 256, arming sword | `assets/_private/weapons/mw_arming_sword.glb` | RetroFleshed, no raw redistribution | **no** (git-ignored) |
 
@@ -23,7 +23,8 @@ Raw zips live in `downloads/` (git-ignored, `.gdignore` so Godot skips it).
 - Godot strips the `_Loop` suffix and sets those clips to loop (`ual1/Idle`, `ual1/Jog_Fwd`, `ual2/Idle_Shield`…).
 - Root motion is on the `root` bone; track `Armature/Skeleton3D:root` relative to the `Body` node. We use only the root-motion exports. Setting `root_motion_track` strips root travel from the pose; locomotion simply ignores it.
 - Model forward is **+Z** (root motion travels +Z).
-- Finger bones are not animated (57 tracks for 65 bones): the hand pose is constant, so a single fixed grip transform works.
+- The Source GLBs replaced the Standard ones on 2026-12-05: a superset, same clip names, lengths and root travel (catalog: [05-ual-source-catalog.md](05-ual-source-catalog.md)). Source clips carry 58 tracks (Standard: 57).
+- Finger bones are not animated (58 tracks for 65 bones; finger tracks hold a constant pose): the hand pose is constant, so a single fixed grip transform works.
 - Sword grip: the baked UAL fist is an empty ~22 mm hollow, too small for the 32 × 21 mm handle (tapering to 27 × 18 mm), so fingers went through it.
   - `HandGripModifier` (a SkeletonModifier3D under Skeleton3D) opens the finger curl: `curl_base` 0.8 (01 knuckles), `curl` 0.8 (02/03), thumb 0.9.
   - The sword transform on `RightHand/Sword` was fitted against the skinned hand mesh by `GripFit` (`scripts/debug/grip_fit.gd`). The fit maximises the smallest vertex-to-handle gap, and every finger must wrap at least 200° around the handle so the fit can't slide out of the fist.

@@ -1,11 +1,11 @@
 ## Extracts Quaternius' UAL mannequin (the body the UAL clips were authored on)
-## from UAL1_Standard_RM.glb into a mesh + skeleton GLB without animations:
+## from UAL1_RM.glb into a mesh + skeleton GLB without animations:
 ## assets/characters/mannequin/UAL_Mannequin.glb. Its rest pose and proportions
 ## match the clips exactly, so feet stay on the floor without retargeting.
 ## Run: godot --headless --path . -s res://tools/extract_mannequin.gd
 extends SceneTree
 
-const SRC := "res://assets/animations/UAL1_Standard_RM.glb"
+const SRC := "res://assets/animations/UAL1_RM.glb"
 const OUT := "res://assets/characters/mannequin/UAL_Mannequin.glb"
 
 

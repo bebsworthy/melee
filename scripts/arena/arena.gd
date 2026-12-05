@@ -75,7 +75,12 @@ func _smoke() -> void:
 		fails.append("sprint did not drain stamina (%.1f)" % drained)
 
 	player.input_override = {"move": Vector2(1, 0)}  # stick right → camera right = -X
-	await _wait(0.8)
+	await _wait(0.12)
+	var lean := player.lean  # turning right → banked jog leans right (negative)
+	await _shot("3a_lean")
+	if lean > -0.3:
+		fails.append("no right lean while turning right (lean %.2f)" % lean)
+	await _wait(0.68)
 	await _shot("3_turn")
 	if absf(angle_difference(player.rotation.y, -PI / 2.0)) > 0.1:
 		fails.append("turn: yaw %.2f, want %.2f" % [player.rotation.y, -PI / 2.0])
@@ -101,8 +106,8 @@ func _smoke() -> void:
 		fails.append("walk up ramp stopped at y=%.2f z=%.2f" % [ramp_y, player.global_position.z])
 
 	if fails.is_empty():
-		print("SMOKE_OK arena run=%.2f sprint=%.2f stamina_after_sprint=%.0f arm=%.2f stairs_y=%.2f ramp_y=%.2f" % [
-			run, sprint, drained, arm, stairs_y, ramp_y])
+		print("SMOKE_OK arena run=%.2f sprint=%.2f lean=%.2f stamina_after_sprint=%.0f arm=%.2f stairs_y=%.2f ramp_y=%.2f" % [
+			run, sprint, lean, drained, arm, stairs_y, ramp_y])
 	else:
 		print("SMOKE_FAIL arena: " + "; ".join(fails))
 	get_tree().quit(0 if fails.is_empty() else 1)

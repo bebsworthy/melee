@@ -4,12 +4,12 @@ importer="animation_library"
 importer_version=1
 type="AnimationLibrary"
 uid="uid://hb40b5r0ti12"
-path="res://.godot/imported/UAL2_Standard_RM.glb-200628a41ffdf3fe9d4f922e4104b7c2.res"
+path="res://.godot/imported/UAL2_RM.glb-41481eb152267b6570431d990c476644.res"
 
 [deps]
 
-source_file="res://assets/animations/UAL2_Standard_RM.glb"
-dest_files=["res://.godot/imported/UAL2_Standard_RM.glb-200628a41ffdf3fe9d4f922e4104b7c2.res"]
+source_file="res://assets/animations/UAL2_RM.glb"
+dest_files=["res://.godot/imported/UAL2_RM.glb-41481eb152267b6570431d990c476644.res"]
 
 [params]
 

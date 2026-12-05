@@ -1,6 +1,6 @@
 ## Code-built AnimationTree with a locomotion input and two ping-pong action slots.
 ##
-##   loco (Animation or any root node, e.g. a speed BlendSpace1D) ──┐
+##   loco (Animation or any root node, e.g. a speed blend space) ──┐
 ##   slot_a (Animation) → speed_a (TimeScale) ──┼─► xfade (Transition) → output
 ##   slot_b (Animation) → speed_b (TimeScale) ──┘
 ##
@@ -21,7 +21,7 @@ var _clip := ""
 
 
 ## `loco_node`: the locomotion input; defaults to a single AnimationNodeAnimation
-## driven by set_locomotion(). Pass a BlendSpace1D for speed-blended locomotion
+## driven by set_locomotion(). Pass a blend space for speed-blended locomotion
 ## and drive it with set_loco_blend().
 func _init(p_tree: AnimationTree, loco_node: AnimationRootNode = null) -> void:
 	tree = p_tree
@@ -62,8 +62,8 @@ func to_locomotion(fade := 0.2) -> void:
 	_clip = LOCO
 
 
-## Blend position of a BlendSpace1D locomotion node.
-func set_loco_blend(value: float) -> void:
+## Blend position of a blend-space locomotion node (float for 1D, Vector2 for 2D).
+func set_loco_blend(value: Variant) -> void:
 	tree.set("parameters/%s/blend_position" % LOCO, value)
 
 

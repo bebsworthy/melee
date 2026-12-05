@@ -43,8 +43,9 @@ func _process(_delta: float) -> void:
 	var real := player.get_real_velocity()
 	var lines := PackedStringArray([
 		"%d fps   state: Locomotion%s" % [Engine.get_frames_per_second(), "  (walk toggle)" if player.walk_toggled else ""],
-		"speed %.2f m/s  (target %.2f, anim %.2f)   vertical %.2f   floor %s" % [
-			Vector2(real.x, real.z).length(), player.loco.target_speed, player.anim_speed, real.y, player.is_on_floor()],
+		"speed %.2f m/s  (target %.2f, anim %.2f)   lean %+.2f   vertical %.2f   floor %s" % [
+			Vector2(real.x, real.z).length(), player.loco.target_speed, player.anim_speed, player.lean,
+			real.y, player.is_on_floor()],
 		"stamina %.0f / %.0f%s" % [s.value, s.max_value, "   SPRINT" if player.sprinting else ""],
 		"roll/sprint button: held %.2fs %s" % [player.roll_button.held, "(hold)" if player.roll_button.holding else ""],
 		"move stick  raw %s → %s  |%.2f|" % [_v(player.stick_raw), _v(player.stick), player.stick.length()],

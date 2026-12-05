@@ -4,8 +4,8 @@
 extends SceneTree
 
 const LIBS := {
-	"ual1": "res://assets/animations/UAL1_Standard_RM.glb",
-	"ual2": "res://assets/animations/UAL2_Standard_RM.glb",
+	"ual1": "res://assets/animations/UAL1_RM.glb",
+	"ual2": "res://assets/animations/UAL2_RM.glb",
 }
 const CHARACTER := "res://assets/characters/mannequin/UAL_Mannequin.glb"
 const SWORD := "res://assets/_private/weapons/mw_arming_sword.glb"

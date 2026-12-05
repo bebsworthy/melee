@@ -30,9 +30,11 @@ var sprinting := false
 var stick_raw := Vector2.ZERO
 var stick := Vector2.ZERO
 var anim_speed := 0.0
+## Run lean fed to the blend space: +1 = full lean left (turning left), -1 = right.
+var lean := 0.0
 ## Out of stamina mid-sprint: the button must be released before sprinting again.
 var _sprint_locked := false
-var _loco_blend: AnimationNodeBlendSpace1D
+var _loco_blend: AnimationNodeBlendSpace2D
 
 
 func _ready() -> void:
@@ -40,7 +42,7 @@ func _ready() -> void:
 	stamina.configure(tuning)
 	stamina.value = tuning.stamina_max
 	model.setup_mixer(anim_tree)
-	_loco_blend = AnimationNodeBlendSpace1D.new()
+	_loco_blend = AnimationNodeBlendSpace2D.new()
 	slots = AnimSlots.new(anim_tree, _loco_blend)
 	_rebuild_loco_blend()
 	tuning.changed.connect(_on_tuning_changed)
@@ -68,6 +70,7 @@ func _physics_process(delta: float) -> void:
 	if not sprinting:
 		stamina.tick(delta)
 
+	var prev_yaw := loco.yaw
 	var hv := loco.step(_camera_relative(stick), inp.walk, sprinting, delta)
 	velocity.x = hv.x
 	velocity.z = hv.z
@@ -81,7 +84,11 @@ func _physics_process(delta: float) -> void:
 	# Blend by the speed actually achieved, so pushing into a wall doesn't run in place.
 	var real := get_real_velocity()
 	anim_speed = minf(loco.speed, Vector2(real.x, real.z).length())
-	slots.set_loco_blend(anim_speed)
+	# Lean into turns: positive yaw rate turns left.
+	var turn_rate := angle_difference(prev_yaw, loco.yaw) / delta
+	var lean_goal := clampf(turn_rate / tuning.lean_turn_rate, -1.0, 1.0)
+	lean = lerpf(lean, lean_goal, 1.0 - exp(-delta / maxf(tuning.lean_smoothing, 0.001)))
+	slots.set_loco_blend(Vector2(lean, anim_speed))
 	anim_tree.advance(delta)
 
 
@@ -109,19 +116,25 @@ func _camera_relative(s: Vector2) -> Vector2:
 
 # --- locomotion blend space ---------------------------------------------------
 
-## Idle / walk / run / sprint on a speed axis. Each moving clip is time-stretched
-## so its authored ground speed matches the tuned speed at its point (no foot
-## sliding at the tiers); between points the blend's speed is interpolated too.
+## x = lean (-1 right .. +1 left), y = speed. Idle / walk / run / sprint sit on
+## x = 0; the banked jogs sit at run speed, x = ±1. Each moving clip is
+## time-stretched so its authored ground speed matches the tuned speed at its
+## point (no foot sliding at the tiers). `sync` keeps every clip advancing, so
+## the jog and its lean variants (same length) stay in step when lean fades in.
 func _rebuild_loco_blend() -> void:
 	while _loco_blend.get_blend_point_count() > 0:
 		_loco_blend.remove_blend_point(0)
-	_loco_blend.min_space = 0.0
-	_loco_blend.max_space = tuning.sprint_speed
-	_loco_blend.add_blend_point(_clip_node(tuning.idle_clip, 1.0), 0.0, -1, &"idle")
-	for p in [[&"walk", tuning.walk_clip, tuning.walk_speed], [&"run", tuning.run_clip, tuning.run_speed],
-			[&"sprint", tuning.sprint_clip, tuning.sprint_speed]]:
+	_loco_blend.min_space = Vector2(-1.0, 0.0)
+	_loco_blend.max_space = Vector2(1.0, tuning.sprint_speed)
+	_loco_blend.sync = true
+	_loco_blend.add_blend_point(_clip_node(tuning.idle_clip, 1.0), Vector2.ZERO, -1, &"idle")
+	for p in [[&"walk", tuning.walk_clip, 0.0, tuning.walk_speed], [&"run", tuning.run_clip, 0.0, tuning.run_speed],
+			[&"run_lean_l", tuning.run_lean_left_clip, 1.0, tuning.run_speed],
+			[&"run_lean_r", tuning.run_lean_right_clip, -1.0, tuning.run_speed],
+			[&"sprint", tuning.sprint_clip, 0.0, tuning.sprint_speed]]:
 		var native := CharacterModel.clip_root_speed(anim_tree.get_animation(p[1]))
-		_loco_blend.add_blend_point(_clip_node(p[1], p[2] / native if native > 0.0 else 1.0), p[2], -1, p[0])
+		_loco_blend.add_blend_point(_clip_node(p[1], p[3] / native if native > 0.0 else 1.0),
+				Vector2(p[2], p[3]), -1, p[0])
 
 
 func _clip_node(clip: StringName, rate: float) -> AnimationNodeAnimation:

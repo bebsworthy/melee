@@ -4,8 +4,8 @@
 class_name CharacterModel
 extends Node3D
 
-const LIB_UAL1 := preload("res://assets/animations/UAL1_Standard_RM.glb")
-const LIB_UAL2 := preload("res://assets/animations/UAL2_Standard_RM.glb")
+const LIB_UAL1 := preload("res://assets/animations/UAL1_RM.glb")
+const LIB_UAL2 := preload("res://assets/animations/UAL2_RM.glb")
 ## Root-motion bone track, relative to `Body` (the mixers' root_node).
 const ROOT_MOTION_TRACK := ^"Armature/Skeleton3D:root"
 

@@ -95,7 +95,7 @@ Each phase lists the deliverable you can play. Rough sizes assume pairing with C
 - **As built:**
   - Main scene `scenes/arena/arena.tscn`. Logic in `scripts/player/` (`player.gd`, `locomotion.gd`), `scripts/camera/camera_rig.gd`, `scripts/combat/stamina.gd`, `scripts/input/hold_tap.gd`.
   - Feel values: `data/tuning/player_tuning.tres` and `camera_tuning.tres`. The tuning panel edits them live and "Save to data/" writes them back.
-  - Blend space: idle, walk, run and sprint points sit at the tuned speeds. Each clip is time-stretched by tuned speed ÷ clip root speed, so feet match the ground at every tier. It rebuilds when a speed changes in the panel.
+  - Blend space (2D: x = lean, y = speed): idle, walk, run and sprint points sit at the tuned speeds, and the banked jogs `Jog_Fwd_LeanL/R` at run speed, x = ±1, blended by turn rate. `sync` keeps the jog variants in step. Each clip is time-stretched by tuned speed ÷ clip root speed, so feet match the ground at every tier. It rebuilds when a speed changes in the panel.
   - Velocity steers straight toward the stick (accel rate when speeding up along the heading, decel rate otherwise); the body's facing turns separately. Reversals brake and re-accelerate in place rather than arcing.
   - Physics interpolation is on. The camera follows the interpolated body in `_process`.
   - Stairs are a visual step mesh over an invisible ramp collider.
@@ -135,5 +135,5 @@ Running/rolling attacks, charged heavy, a real enemy with AI, SFX/VFX pass, foot
 
 ## Open decisions (yours)
 1. **Sword only, or sword + shield?** Changes the idle, guard and parry clips. Default: sword + shield (UAL2 has the shield clips).
-2. **Buy UAL1 Pro (~$10) for strafes**, or retarget Mixamo (free, but has to stay private)? Needed by Phase 5.
+2. ~~**Buy UAL1 Pro (~$10) for strafes**, or retarget Mixamo?~~ Resolved 2026-12-05: bought the UAL1 + UAL2 Source editions (CC0), which include 8-way walk and jog. See [05-ual-source-catalog.md](05-ual-source-catalog.md).
 3. **"Ragdoll"**: is death/hit ragdoll physics enough, or do you want an active ragdoll (physics-driven body that follows animation, à la TABS/Gang Beasts)? The plan assumes the Souls approach: animation-driven, ragdoll only on death.
