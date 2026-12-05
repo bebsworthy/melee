@@ -153,10 +153,21 @@ At the end of Phase 5 the M0 prototype is complete (~8–10 working days).
 ### M2 (Phases 7–12)
 Spec with rules, starting values, clips and tests: [06-m2-spec.md](06-m2-spec.md). Research: [Souls combat next features](../research/Souls%20combat%20next%20features.md).
 
-### Phase 7 — Context attacks + shared primitives
+### Phase 7 — Context attacks + shared primitives ✅ done 2026-12-05, Playtest 6 passed ([log](../playtests/2026-12-05-playtest-6.md))
 - `ActionData` gains an attack-cancel window, `context_light` / `context_heavy`, `stance_damage` and enemy tracking fields. `ActionRules.pick` routes by state.
 - `run_light` (R1 while the sprint is held, no grace), `roll_light` (R1 from 0.6 s into the roll), `backstep_light`, optional `run_heavy`. Every context attack chains into `light_b`.
 - **Playtest 6:** "Do roll → attack and sprint → attack feel like distinct, useful openers?"
+- *Built (2026-12-05):*
+  - **Data.** `ActionData` gains an `ATTACK_CANCEL` window (`attack_cancel_start/end`, "→attack" row on the F1 timeline), `context_light` / `context_heavy` and `stance_damage` (set on every player attack, used from Phase 8). The enemy tracking fields wait for Phase 10.
+  - **Routing.** `ActionRules.pick` (unit-tested): a press while sprinting above (run + sprint) / 2 starts `run_light` / `run_heavy`; a press in a roll's or backstep's attack window starts its context attack (a heavy is a plain `heavy_a`); a press buffered into the end of the roll still counts. `run_attack_grace` (`player_tuning`, "Context attacks") is 0, as in Elden Ring. Locked on, the sprint must head within `run_attack_lock_cone` (45°) of the target, so circling the target and attacking is a plain light; running attacks set `warp_can_stretch` off, so the lock-on warp can shorten them but not lengthen them (Playtest 6). An attack that empties stamina breaks the chain: the next press starts at `light_a`.
+  - **Actions** (sweep-checked clips):
+    - `run_light`: `Sword_Dash` ×1.1, hit 0.24–0.37 s, 1.4 m (Playtest 6: 2.5 m felt like a magic dash), 13 damage, 19 stamina.
+    - `run_heavy`: `Sword_Heavy_A` + Rec, hit 0.39–0.56 s, hyperarmor 0.2–0.56 s, 1.6 m, 38 damage, 32 stamina.
+    - `roll_light`: `Sword_Regular_B` from 0.1 s at ×1.3, in place, hit 0.08–0.18 s, 11 damage, 12 stamina. The roll's attack window is 0.6–0.7 s.
+    - `backstep_light`: `Sword_Regular_A` + Rec, steps 1.2 m back in, hit 0.2–0.31 s, 11 damage, 12 stamina. The backstep's attack window is 0.3–0.45 s.
+    - All four chain into `light_b`, and so does `heavy_a` now (it went to `light_a`).
+    - Different clips from the light chain (`Sword_Light_*`), so a context attack into `light_b` never repeats a swing.
+  - **Smoke** (`arena.tscn -- --smoke`): each context attack starts and hits the dummy. From 2.4 m out, `run_light` hits at 1.23 m and `run_heavy` at 1.58 m, `backstep_light` at 1.49 m. `roll_light` fires 0.62 s into the roll and chains into `light_b`. Letting go of sprint one tick before the press gives `light_a`. Locked on: sprinting straight in gives `run_light` with warp ≤ 1; sprinting sideways round the target gives `light_a`.
 
 ### Phase 8 — Charged heavy, guard counter, stance
 - R2 hold: tap → `heavy_a`, hold past 0.8 s → `heavy_charged` (45 damage, ×3 stance), windup slowed while held.

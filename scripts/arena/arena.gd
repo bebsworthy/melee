@@ -26,6 +26,13 @@ var feedback: HitFeedback
 var hud: Hud
 
 
+## Context-attack smoke: sprint attacks start this far (m) from the dummy;
+## the roll and backstep start this far in front of it.
+const RUN_TRIGGER := 2.4
+const ROLL_FROM := 4.2
+const BACKSTEP_FROM := 1.3
+
+
 func _ready() -> void:
 	overlay = DebugOverlay.new()
 	overlay.player = player
@@ -164,6 +171,7 @@ func _smoke() -> void:
 
 	var roll := await _smoke_actions(start, fails)
 	var combat := await _smoke_combat(fails)
+	var context := await _smoke_context(fails)
 	var lock := await _smoke_lock(fails)
 	var defense := await _smoke_defense(fails)
 
@@ -178,7 +186,7 @@ func _smoke() -> void:
 
 	if fails.is_empty():
 		print("SMOKE_OK arena run=%.2f sprint=%.2f skid=%.2f lean=%.2f stamina_after_sprint=%.0f arm=%.2f %s %s stairs_y=%.2f ramp_y=%.2f" % [
-			run, sprint, skid_speed, lean, drained, arm, roll, combat + " " + lock + " " + defense,
+			run, sprint, skid_speed, lean, drained, arm, roll, combat + " " + context + " " + lock + " " + defense,
 			stairs_y, ramp_y])
 	else:
 		print("SMOKE_FAIL arena: " + "; ".join(fails))
@@ -431,6 +439,161 @@ func _smoke_combat(fails: PackedStringArray) -> String:
 		fails.append("hit jolt: head moved %.2f m toward the push (want > 0.1), %.2f m off after 0.8 s" % [snap, back])
 	return "light_hits=%d chain_hits=%d heavy_hitstop=%.2f jolt=%.2fm" % [light_hits, chain_hits,
 		stop_seen, snap]
+
+
+## Context attacks (Phase 7) on the dummy: sprint + light = run_light (and
+## heavy = run_heavy); a light one tick after letting go of sprint is a plain
+## light_a (no grace); light pressed during a roll fires roll_light when the
+## roll's attack window opens, then chains into light_b; a light after a
+## backstep is backstep_light. Each context attack must hit.
+func _smoke_context(fails: PackedStringArray) -> String:
+	var front := dummy.global_basis.z
+	front.y = 0.0
+	front = front.normalized()
+	var face := atan2(-front.x, -front.z)
+	var ids: Array[StringName] = []
+	var log_id := func(id: StringName) -> void: ids.append(id)
+	player.action_started.connect(log_id)
+	var out := PackedStringArray()
+
+	# Running attacks: sprint at the dummy, attack from run_trigger m.
+	for button: StringName in [&"light", &"heavy"]:
+		var want := &"run_light" if button == &"light" else &"run_heavy"
+		await _reset(dummy.global_position + front * 9.0, face)
+		dummy.reset()
+		player.stamina.value = player.stamina.max_value
+		ids.clear()
+		player.input_override = {"move": Vector2(0, -1), "roll": true}
+		await _until(func() -> bool: return _flat_dist(dummy) < RUN_TRIGGER, 3.0)
+		var ready := player.run_attack_ready()
+		player.input_override = {"move": Vector2(0, -1), "roll": true, button: true}
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		player.input_override = {"move": Vector2.ZERO}
+		var hit_d := [-1.0]
+		await _until(func() -> bool:
+			if dummy.hits > 0 and hit_d[0] < 0.0:
+				hit_d[0] = _flat_dist(dummy)
+			return not player.is_action(want) and ids.size() > 0, 3.0)
+		await _shot("10_" + want)
+		if not ready or ids.is_empty() or ids[0] != want or dummy.hits != 1:
+			fails.append("%s: ready %s, actions %s, dummy hits %d (want %s, 1)" % [
+				want, ready, ids, dummy.hits, want])
+		out.append("%s_hit_at=%.2fm" % [want, hit_d[0]])
+		await _wait(0.5)
+
+	# No grace: let go of sprint (stick held), attack on the next tick.
+	await _reset(dummy.global_position + front * 12.0 + dummy.global_basis.x * 4.0, face)
+	player.stamina.value = player.stamina.max_value
+	ids.clear()
+	player.input_override = {"move": Vector2(0, -1), "roll": true}
+	await _wait(1.0)
+	player.input_override = {"move": Vector2(0, -1)}
+	await get_tree().physics_frame
+	player.input_override = {"move": Vector2(0, -1), "light": true}
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	player.input_override = {"move": Vector2.ZERO}
+	await _wait(1.2)
+	if ids.is_empty() or ids[0] != &"light_a":
+		fails.append("sprint released then light: %s (want light_a, grace 0)" % [ids])
+
+	# Locked on, sprinting straight at the target: run_light, and the warp
+	# never stretches it (warp_can_stretch off).
+	await _reset(dummy.global_position + front * 9.0, face)
+	dummy.reset()
+	player.stamina.value = player.stamina.max_value
+	await _tick_input({"lock": true})
+	var locked := player.lock_target == dummy
+	ids.clear()
+	player.input_override = {"move": Vector2(0, -1), "roll": true}
+	await _until(func() -> bool: return _flat_dist(dummy) < RUN_TRIGGER, 3.0)
+	player.input_override = {"move": Vector2(0, -1), "roll": true, "light": true}
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	player.input_override = {"move": Vector2.ZERO}
+	var max_warp := [0.0]
+	await _until(func() -> bool:
+		if player.is_action(&"run_light"):
+			max_warp[0] = maxf(max_warp[0], player.warp)
+		return not player.is_action(&"run_light") and ids.size() > 0, 3.0)
+	if not locked or ids.is_empty() or ids[0] != &"run_light" or dummy.hits != 1 \
+			or max_warp[0] > 1.0:
+		fails.append("locked run_light: locked %s, actions %s, hits %d, max warp %.2f (want run_light, 1, <= 1)" % [
+			locked, ids, dummy.hits, max_warp[0]])
+	await _wait(0.5)
+
+	# Locked on, sprinting round the target (sideways): a plain light_a.
+	await _reset(dummy.global_position + front * 5.0, face)
+	player.stamina.value = player.stamina.max_value
+	if player.lock_target == null:
+		await _tick_input({"lock": true})
+	ids.clear()
+	player.input_override = {"move": Vector2(1, 0), "roll": true}
+	await _wait(0.8)
+	var heading := player.run_heading_to_target()
+	player.input_override = {"move": Vector2(1, 0), "roll": true, "light": true}
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	player.input_override = {"move": Vector2.ZERO}
+	await _until(func() -> bool: return player.state == Player.State.LOCO and ids.size() > 0, 3.0)
+	if ids.is_empty() or ids[0] != &"light_a" or heading <= player.tuning.run_attack_lock_cone:
+		fails.append("locked circling sprint + light: %s at %.0f° (want light_a, > %.0f°)" % [
+			ids, heading, player.tuning.run_attack_lock_cone])
+	out.append("circling=%.0f°" % heading)
+	if player.lock_target != null:
+		await _tick_input({"lock": true})
+	await _wait(0.5)
+
+	# Rolling attack, then the chain continues at light_b.
+	var roll := player.action(&"roll")
+	await _reset(dummy.global_position + front * ROLL_FROM, face)
+	dummy.reset()
+	player.stamina.value = player.stamina.max_value
+	ids.clear()
+	_tap(Vector2(0, -1))
+	await _until(func() -> bool: return player.is_action(&"roll"), 0.5)
+	var c0 := player.clock
+	await _wait(0.4)
+	await _press(&"light")
+	var early := player.current_action()
+	await _until(func() -> bool: return player.is_action(&"roll_light"), 1.0)
+	var fired_at := player.clock - c0
+	await _wait(0.35)
+	await _press(&"light")
+	await _until(func() -> bool: return player.state == Player.State.LOCO, 3.0)
+	if early == null or early.id != &"roll" or ids != [&"roll", &"roll_light", &"light_b"] \
+			or dummy.hits != 2:
+		fails.append("rolling attack: in %s after the press, actions %s, dummy hits %d (want roll, roll/roll_light/light_b, 2)" % [
+			early.id if early else &"-", ids, dummy.hits])
+	out.append("roll_light_after=%.2fs" % fired_at)
+	if absf(fired_at - roll.attack_cancel_start) > 0.04:
+		fails.append("roll_light started %.2f s into the roll, want %.2f" % [fired_at,
+			roll.attack_cancel_start])
+
+	# Backstep attack.
+	await _reset(dummy.global_position + front * BACKSTEP_FROM, face)
+	dummy.reset()
+	player.stamina.value = player.stamina.max_value
+	ids.clear()
+	_tap(Vector2.ZERO)
+	await _until(func() -> bool: return player.is_action(&"backstep"), 0.5)
+	await _wait(0.15)
+	await _press(&"light")
+	var hit_d := [-1.0]
+	await _until(func() -> bool:
+		if dummy.hits > 0 and hit_d[0] < 0.0:
+			hit_d[0] = _flat_dist(dummy)
+		return player.state == Player.State.LOCO, 3.0)
+	if ids != [&"backstep", &"backstep_light"] or dummy.hits != 1:
+		fails.append("backstep attack: actions %s, dummy hits %d (want backstep/backstep_light, 1)" % [
+			ids, dummy.hits])
+	out.append("backstep_light_hit_at=%.2fm" % hit_d[0])
+
+	player.action_started.disconnect(log_id)
+	player.input_override = {"move": Vector2.ZERO}
+	dummy.reset()
+	return " ".join(out)
 
 
 ## Debug: attacks the dummy from a grid of distances and angles and prints the

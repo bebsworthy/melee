@@ -1,0 +1,28 @@
+[gd_resource type="Resource" script_class="ActionData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/action_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"run_heavy"
+clip = &"ual2/Sword_Heavy_A"
+clip_rec = &"ual2/Sword_Heavy_A_Rec"
+blend_in = 0.08
+blend_out = 0.25
+warp_can_stretch = false
+duration = 1.5
+distance = 1.6
+stamina_cost = 32.0
+next_light = &"light_b"
+damage = 38.0
+tier = 1
+stance_damage = 12.0
+rotation_free_end = 0.15
+hitbox_start = 0.39
+hitbox_end = 0.56
+chain_start = 0.7
+chain_end = 1.5
+cancel_roll_start = 1.2
+cancel_roll_end = 1.5
+hyperarmor_start = 0.2
+hyperarmor_end = 0.56

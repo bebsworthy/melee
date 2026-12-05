@@ -2,36 +2,60 @@
 ## tested); the Player owns the state and the action table.
 ##
 ## Presses: &"roll", &"backstep", &"light", &"heavy", &"heal".
-## Rolls need the CANCEL_TO_ROLL window; attacks need CHAIN and follow the
-## running action's combo links (next_light / next_heavy), else start a chain.
+## Rolls need the CANCEL_TO_ROLL window. Attacks:
+## - in locomotion while sprinting: the running attacks (run_light / run_heavy);
+## - in an ATTACK_CANCEL window: the action's context attack (roll →
+##   roll_light), or the start of a chain if it has none;
+## - in CHAIN: the running action's combo links (next_light / next_heavy),
+##   else the start of a chain. `chain_broken` (stamina ran out) ignores the
+##   links, so the chain starts over.
 ## In locomotion (no action) or once an action has ended, anything goes, and
-## an ended action's links still apply (a press in its last frames chains).
+## an ended action's links still apply (a press in its last frames chains), as
+## do its context attacks if its ATTACK_CANCEL window runs to the end.
 ## Heal has no cancel: only from locomotion or once the action has ended.
 class_name ActionRules
 extends RefCounted
 
 const LIGHT_START := &"light_a"
 const HEAVY_START := &"heavy_a"
+const RUN_LIGHT := &"run_light"
+const RUN_HEAVY := &"run_heavy"
 
 
 ## `current`: the running or just-ended action (null in locomotion), `t` its
-## action time, `ended` true once it has finished. Returns the action id to
-## start, or &"" if the press has to wait.
-static func pick(press: StringName, current: ActionData, t: float, ended := false) -> StringName:
+## action time, `ended` true once it has finished. `sprint`: the body is
+## sprinting (locomotion only). Returns the action id to start, or &"" if the
+## press has to wait.
+static func pick(press: StringName, current: ActionData, t: float, ended := false,
+		sprint := false, chain_broken := false) -> StringName:
 	var free := current == null or ended
 	match press:
 		&"roll", &"backstep":
 			if free or current.is_open(ActionData.Win.CANCEL_TO_ROLL, t):
 				return press
 		&"light", &"heavy":
+			var light := press == &"light"
+			var start := LIGHT_START if light else HEAVY_START
+			if free and sprint:
+				return RUN_LIGHT if light else RUN_HEAVY
+			if current != null and _context_open(current, t, ended):
+				var c := current.context_light if light else current.context_heavy
+				return c if c != &"" else start
 			if free or current.is_open(ActionData.Win.CHAIN, t):
 				var link := &""
-				if current != null:
-					link = current.next_light if press == &"light" else current.next_heavy
-				if link != &"":
-					return link
-				return LIGHT_START if press == &"light" else HEAVY_START
+				if current != null and not chain_broken:
+					link = current.next_light if light else current.next_heavy
+				return link if link != &"" else start
 		&"heal":
 			if free:
 				return press
 	return &""
+
+
+static func _context_open(a: ActionData, t: float, ended: bool) -> bool:
+	# Raw fields, not window(): its Vector2 is float32 (0.7 < 0.7 in doubles).
+	if a.attack_cancel_end <= a.attack_cancel_start:
+		return false
+	if ended:
+		return a.attack_cancel_end >= a.duration
+	return a.is_open(ActionData.Win.ATTACK_CANCEL, t)

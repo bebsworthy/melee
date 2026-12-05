@@ -1,0 +1,25 @@
+[gd_resource type="Resource" script_class="ActionData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/action_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"run_light"
+clip = &"ual2/Sword_Dash"
+speed = 1.1
+blend_in = 0.06
+blend_out = 0.25
+warp_can_stretch = false
+duration = 1.1
+distance = 1.4
+stamina_cost = 19.0
+next_light = &"light_b"
+damage = 13.0
+stance_damage = 5.0
+rotation_free_end = 0.1
+hitbox_start = 0.24
+hitbox_end = 0.37
+chain_start = 0.45
+chain_end = 1.1
+cancel_roll_start = 0.85
+cancel_roll_end = 1.1

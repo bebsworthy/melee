@@ -13,6 +13,7 @@ duration = 1.57
 stamina_cost = 18.0
 next_light = &"light_a"
 damage = 18.0
+stance_damage = 6.0
 rotation_free_end = 0.2
 hitbox_start = 0.42
 hitbox_end = 0.56

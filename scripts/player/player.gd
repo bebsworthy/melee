@@ -87,6 +87,8 @@ var press_log := ""
 var press_log_ms := 0
 ## Seconds since the player last sprinted (for the skid grace window).
 var _since_sprint := INF
+## The last attack emptied stamina: the next attack press starts the chain over.
+var _chain_broken := false
 ## Every ActionData in data/actions/, by id.
 var actions := {}
 var sweep := WeaponSweep.new()
@@ -485,9 +487,11 @@ func _try_buffered(ended: ActionData = null) -> void:
 		return
 	var id: StringName
 	if state == State.ACTION:
-		id = ActionRules.pick(buffer.action, runner.action, runner.t, runner.finished())
+		id = ActionRules.pick(buffer.action, runner.action, runner.t, runner.finished(), false,
+			_chain_broken)
 	else:
-		id = ActionRules.pick(buffer.action, ended, 0.0, true)
+		id = ActionRules.pick(buffer.action, ended, 0.0, true, ended == null and run_attack_ready(),
+			_chain_broken)
 	var next: ActionData = actions.get(id)
 	if id == &"heal" and flasks <= 0:
 		_log_press("heal dropped: no flasks")
@@ -500,6 +504,25 @@ func _try_buffered(ended: ActionData = null) -> void:
 	_start_action(next, press.direction)
 
 
+## A light / heavy press now would be a running attack: at sprint speed, and
+## sprinting (or within run_attack_grace of it). Locked on, the sprint must
+## also head at the target (run_attack_lock_cone).
+func run_attack_ready() -> bool:
+	var fast := loco.speed > (tuning.run_speed + tuning.sprint_speed) * 0.5
+	if not fast or not (sprinting or _since_sprint < tuning.run_attack_grace):
+		return false
+	return lock_target == null or run_heading_to_target() <= tuning.run_attack_lock_cone
+
+
+## Angle (deg) between the body's heading and the lock target (0 unlocked).
+func run_heading_to_target() -> float:
+	var to := _to_target()
+	if to == Vector2.ZERO:
+		return 0.0
+	var f := loco.forward()
+	return rad_to_deg(absf(Vector2(f.x, f.z).normalized().angle_to(to)))
+
+
 func _log_press(text: String) -> void:
 	press_log = text
 	press_log_ms = Time.get_ticks_msec()
@@ -510,6 +533,7 @@ func _start_action(action: ActionData, dir: Vector2) -> void:
 	_effect_done = false
 	if action.stamina_cost > 0.0:
 		stamina.spend(action.stamina_cost)
+	_chain_broken = is_attack(action) and stamina.value <= 0.0
 	# Locked on, attacks go at the target whatever the stick says.
 	if lock_target != null and is_attack(action) and _to_target() != Vector2.ZERO:
 		dir = _to_target()
@@ -548,7 +572,7 @@ func _step_action(move_dir: Vector2, delta: float) -> Vector3:
 				* runner.motion_scale()
 		if rem > 0.02:
 			var need := _flat_to(lock_target.global_position).length() - tuning.lock_attack_spacing
-			warp = clampf(need / rem, 0.0, tuning.lock_warp_max)
+			warp = clampf(need / rem, 0.0, tuning.lock_warp_max if a.warp_can_stretch else 1.0)
 	var rm := runner.step(delta) * warp
 	if a.effect_at > 0.0 and not _effect_done and runner.t >= a.effect_at:
 		_effect_done = true

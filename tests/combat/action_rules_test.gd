@@ -60,3 +60,58 @@ func test_heal_only_when_free() -> void:
 	assert_str(ActionRules.pick(&"heal", null, 0.0)).is_equal("heal")
 	assert_str(ActionRules.pick(&"heal", light, 0.5)).is_equal("")  # no cancel into a heal
 	assert_str(ActionRules.pick(&"heal", light, 0.9, true)).is_equal("heal")
+
+
+func _roll() -> ActionData:
+	var r := ActionData.new()
+	r.id = &"roll"
+	r.duration = 0.7
+	r.context_light = &"roll_light"
+	r.attack_cancel_start = 0.6
+	r.attack_cancel_end = 0.7
+	return r
+
+
+func test_sprint_gives_running_attacks() -> void:
+	assert_str(ActionRules.pick(&"light", null, 0.0, false, true)).is_equal("run_light")
+	assert_str(ActionRules.pick(&"heavy", null, 0.0, false, true)).is_equal("run_heavy")
+	# Not sprinting (sprint released, grace 0): a plain light.
+	assert_str(ActionRules.pick(&"light", null, 0.0, false, false)).is_equal("light_a")
+	# Rolls are unaffected.
+	assert_str(ActionRules.pick(&"roll", null, 0.0, false, true)).is_equal("roll")
+
+
+func test_skid_light_is_a_plain_light() -> void:
+	var skid := ActionData.new()
+	skid.id = &"sprint_stop"
+	skid.duration = 1.1
+	skid.chain_end = 1.1
+	assert_str(ActionRules.pick(&"light", skid, 0.2)).is_equal("light_a")
+
+
+func test_roll_attack_waits_for_attack_window() -> void:
+	var r := _roll()
+	assert_str(ActionRules.pick(&"light", r, 0.4)).is_equal("")  # buffered
+	assert_str(ActionRules.pick(&"light", r, 0.62)).is_equal("roll_light")
+	# No context heavy: a heavy out of a roll is a plain heavy.
+	assert_str(ActionRules.pick(&"heavy", r, 0.62)).is_equal("heavy_a")
+	# A press fired as the roll ends still counts (window runs to the end).
+	assert_str(ActionRules.pick(&"light", r, 0.0, true)).is_equal("roll_light")
+
+
+func test_context_window_short_of_the_end_does_not_carry_over() -> void:
+	var r := _roll()
+	r.attack_cancel_end = 0.65
+	assert_str(ActionRules.pick(&"light", r, 0.0, true)).is_equal("light_a")
+
+
+func test_context_attack_chains_into_light_b() -> void:
+	var rl := _attack(&"roll_light", &"light_b")
+	assert_str(ActionRules.pick(&"light", rl, 0.35)).is_equal("light_b")
+
+
+func test_broken_chain_starts_over() -> void:
+	var a := _attack(&"light_a", &"light_b", &"heavy_b")
+	assert_str(ActionRules.pick(&"light", a, 0.35, false, false, true)).is_equal("light_a")
+	assert_str(ActionRules.pick(&"heavy", a, 0.35, false, false, true)).is_equal("heavy_a")
+	assert_str(ActionRules.pick(&"light", a, 1.0, true, false, true)).is_equal("light_a")

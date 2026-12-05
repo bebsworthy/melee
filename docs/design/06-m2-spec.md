@@ -35,6 +35,7 @@ Every value here is a **starting value**. It goes in `data/` (an `ActionData`, a
   - Trigger: R1 while sprinting at sprint speed. There is no minimum sprint time; hold-to-sprint already tells a sprint from a roll tap.
   - No grace (decided, as in Elden Ring): R1 must land while the sprint is held. `run_attack_grace` stays in the data at 0 so it can be tuned.
   - In the sprint-stop skid, R1 is a normal `light_a`.
+  - Locked on, the sprint must head within 45° of the target (`run_attack_lock_cone`); a sprint round the target gives a normal light. The lock-on warp may shorten a running attack but never stretch it (Playtest 6: both felt cheesy).
 - **Rolling light:** R1 pressed from the roll's `attack_cancel_start` (0.6 s) to its end. Earlier presses are buffered and fire at 0.6 s; that start is lifted straight from Elden Ring's medium roll (0.667 s of 0.7 s).
 - **Backstep light:** R1 pressed from the backstep's attack cancel (0.3 s) to its end.
 - **R2:** R2 out of a roll or backstep is a plain heavy; there is no rolling heavy.
@@ -45,12 +46,12 @@ Every value here is a **starting value**. It goes in `data/` (an `ActionData`, a
 
 | Action | Clip (sweep-checked) | Hit at | Roll cancel | Total | Damage | Stamina | Notes |
 |---|---|---|---|---|---|---|---|
-| `run_light` | `ual2/Sword_Dash` at ×1.1 (blade peak 0.30–0.37 s clip) | ~0.28 s | ~0.85 s | ~1.1 s | 13 (×1.05) | 19 | Root motion scaled to ~2.5 m. Lock-on warp applies |
-| `roll_light` | `ual2/Sword_Regular_A` from 0.10 at ×1.3 (peak 0.25 s) | ~0.10–0.12 s | ~0.57 s | ~0.75 s | 11 (×0.9) | 12 | Never slower than `light_a` |
-| `backstep_light` | `ual2/Sword_Light_B` + `_Rec` at ×1.0 (peak 0.27 s) | ~0.25 s | ~0.67 s | ~1.0 s | 11 (×0.9) | 12 | Closes the gap the backstep opened |
+| `run_light` | `ual2/Sword_Dash` at ×1.1 (blade peak 0.30–0.37 s clip) | ~0.28 s | ~0.85 s | ~1.1 s | 13 (×1.05) | 19 | Root motion scaled to 1.4 m (2.5 m felt like a magic dash in Playtest 6). Lock-on warp applies |
+| `roll_light` | `ual2/Sword_Regular_B` + `_Rec` from 0.10 at ×1.3 (peak 0.27 s; in place) | ~0.08 s | ~0.57 s | ~0.75 s | 11 (×0.9) | 12 | Never slower than `light_a` |
+| `backstep_light` | `ual2/Sword_Regular_A` + `_Rec` at ×1.0 (peak 0.25 s; steps 1.2 m) | ~0.2 s | ~0.67 s | ~1.0 s | 11 (×0.9) | 12 | Closes the gap the backstep opened |
 | `run_heavy` (optional) | `ual2/Sword_Heavy_A` + `_Rec` at ×1.0 | ~0.5 s | ~1.2 s | ~1.5 s | 38 | 32 | Hyperarmor like `heavy_a` |
 
-Pick the final clip starts and speeds with `anim_viewer -- --sweep=`. Measure travel with the action-smoke distance check.
+Built with these clips: the `Sword_Regular_*` swings differ from the light chain's `Sword_Light_*`, so a context attack into `light_b` never repeats a swing. Pick the final clip starts and speeds with `anim_viewer -- --sweep=`. Measure travel with the action-smoke distance check.
 
 **Tests**
 - Unit (`ActionRules`):

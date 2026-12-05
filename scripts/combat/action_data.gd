@@ -17,12 +17,13 @@ enum Motion {
 	BRAKE,  ## keep the entry velocity and brake at `brake_decel` (skids)
 }
 
-enum Win { IFRAMES, CANCEL_TO_ROLL, CANCEL_TO_MOVE, ROTATION_FREE, HITBOX, CHAIN, HYPERARMOR }
+enum Win { IFRAMES, CANCEL_TO_ROLL, CANCEL_TO_MOVE, ROTATION_FREE, HITBOX, CHAIN, HYPERARMOR,
+	ATTACK_CANCEL }
 
 enum Tier { LIGHT, HEAVY }
 
 const WINDOW_NAMES := ["iframes", "cancel_roll", "cancel_move", "rotation_free", "hitbox", "chain",
-	"hyperarmor"]
+	"hyperarmor", "attack_cancel"]
 
 @export var id := &""
 
@@ -51,6 +52,9 @@ const WINDOW_NAMES := ["iframes", "cancel_roll", "cancel_move", "rotation_free",
 @export_range(0.0, 60.0, 0.5) var brake_decel := 18.0
 ## Snap facing to the input direction at start (roll); otherwise keep facing.
 @export var face_input := true
+## Locked on, the warp may stretch root motion (up to lock_warp_max) to reach
+## the target. Off (running attacks): it can only shorten it.
+@export var warp_can_stretch := true
 
 @export_group("Stamina")
 @export_range(0.0, 100.0, 1.0) var stamina_cost := 0.0
@@ -62,10 +66,16 @@ const WINDOW_NAMES := ["iframes", "cancel_roll", "cancel_move", "rotation_free",
 ## (or when this action ends). Empty = start of the chain (light_a / heavy_a).
 @export var next_light := &""
 @export var next_heavy := &""
+## Context attacks: the action a light / heavy press starts while
+## ATTACK_CANCEL is open (roll → roll_light). Empty = start of the chain.
+@export var context_light := &""
+@export var context_heavy := &""
 @export_range(0.0, 200.0, 1.0) var damage := 0.0
 @export var tier := Tier.LIGHT
 ## Stamina a guard loses blocking this attack (guard break when it runs out).
 @export_range(0.0, 150.0, 1.0) var block_stamina := 0.0
+## Stance (poise) damage dealt; a target's stance breaks at 0 (Phase 8).
+@export_range(0.0, 100.0, 1.0) var stance_damage := 0.0
 
 @export_group("Effect")
 ## Action time (s) the action's effect happens (heal: the drink lands). An
@@ -89,6 +99,10 @@ const WINDOW_NAMES := ["iframes", "cancel_roll", "cancel_move", "rotation_free",
 ## Hits don't interrupt (Phase 6: flinch ignored, damage still taken).
 @export_range(0.0, 3.0, 0.01) var hyperarmor_start := 0.0
 @export_range(0.0, 3.0, 0.01) var hyperarmor_end := 0.0
+## Attack presses start context_light / context_heavy (rolling / backstep
+## attacks); unlike CHAIN, from an action that isn't an attack.
+@export_range(0.0, 3.0, 0.01) var attack_cancel_start := 0.0
+@export_range(0.0, 3.0, 0.01) var attack_cancel_end := 0.0
 
 
 ## Every ActionData in `dir` (data/actions/ by default), by id.

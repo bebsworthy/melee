@@ -53,6 +53,16 @@ extends Resource
 ## first) still skids.
 @export_range(0.0, 0.6, 0.01) var sprint_stop_grace := 0.25
 
+@export_group("Context attacks")
+## A light / heavy press while sprinting above (run + sprint) / 2 is a
+## running attack (run_light / run_heavy). A press within this long (s) after
+## the sprint ended still counts; 0 = the sprint must be held (Elden Ring).
+@export_range(0.0, 0.3, 0.01) var run_attack_grace := 0.0
+## Locked on, a running attack also needs the sprint heading within this
+## angle (deg) of the target; otherwise it's a plain light / heavy (no
+## circling sprint into a lunge at the target).
+@export_range(0.0, 180.0, 1.0) var run_attack_lock_cone := 45.0
+
 @export_group("Lock-on")
 ## Targets within this range (m) and this angle of the view (deg) can be
 ## locked; the lock breaks beyond the release range or when the target dies.
