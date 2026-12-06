@@ -11,3 +11,7 @@
 - [05 UAL Source clip catalog](design/05-ual-source-catalog.md): all 254 clips of the purchased Source editions, grouped by use, with what to use in each phase
 - [06 M2 spec](design/06-m2-spec.md): rules, starting values, clips and tests for Phases 7–12
 - Playtest logs: [docs/playtests/](playtests/). Playtest 1 (locomotion + camera): [2026-12-05-playtest-1.md](playtests/2026-12-05-playtest-1.md)
+
+## Licence
+
+The code and docs are MIT ([LICENSE](../LICENSE)). Third-party parts keep their own licences: the assets in `assets/` (CC0: Quaternius UAL and mannequin, Kenney sounds; see the `LICENSE.txt` / `CREDITS.md` files beside them) and `addons/gdUnit4` (MIT). Git-ignored assets in `assets/_private/` are not part of the repository and are not redistributable.
