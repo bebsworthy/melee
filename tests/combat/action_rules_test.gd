@@ -115,3 +115,12 @@ func test_broken_chain_starts_over() -> void:
 	assert_str(ActionRules.pick(&"light", a, 0.35, false, false, true)).is_equal("light_a")
 	assert_str(ActionRules.pick(&"heavy", a, 0.35, false, false, true)).is_equal("heavy_a")
 	assert_str(ActionRules.pick(&"light", a, 1.0, true, false, true)).is_equal("light_a")
+
+
+func test_guard_counter_window_routes_heavy_only() -> void:
+	assert_str(ActionRules.pick(&"heavy", null, 0.0, false, false, false, true)).is_equal("guard_counter")
+	# A light is legal, just not a counter (Playtest 7: dropping it felt broken).
+	assert_str(ActionRules.pick(&"light", null, 0.0, false, false, false, true)).is_equal("light_a")
+	# Even while sprinting (the counter wins), and rolls are unaffected.
+	assert_str(ActionRules.pick(&"heavy", null, 0.0, false, true, false, true)).is_equal("guard_counter")
+	assert_str(ActionRules.pick(&"roll", null, 0.0, false, false, false, true)).is_equal("roll")

@@ -41,6 +41,12 @@ func start(p_action: ActionData, anim: Animation, rec: Animation = null) -> void
 	_travel = travel_at(0.0)
 
 
+## Replaces the running action's data (a charged attack) without touching
+## its clock or clips: `a` must use the same clip, start and speed.
+func swap(a: ActionData) -> void:
+	action = a
+
+
 func is_running() -> bool:
 	return action != null
 

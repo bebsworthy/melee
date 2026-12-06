@@ -62,6 +62,9 @@ extends Resource
 ## angle (deg) of the target; otherwise it's a plain light / heavy (no
 ## circling sprint into a lunge at the target).
 @export_range(0.0, 180.0, 1.0) var run_attack_lock_cone := 45.0
+## A block or a deflect opens the guard counter for this long (s): a heavy
+## press is guard_counter (a light is a normal light).
+@export_range(0.0, 2.0, 0.05) var guard_counter_window := 0.6
 
 @export_group("Lock-on")
 ## Targets within this range (m) and this angle of the view (deg) can be

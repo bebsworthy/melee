@@ -89,6 +89,11 @@ var press_log_ms := 0
 var _since_sprint := INF
 ## The last attack emptied stamina: the next attack press starts the chain over.
 var _chain_broken := false
+## Charging a heavy (CHARGE window, button held since the action started).
+var charging := false
+var _charge_ok := false
+## Guard counter open until this clock time (after a block or deflect).
+var _gc_until := -1.0
 ## Every ActionData in data/actions/, by id.
 var actions := {}
 var sweep := WeaponSweep.new()
@@ -491,7 +496,7 @@ func _try_buffered(ended: ActionData = null) -> void:
 			_chain_broken)
 	else:
 		id = ActionRules.pick(buffer.action, ended, 0.0, true, ended == null and run_attack_ready(),
-			_chain_broken)
+			_chain_broken, guard_counter_open())
 	var next: ActionData = actions.get(id)
 	if id == &"heal" and flasks <= 0:
 		_log_press("heal dropped: no flasks")
@@ -502,6 +507,11 @@ func _try_buffered(ended: ActionData = null) -> void:
 	_log_press("%s fired after %.2f s" % [buffer.action, buffer.age])
 	var press := buffer.consume()
 	_start_action(next, press.direction)
+
+
+## After a block or deflect: a heavy press now is a guard counter.
+func guard_counter_open() -> bool:
+	return state == State.LOCO and clock < _gc_until
 
 
 ## A light / heavy press now would be a running attack: at sprint speed, and
@@ -531,6 +541,9 @@ func _log_press(text: String) -> void:
 func _start_action(action: ActionData, dir: Vector2) -> void:
 	_escape = false
 	_effect_done = false
+	_gc_until = -1.0
+	charging = false
+	_charge_ok = action.charge_to != &"" and _heavy_was
 	if action.stamina_cost > 0.0:
 		stamina.spend(action.stamina_cost)
 	_chain_broken = is_attack(action) and stamina.value <= 0.0
@@ -573,7 +586,18 @@ func _step_action(move_dir: Vector2, delta: float) -> Vector3:
 		if rem > 0.02:
 			var need := _flat_to(lock_target.global_position).length() - tuning.lock_attack_spacing
 			warp = clampf(need / rem, 0.0, tuning.lock_warp_max if a.warp_can_stretch else 1.0)
-	var rm := runner.step(delta) * warp
+	# Charge: held through the CHARGE window, the action runs slow; reaching
+	# the window's end still held commits to the charged attack.
+	if _charge_ok and not _heavy_was:
+		_charge_ok = false
+	charging = _charge_ok and runner.is_open(ActionData.Win.CHARGE)
+	var scale := a.charge_speed if charging else 1.0
+	if a.charge_to != &"":
+		slots.set_action_speed(a.speed * scale)
+	var t0 := runner.t
+	var rm := runner.step(delta * scale) * warp
+	if charging and t0 < a.charge_end and runner.t >= a.charge_end:
+		_commit_charge(a)
 	if a.effect_at > 0.0 and not _effect_done and runner.t >= a.effect_at:
 		_effect_done = true
 		_apply_effect(a)
@@ -592,6 +616,19 @@ func _step_action(move_dir: Vector2, delta: float) -> Vector3:
 	elif move_dir != Vector2.ZERO and runner.is_open(ActionData.Win.CANCEL_TO_MOVE):
 		_end_action(tuning.loco_fade)
 	return hv
+
+
+func _commit_charge(a: ActionData) -> void:
+	charging = false
+	_charge_ok = false
+	var c: ActionData = actions.get(a.charge_to)
+	if c == null:
+		return
+	stamina.spend(maxf(c.stamina_cost - a.stamina_cost, 0.0))
+	runner.swap(c)
+	slots.set_action_speed(c.speed)
+	combat_log.attack_started(self, c)
+	action_started.emit(c.id)
 
 
 ## Root motion into an enemy stops at its body instead of sliding around it
@@ -641,11 +678,14 @@ func _update_sweep() -> void:
 		ev.action = runner.action
 		ev.damage = runner.action.damage
 		ev.tier = runner.action.tier
+		ev.stance = runner.action.stance_damage
 		ev.position = h.position
 		var to: Vector3 = (h.hurtbox as Node3D).global_position - global_position
 		to.y = 0.0
 		ev.direction = to.normalized() if to.length() > 0.01 else loco.forward()
 		(h.hurtbox as Hurtbox).receive(ev)
+		if ev.stance_break:
+			_log_defense("STANCE BREAK")
 		hit_landed.emit(ev)
 
 
@@ -696,6 +736,7 @@ func take_hit(ev: HitEvent) -> void:
 			if ev.attacker != null and ev.attacker.has_method(&"deflected"):
 				ev.attacker.call(&"deflected", self)
 			_log_defense("DEFLECT")
+			_gc_until = clock + tuning.guard_counter_window
 		elif stamina.absorb(block_cost):
 			ev.result = HitEvent.Result.BLOCKED
 			_damage(ev.damage * (1.0 - tuning.block_absorb), ev)
@@ -703,6 +744,7 @@ func take_hit(ev: HitEvent) -> void:
 				_guard_recoil(ev.direction, 1.0)
 				loco.set_velocity(ev.direction * tuning.block_push)
 				_log_defense("BLOCK")
+				_gc_until = clock + tuning.guard_counter_window
 		else:
 			ev.result = HitEvent.Result.GUARD_BREAK
 			_damage(ev.damage * (1.0 - tuning.block_absorb), ev)
@@ -715,7 +757,7 @@ func take_hit(ev: HitEvent) -> void:
 		_damage(ev.damage, ev)
 		if state == State.DEAD:
 			pass
-		elif state == State.ACTION and runner.is_open(ActionData.Win.HYPERARMOR):
+		elif state == State.ACTION and (runner.is_open(ActionData.Win.HYPERARMOR) or charging):
 			jolt.kick(ev.direction, 0.25)
 		else:
 			var heavy := ev.tier == ActionData.Tier.HEAVY

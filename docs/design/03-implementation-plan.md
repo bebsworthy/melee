@@ -169,11 +169,16 @@ Spec with rules, starting values, clips and tests: [06-m2-spec.md](06-m2-spec.md
     - Different clips from the light chain (`Sword_Light_*`), so a context attack into `light_b` never repeats a swing.
   - **Smoke** (`arena.tscn -- --smoke`): each context attack starts and hits the dummy. From 2.4 m out, `run_light` hits at 1.23 m and `run_heavy` at 1.58 m, `backstep_light` at 1.49 m. `roll_light` fires 0.62 s into the roll and chains into `light_b`. Letting go of sprint one tick before the press gives `light_a`. Locked on: sprinting straight in gives `run_light` with warp ≤ 1; sprinting sideways round the target gives `light_a`.
 
-### Phase 8 — Charged heavy, guard counter, stance
+### Phase 8 — Charged heavy, guard counter, stance ✅ done 2026-12-06, Playtest 7 passed ([log](../playtests/2026-12-06-playtest-7.md))
 - R2 hold: tap → `heavy_a`, hold past 0.8 s → `heavy_charged` (45 damage, ×3 stance), windup slowed while held.
-- Block or deflect opens a 0.6 s guard-counter window: R2 → `guard_counter`, R1 dropped.
-- Dummy stance meter (50, regen 13/s after 3.8 s); a stance break opens `crit_open` for 2.5 s.
+- Block or deflect opens a 0.6 s guard-counter window: R2 → `guard_counter`; R1 is a normal light (Playtest 7: dropping it felt like a broken button).
+- Dummy stance meter (35, regen 13/s after 3.8 s); a stance break opens `crit_open` for 2.5 s.
 - **Playtest 7:** "Is the charge worth its risk? Does the guard counter make blocking feel offensive?"
+- *Built (2026-12-06):*
+  - **Charged heavy.** `heavy_a` has a `CHARGE` window (0.3–0.42 s, in the low coiled windup of `Sword_Heavy_C`) and `charge_to = heavy_charged`. Held through the window, the action runs at `charge_speed` 0.2× (the windup stretches; the player has hyperarmor). Still held at the window's end, `ActionRunner.swap` puts in `heavy_charged`: same clip and timing, 45 damage, 30 stance, 45 stamina (the extra 15 is spent then). Released earlier, `heavy_a` resumes from the current pose. A tap hits at 0.52 s, released at 0.45 s at 0.63 s, fully charged at 0.93 s.
+  - **Guard counter.** A block or deflect opens `guard_counter_window` (0.6 s, `player_tuning` "Context attacks"). `ActionRules.pick` sends a heavy to `guard_counter` (`Sword_Heavy_B` + Rec, hit 0.36–0.46 s, 35 damage, 30 stance, 30 stamina, hyperarmor 0.1–0.46 s, next light `light_b`) and leaves a light alone (it was dropped at first; Playtest 7 found that felt like a broken button). The F1 overlay shows "guard counter OPEN".
+  - **Stance.** `HitEvent.stance` carries the attack's `stance_damage` (light 5, `light_c` 6, heavy 10, charged and counter 30, context lights 5, `run_heavy` 12). The dummy's stance (35, down from 50 in Playtest 7 because it usually died first; regen 13/s after 3.8 s; none taken while down or staggered) breaks at 0: `Idle_Shield_Break` for 2.5 s with `crit_open` set, then it refills. A stance break beats hyperarmor and the heavy reactions. Heavies stagger the dummy on its feet (`heavy_stagger`: `Hit_Stomach` at 0.6× for 1 s), so stance keeps building; only attacks with `ActionData.knockdown` (the charged heavy) knock it down (Playtest 7: every heavy knocking it down made stance irrelevant). The HP label shows stance; the HUD calls out STANCE BREAK.
+  - **Smoke:** tap / half / full charge timings, damage and dummy reaction (stagger, stagger, knockdown), stance taken, block → guard counter (−30 stance), block → light is `light_a`, a heavy after the window is `heavy_a`, stance break and crit opening, regen delay.
 
 ### Phase 9 — Riposte and backstab
 - `crit_open` from deflect / guard break (1.0 s) and stance break (2.5 s). Riposte ≤ 2.0 m from the front; backstab ≤ 1.5 m within ±60° of the back.

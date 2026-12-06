@@ -13,6 +13,7 @@ const ROWS := [
 	[ActionData.Win.CHAIN, "chain", Color(0.3, 0.95, 0.95)],
 	[ActionData.Win.HYPERARMOR, "armor", Color(1.0, 0.6, 0.2)],
 	[ActionData.Win.ATTACK_CANCEL, "→attack", Color(1.0, 0.45, 0.75)],
+	[ActionData.Win.CHARGE, "charge", Color(1.0, 0.9, 0.55)],
 ]
 const LABEL_W := 110.0
 const ROW_H := 20.0

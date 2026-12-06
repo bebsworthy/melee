@@ -1,6 +1,7 @@
 ## Training dummy: the UAL mannequin standing idle, with a hurtbox, an HP
-## readout above its head and hit reactions: flinch by side, knockdown on
-## heavies (stays down, then kips up), death (stays down, then gets up with
+## readout above its head and hit reactions: flinch by side, a stagger on
+## heavies, knockdown on knockdown attacks (charged heavy: stays down, then
+## kips up), death (stays down, then gets up with
 ## full HP). Every hit also jolts the upper body (HitJolt, procedural): away
 ## from the blow when standing, a crunch when lying on its back, where hits
 ## deal damage without a new clip. Hits during a get-up interrupt it.
@@ -13,6 +14,12 @@
 ## turning toward the target while the action's rotation is free. Its swings
 ## sweep hurtboxes like the player's and emit hit_landed. A hit interrupts the
 ## swing (except in hyperarmor); a deflect staggers it (`deflected_clip`).
+##
+## Stance (Phase 8): every hit takes the attack's stance damage off `stance`
+## (not while down or staggered); at 0 the stance breaks: it staggers for
+## `stance_break_time` (crit_open: a riposte opening, Phase 9) and refills.
+## Stance regenerates at `stance_regen`/s once `stance_regen_delay` s have
+## passed since the last stance damage.
 ##
 ## Reactions are a short queue of steps {clip, time}: each clip plays for
 ## `time` s (a non-looping clip holds its last frame), then the next one; an
@@ -32,7 +39,13 @@ signal hit_landed(ev: HitEvent)
 @export var flinch_front := &"ual1/Hit_Chest"
 @export var flinch_left := &"ual1/Hit_Shoulder_L"
 @export var flinch_right := &"ual1/Hit_Shoulder_R"
-## Heavy hits knock it down; it gets up with `knockdown_getup` after `down_time`.
+## Heavy hits stagger it on its feet (`heavy_stagger`, slowed to last
+## `heavy_stagger_time`); knockdown attacks (ActionData.knockdown: the charged
+## heavy) knock it down instead.
+@export var heavy_stagger := &"ual1/Hit_Stomach"
+@export_range(0.1, 2.0, 0.05) var heavy_stagger_speed := 0.6
+@export_range(0.2, 3.0, 0.05) var heavy_stagger_time := 1.0
+## Knocked down, it gets up with `knockdown_getup` after `down_time`.
 @export var knockdown := &"ual2/Hit_Knockback"
 @export var knockdown_getup := &"ual2/KipUp"
 @export_range(0.0, 3.0, 0.05) var down_time := 0.6
@@ -68,6 +81,12 @@ signal hit_landed(ev: HitEvent)
 ## Stagger when its swing is deflected (plays for `deflected_time` s).
 @export var deflected_clip := &"ual2/Idle_Shield_Break"
 @export_range(0.2, 3.0, 0.05) var deflected_time := 1.0
+@export_group("Stance")
+@export_range(1.0, 300.0, 1.0) var stance_max := 35.0
+@export_range(0.0, 100.0, 0.5) var stance_regen := 13.0
+@export_range(0.0, 10.0, 0.1) var stance_regen_delay := 3.8
+@export var stance_break_clip := &"ual2/Idle_Shield_Break"
+@export_range(0.5, 5.0, 0.1) var stance_break_time := 2.5
 ## Who to swing at (the arena sets the player).
 var target: Node3D
 
@@ -97,6 +116,12 @@ var swings := 0
 var deflects := 0
 var _attack_i := 0
 var _attack_timer := 0.0
+var stance := 35.0
+## Seconds since the last stance damage (regen waits for stance_regen_delay).
+var _stance_idle := 0.0
+## Seconds left of a critical opening (stance break), 0 = closed.
+var crit_open := 0.0
+var stance_breaks := 0
 
 
 func _ready() -> void:
@@ -119,6 +144,7 @@ func _ready() -> void:
 	add_to_group(&"lockable")
 	_chest = model.skeleton.find_bone(&"spine_03")
 	hp = max_hp
+	stance = stance_max
 	_update_label()
 
 
@@ -145,9 +171,15 @@ func is_down() -> bool:
 	return reaction in [knockdown, knockdown_getup, death, death_getup] or is_dead()
 
 
+func is_crit_open() -> bool:
+	return crit_open > 0.0
+
+
 func take_hit(ev: HitEvent) -> void:
-	# Hyperarmor: damage and a jolt, the swing goes on (unless it kills).
-	if runner.is_open(ActionData.Win.HYPERARMOR) and hp - ev.damage > 0.0:
+	var broke := _take_stance(ev.stance)
+	# Hyperarmor: damage and a jolt, the swing goes on (unless it kills or
+	# breaks the stance).
+	if not broke and runner.is_open(ActionData.Win.HYPERARMOR) and hp - ev.damage > 0.0:
 		jolt.kick(ev.direction, jolt_light)
 		hits += 1
 		last_damage = ev.damage
@@ -180,6 +212,14 @@ func take_hit(ev: HitEvent) -> void:
 					0.1)
 	elif lying:
 		pass
+	elif broke:
+		ev.stance_break = true
+		stance_breaks += 1
+		crit_open = stance_break_time
+		_play_steps([{"clip": stance_break_clip, "time": stance_break_time}], blend)
+	elif ev.tier == ActionData.Tier.HEAVY and not (ev.action != null and ev.action.knockdown):
+		_play_steps([{"clip": heavy_stagger, "time": heavy_stagger_time,
+			"speed": heavy_stagger_speed}], blend)
 	elif ev.tier == ActionData.Tier.HEAVY:
 		_play_steps([{"clip": knockdown, "time": _len(knockdown) + down_time},
 			{"clip": knockdown_getup, "time": _len(knockdown_getup)}], blend)
@@ -190,9 +230,22 @@ func take_hit(ev: HitEvent) -> void:
 	hit_taken.emit(ev)
 
 
+## Takes stance damage; true if the stance breaks (it refills at once). None
+## while down, staggered or dead.
+func _take_stance(amount: float) -> bool:
+	if amount <= 0.0 or is_dead() or is_down() or reaction == stance_break_clip:
+		return false
+	stance -= amount
+	_stance_idle = 0.0
+	if stance > 0.0:
+		return false
+	stance = stance_max
+	return true
+
+
 ## One-line state for the combat log.
 func debug_state() -> String:
-	return "hp %d, %s%s" % [roundi(hp), reaction if reaction != &"" else &"idle",
+	return "hp %d, stance %d, %s%s" % [roundi(hp), roundi(stance), reaction if reaction != &"" else &"idle",
 		", hitstop" if hitstop > 0.0 else ""]
 
 
@@ -240,6 +293,11 @@ func _physics_process(delta: float) -> void:
 	if frozen:
 		hitstop -= delta
 		return
+	crit_open = maxf(crit_open - delta, 0.0)
+	_stance_idle += delta
+	if _stance_idle >= stance_regen_delay and stance < stance_max:
+		stance = minf(stance + stance_regen * delta, stance_max)
+		_update_label()
 	if reaction != &"" or not _steps.is_empty() or _step_len > 0.0:
 		_step_t += delta
 		if _step_t >= _step_len:
@@ -347,6 +405,8 @@ func _death_getup_step() -> Dictionary:
 
 func _refill() -> void:
 	hp = max_hp
+	stance = stance_max
+	crit_open = 0.0
 	hits = 0
 	last_damage = 0.0
 	_update_label()
@@ -371,7 +431,7 @@ func _next_step(blend: float) -> void:
 		if not anim_tree.has_animation(clip):
 			clip = flinch_front
 		reaction = clip
-		slots.play_action(clip, blend)
+		slots.play_action(clip, blend, step.get("speed", 1.0))
 	if step.has("on_start"):
 		(step.on_start as Callable).call()
 
@@ -393,7 +453,7 @@ func _flinch_for(dir: Vector3) -> StringName:
 func _update_label() -> void:
 	if label == null:
 		return
-	var text := "HP %d / %d" % [roundi(hp), roundi(max_hp)]
+	var text := "HP %d / %d   Stance %d" % [roundi(hp), roundi(max_hp), ceili(stance)]
 	if is_dead():
 		text += "\nDOWN"
 	elif last_damage > 0.0:

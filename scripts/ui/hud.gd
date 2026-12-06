@@ -63,7 +63,7 @@ func _on_draw() -> void:
 			callout = player.defense_log
 			alpha = 1.0 - age / CALLOUT_TIME
 			color = {"DEFLECT": Color(1, 0.95, 0.5), "BLOCK": Color(0.75, 0.85, 1),
-				"GUARD BREAK": Color(1, 0.5, 0.3)}.get(callout, Color.WHITE)
+				"GUARD BREAK": Color(1, 0.5, 0.3), "STANCE BREAK": Color(1, 0.8, 0.35)}.get(callout, Color.WHITE)
 	if callout != "":
 		color.a = alpha
 		var w := font.get_string_size(callout, HORIZONTAL_ALIGNMENT_LEFT, -1, CALLOUT_SIZE).x

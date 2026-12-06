@@ -91,8 +91,10 @@ func _process(_delta: float) -> void:
 		"  ACTIVE" if pg.is_active(player.clock) else "", player.combo_hits,
 		"  ESCAPE" if player.is_invulnerable() and player.current_action() != null
 			and player.current_action().id in Player.REACTIONS else "", player.dodges])
+	lines.append("charge %s   guard counter %s" % ["HOLDING" if player.charging else "-",
+		"OPEN (RT/F)" if player.guard_counter_open() else "-"])
 	lines.append("RB/LMB light   RT/F/Shift+LMB heavy   B/Space roll (tap) / sprint (hold)   R3/Q/MMB lock   flick / wheel: switch")
-	lines.append("LB/RMB guard (tap just before a hit: deflect)   X/R heal   F5 dummy attacks on/off")
+	lines.append("LB/RMB guard (tap just before a hit: deflect; RT/F right after a block: counter)   hold RT/F: charge heavy   X/R heal   F5 dummy attacks on/off")
 	lines.append("F1/View overlay   F2 slow-mo   F3 pause   . step   F4/Menu tuning   Esc: release mouse   Alt: walk")
 	_label.text = "\n".join(lines)
 

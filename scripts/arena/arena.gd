@@ -174,6 +174,7 @@ func _smoke() -> void:
 	var context := await _smoke_context(fails)
 	var lock := await _smoke_lock(fails)
 	var defense := await _smoke_defense(fails)
+	var charge := await _smoke_charge(fails)
 
 	# Walk (slowest tier, least momentum) up the stairs and the ramp: the top
 	# must be reachable without a lip blocking the capsule.
@@ -186,7 +187,7 @@ func _smoke() -> void:
 
 	if fails.is_empty():
 		print("SMOKE_OK arena run=%.2f sprint=%.2f skid=%.2f lean=%.2f stamina_after_sprint=%.0f arm=%.2f %s %s stairs_y=%.2f ramp_y=%.2f" % [
-			run, sprint, skid_speed, lean, drained, arm, roll, combat + " " + context + " " + lock + " " + defense,
+			run, sprint, skid_speed, lean, drained, arm, roll, combat + " " + context + " " + lock + " " + defense + " " + charge,
 			stairs_y, ramp_y])
 	else:
 		print("SMOKE_FAIL arena: " + "; ".join(fails))
@@ -325,16 +326,32 @@ func _smoke_combat(fails: PackedStringArray) -> String:
 		fails.append("chain: actions %s, dummy hits %d (want light_a/b/c, 3)" % [ids, dummy.hits])
 	var chain_hits := dummy.hits
 
-	# Heavy: stagger reaction, and hitstop freezes the player's clock and body.
+	# Heavy: a stagger on its feet (no knockdown).
 	await _reset(at, face)
 	dummy.reset()
 	player.stamina.value = player.stamina.max_value
-	_press(&"heavy")
+	await _press(&"heavy")
+	var stood := [false]
+	await _until(func() -> bool:
+		stood[0] = stood[0] or dummy.reaction == dummy.heavy_stagger
+		return dummy.hits > 0 and player.state == Player.State.LOCO, 3.0)
+	if not stood[0] or dummy.is_down():
+		fails.append("heavy: dummy staggered %s, down %s (want a stagger on its feet)" % [stood[0],
+			dummy.is_down()])
+	await _wait(0.6)
+
+	# Charged heavy: knockdown, and hitstop freezes the player's clock and body.
+	await _reset(at, face)
+	dummy.reset()
+	player.stamina.value = player.stamina.max_value
+	player.input_override = {"heavy": true}
 	var frozen_ok := false
 	var stop_seen := 0.0
 	var staggered := false
-	for i in 120:
+	for i in 150:
 		await get_tree().physics_frame
+		if player.is_action(&"heavy_charged"):
+			player.input_override = {}
 		if player.hitstop > 0.0 and not frozen_ok:
 			stop_seen = player.hitstop
 			var t0 := player.runner.t
@@ -343,7 +360,7 @@ func _smoke_combat(fails: PackedStringArray) -> String:
 		staggered = staggered or dummy.reaction == dummy.knockdown
 	await _shot("9_heavy")
 	if dummy.hits != 1 or not staggered or not frozen_ok:
-		fails.append("heavy: dummy hits %d, knocked down %s, hitstop %.3f froze clock %s" % [
+		fails.append("charged heavy: dummy hits %d, knocked down %s, hitstop %.3f froze clock %s" % [
 			dummy.hits, staggered, stop_seen, frozen_ok])
 	# Knocked down: it stays down, kips up, then is back to idle.
 	var got_up := false
@@ -361,9 +378,11 @@ func _smoke_combat(fails: PackedStringArray) -> String:
 	await _reset(at, face)
 	dummy.reset()
 	player.stamina.value = player.stamina.max_value
-	_press(&"heavy")
-	for i in 240:
+	player.input_override = {"heavy": true}
+	for i in 300:
 		await get_tree().physics_frame
+		if player.is_action(&"heavy_charged"):
+			player.input_override = {}
 		if dummy.reaction == dummy.knockdown_getup:
 			break
 	var poke := HitEvent.new()
@@ -921,6 +940,151 @@ func _hspeed() -> float:
 
 func _wait(seconds: float) -> void:
 	await get_tree().create_timer(seconds, true, true).timeout
+
+
+# --- charged heavy, guard counter, stance (Phase 8) --------------------------------
+
+## Tap heavy = heavy_a at its normal time; held = heavy_charged (45 damage,
+## 30 stance, ~1 s); released mid-charge = heavy_a, later. Block the
+## dummy's swing: a heavy in the counter window is guard_counter (30 stance);
+## a light there is a normal light. A hit that empties stance breaks it (stagger,
+## crit_open, refill); stance regenerates only after the delay.
+func _smoke_charge(fails: PackedStringArray) -> String:
+	var front := dummy.global_basis.z
+	front.y = 0.0
+	front = front.normalized()
+	var at := dummy.global_position + front * 1.3
+	var face := atan2(-front.x, -front.z)
+	var ids: Array[StringName] = []
+	var log_id := func(id: StringName) -> void: ids.append(id)
+	player.action_started.connect(log_id)
+	var out := PackedStringArray()
+	# [hold (s), want ids, want damage, min hit time, max hit time]
+	var cases := [
+		[0.03, [&"heavy_a"], 35.0, 0.45, 0.7],
+		[0.45, [&"heavy_a"], 35.0, 0.6, 1.0],
+		[1.3, [&"heavy_a", &"heavy_charged"], 45.0, 0.85, 1.2],
+	]
+	for c: Array in cases:
+		await _until(func() -> bool: return player.state == Player.State.LOCO, 3.0)
+		await _reset(at, face)
+		dummy.reset()
+		player.stamina.value = player.stamina.max_value
+		ids.clear()
+		player.input_override = {"move": Vector2.ZERO, "heavy": true}
+		var c0 := player.clock
+		var hit_t := [-1.0]
+		var react := [&""]
+		var hold: float = c[0]
+		await _until(func() -> bool:
+			if player.clock - c0 >= hold:
+				player.input_override = {"move": Vector2.ZERO}
+			if dummy.hits > 0 and hit_t[0] < 0.0:
+				hit_t[0] = player.clock - c0
+				react[0] = dummy.reaction
+			return hit_t[0] >= 0.0 and player.clock - c0 >= hold, 3.0)
+		player.input_override = {"move": Vector2.ZERO}
+		var stance_lost := dummy.stance_max - dummy.stance
+		var want_ids: Array = c[1]
+		var want_stance: float = player.action(want_ids[-1]).stance_damage
+		var want_react := dummy.knockdown if c[2] > 40.0 else dummy.heavy_stagger
+		if react[0] != want_react:
+			fails.append("heavy held %.2f s: dummy reaction %s (want %s)" % [hold, react[0], want_react])
+		if ids != want_ids or absf(dummy.last_damage - c[2]) > 0.01 or hit_t[0] < c[3] \
+				or hit_t[0] > c[4] or absf(stance_lost - want_stance) > 0.5:
+			fails.append("heavy held %.2f s: actions %s, damage %.0f at %.2f s, stance -%.0f (want %s, %.0f at %.2f..%.2f s, -%.0f)" % [
+				hold, ids, dummy.last_damage, hit_t[0], stance_lost, want_ids, c[2], c[3], c[4], want_stance])
+		out.append("heavy_%.2fs_hit=%.2fs" % [hold, hit_t[0]])
+		await _wait(0.2)
+	await _until(func() -> bool: return player.state == Player.State.LOCO, 3.0)
+
+	# Guard counter: block the dummy's light, then heavy.
+	var interval := dummy.attack_interval
+	dummy.attack_interval = 0.4
+	dummy.attacks_enabled = true
+	await _defense_setup(at, face, [&"dummy_light"])
+	var blocked := [false]
+	var on_hit := func(ev: HitEvent) -> void:
+		blocked[0] = blocked[0] or ev.result == HitEvent.Result.BLOCKED
+	player.hit_taken.connect(on_hit)
+	player.input_override = {"move": Vector2.ZERO, "guard": true}
+	await _until(func() -> bool: return blocked[0], 3.0)
+	player.hit_taken.disconnect(on_hit)
+	dummy.attacks_enabled = false
+	var open_after_block := player.guard_counter_open()
+	await _wait(0.1)  # past the block's hitstop
+	ids.clear()
+	var s0 := dummy.stance
+	player.input_override = {"move": Vector2.ZERO, "heavy": true}
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	player.input_override = {"move": Vector2.ZERO}
+	await _until(func() -> bool: return player.state == Player.State.LOCO, 3.0)
+	if not blocked[0] or not open_after_block or ids != [&"guard_counter"] \
+			or absf(s0 - dummy.stance - 30.0) > 0.5:
+		fails.append("guard counter: blocked %s, open %s, actions %s, stance %.0f → %.0f (want guard_counter, -30)" % [
+			blocked[0], open_after_block, ids, s0, dummy.stance])
+	# A light in the window is a normal light.
+	dummy.attacks_enabled = true
+	await _defense_setup(at, face, [&"dummy_light"])
+	blocked[0] = false
+	player.hit_taken.connect(on_hit)
+	player.input_override = {"move": Vector2.ZERO, "guard": true}
+	await _until(func() -> bool: return blocked[0], 3.0)
+	player.hit_taken.disconnect(on_hit)
+	dummy.attacks_enabled = false
+	await _wait(0.1)
+	ids.clear()
+	await _press(&"light")
+	await _until(func() -> bool: return player.state == Player.State.LOCO, 3.0)
+	if ids != [&"light_a"]:
+		fails.append("light in the counter window: %s (want light_a)" % [ids])
+	# The window closes: a heavy long after the block is a plain heavy_a.
+	dummy.attacks_enabled = true
+	await _defense_setup(at, face, [&"dummy_light"])
+	blocked[0] = false
+	player.hit_taken.connect(on_hit)
+	player.input_override = {"move": Vector2.ZERO, "guard": true}
+	await _until(func() -> bool: return blocked[0], 3.0)
+	player.hit_taken.disconnect(on_hit)
+	dummy.attacks_enabled = false
+	player.input_override = {"move": Vector2.ZERO}
+	await _wait(player.tuning.guard_counter_window + 0.1)
+	ids.clear()
+	await _press(&"heavy")
+	await _until(func() -> bool: return player.state == Player.State.LOCO, 3.0)
+	if ids != [&"heavy_a"]:
+		fails.append("heavy after the counter window: %s (want heavy_a)" % [ids])
+	dummy.attack_interval = interval
+
+	# Stance break.
+	await _reset(at, face)
+	dummy.reset()
+	player.stamina.value = player.stamina.max_value
+	dummy.stance = 4.0
+	await _press(&"light")
+	await _until(func() -> bool: return dummy.stance_breaks > 0, 1.5)
+	var broke_ok := dummy.reaction == dummy.stance_break_clip and dummy.is_crit_open() \
+			and absf(dummy.stance - dummy.stance_max) < 0.01 and player.defense_log == "STANCE BREAK"
+	await _wait(dummy.stance_break_time + 0.2)
+	if not broke_ok or dummy.is_crit_open() or dummy.reaction != &"":
+		fails.append("stance break: breaks %d, reaction %s, crit open %s, stance %.0f, callout %s; after %.1f s crit %s, reaction %s" % [
+			dummy.stance_breaks, dummy.reaction, broke_ok, dummy.stance, player.defense_log,
+			dummy.stance_break_time, dummy.is_crit_open(), dummy.reaction])
+	# Regen waits for the delay, then refills.
+	dummy.stance = 20.0
+	dummy._stance_idle = 0.0
+	await _wait(0.5)
+	var held := dummy.stance
+	dummy._stance_idle = dummy.stance_regen_delay
+	await _wait(0.5)
+	if absf(held - 20.0) > 0.01 or dummy.stance < 24.0:
+		fails.append("stance regen: %.1f after 0.5 s (want 20), %.1f after the delay (want ~26.5)" % [
+			held, dummy.stance])
+	dummy.reset()
+	player.action_started.disconnect(log_id)
+	player.input_override = {"move": Vector2.ZERO}
+	return " ".join(out)
 
 
 # --- defense (Phase 6) -----------------------------------------------------------

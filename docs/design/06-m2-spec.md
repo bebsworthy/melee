@@ -67,7 +67,7 @@ Built with these clips: the `Sword_Regular_*` swings differ from the light chain
 
 ## 2. Charged heavy and guard counter (Phase 8)
 
-**Charged heavy**
+**Charged heavy** (as built: no separate `heavy_charge` action; `heavy_a` itself has a `CHARGE` window, 0.3–0.42 s at 0.2×, and swaps to `heavy_charged` at its end; a full charge hits at 0.93 s)
 - R2 starts `heavy_charge`, a short windup: the start of `Sword_Heavy_C`. What happens next depends on when R2 is released:
   - before `charge_branch` (0.28 s): plays `heavy_a` unchanged, so a tapped heavy loses nothing.
   - between `charge_branch` and `charge_full` (0.8 s): resumes into `heavy_a`'s swing from the current pose.
@@ -83,17 +83,18 @@ Built with these clips: the `Sword_Regular_*` swings differ from the light chain
 **Guard counter**
 - A BLOCKED or DEFLECTED result opens `gc_window` on the player: 0.6 s (tune 0.5–0.8). This value is unsourced in Elden Ring; the report gives only a forum estimate of about 1 s.
   - **Ruling:** a deflect opens it too, as Elden Ring's just-guard branch does.
-- Inside the window, R2 plays `guard_counter`. R1 presses are **dropped**, not buffered, so mashing can't misfire.
+- Inside the window, R2 plays `guard_counter`. R1 presses are normal lights (dropping them, as first built, felt like a broken button in Playtest 7).
 - `guard_counter`: `ual2/Sword_Heavy_B` + `_Rec` at ×1.0, hit at ~0.40–0.45 s.
   - Damage 35 (= `heavy_a`), stance 30 (= charged), stamina 30 (= `heavy_a`).
   - Next R1 goes to `light_b`.
 
 **Stance on the dummy** (needed here so charged heavies and counters mean something):
-- `TrainingDummy.stance_max` 50.
+- `TrainingDummy.stance_max` 50 (built: 35 after Playtest 7; at 50 the 200-HP dummy usually died before its stance broke).
 - Regen 13/s after a delay of stance_max ÷ 13 (3.8 s).
 - At 0: stance break. It plays `Idle_Shield_Break` for `stance_break_time` (2.5 s) and sets `crit_open`.
 - Elden Ring range for normal enemies: 15–65 (report §4).
 - Stance damage per attack: light 5, heavy 10, charged heavy 30, guard counter 30, running light 5, rolling light 5.
+- Heavies stagger a standing enemy instead of knocking it down; only the charged heavy (`ActionData.knockdown`) knocks down (Playtest 7). Knocked-down enemies take no stance damage, so a knockdown on every heavy made stance irrelevant.
 
 **Tests**
 - Unit: a `ChargeRule` / `ActionRules` helper gives tap → `heavy_a`, release mid-window → `heavy_a` resumed, hold → `heavy_charged`. Guard-counter routing drops R1.

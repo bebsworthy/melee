@@ -16,3 +16,7 @@ var position := Vector3.ZERO
 ## Attacker → victim on the ground plane (world, normalized).
 var direction := Vector3.FORWARD
 var result := Result.HIT
+## Stance damage carried (the attack's stance_damage).
+var stance := 0.0
+## The victim's stance broke on this hit (set in take_hit).
+var stance_break := false

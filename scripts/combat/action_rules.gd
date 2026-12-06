@@ -13,6 +13,8 @@
 ## an ended action's links still apply (a press in its last frames chains), as
 ## do its context attacks if its ATTACK_CANCEL window runs to the end.
 ## Heal has no cancel: only from locomotion or once the action has ended.
+## `counter` (the guard-counter window after a block or deflect, in
+## locomotion): a heavy is guard_counter; a light is a normal light.
 class_name ActionRules
 extends RefCounted
 
@@ -20,6 +22,7 @@ const LIGHT_START := &"light_a"
 const HEAVY_START := &"heavy_a"
 const RUN_LIGHT := &"run_light"
 const RUN_HEAVY := &"run_heavy"
+const GUARD_COUNTER := &"guard_counter"
 
 
 ## `current`: the running or just-ended action (null in locomotion), `t` its
@@ -27,7 +30,7 @@ const RUN_HEAVY := &"run_heavy"
 ## sprinting (locomotion only). Returns the action id to start, or &"" if the
 ## press has to wait.
 static func pick(press: StringName, current: ActionData, t: float, ended := false,
-		sprint := false, chain_broken := false) -> StringName:
+		sprint := false, chain_broken := false, counter := false) -> StringName:
 	var free := current == null or ended
 	match press:
 		&"roll", &"backstep":
@@ -36,6 +39,8 @@ static func pick(press: StringName, current: ActionData, t: float, ended := fals
 		&"light", &"heavy":
 			var light := press == &"light"
 			var start := LIGHT_START if light else HEAVY_START
+			if free and counter and not light:
+				return GUARD_COUNTER
 			if free and sprint:
 				return RUN_LIGHT if light else RUN_HEAVY
 			if current != null and _context_open(current, t, ended):

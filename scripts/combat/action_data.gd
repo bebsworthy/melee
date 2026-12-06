@@ -18,12 +18,12 @@ enum Motion {
 }
 
 enum Win { IFRAMES, CANCEL_TO_ROLL, CANCEL_TO_MOVE, ROTATION_FREE, HITBOX, CHAIN, HYPERARMOR,
-	ATTACK_CANCEL }
+	ATTACK_CANCEL, CHARGE }
 
 enum Tier { LIGHT, HEAVY }
 
 const WINDOW_NAMES := ["iframes", "cancel_roll", "cancel_move", "rotation_free", "hitbox", "chain",
-	"hyperarmor", "attack_cancel"]
+	"hyperarmor", "attack_cancel", "charge"]
 
 @export var id := &""
 
@@ -76,6 +76,17 @@ const WINDOW_NAMES := ["iframes", "cancel_roll", "cancel_move", "rotation_free",
 @export_range(0.0, 150.0, 1.0) var block_stamina := 0.0
 ## Stance (poise) damage dealt; a target's stance breaks at 0 (Phase 8).
 @export_range(0.0, 100.0, 1.0) var stance_damage := 0.0
+## Knocks a standing enemy down (charged heavy). Other heavies stagger it,
+## so it stays on its feet and keeps taking stance damage.
+@export var knockdown := false
+
+@export_group("Charge")
+## Holding the attack button through the CHARGE window slows the action to
+## `charge_speed` (the windup stretches; hyperarmor). Reaching the window's
+## end still held swaps in `charge_to` (same clip and timing, more damage);
+## releasing earlier resumes this action from where it is. Empty = no charge.
+@export var charge_to := &""
+@export_range(0.05, 1.0, 0.05) var charge_speed := 0.2
 
 @export_group("Effect")
 ## Action time (s) the action's effect happens (heal: the drink lands). An
@@ -103,6 +114,9 @@ const WINDOW_NAMES := ["iframes", "cancel_roll", "cancel_move", "rotation_free",
 ## attacks); unlike CHAIN, from an action that isn't an attack.
 @export_range(0.0, 3.0, 0.01) var attack_cancel_start := 0.0
 @export_range(0.0, 3.0, 0.01) var attack_cancel_end := 0.0
+## Charge window (action time): see charge_to.
+@export_range(0.0, 3.0, 0.01) var charge_start := 0.0
+@export_range(0.0, 3.0, 0.01) var charge_end := 0.0
 
 
 ## Every ActionData in `dir` (data/actions/ by default), by id.

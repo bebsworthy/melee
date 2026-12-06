@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="ActionData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/action_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"heavy_charged"
+clip = &"ual2/Sword_Heavy_C"
+clip_rec = &"ual2/Sword_Heavy_C_Rec"
+speed = 0.85
+blend_in = 0.08
+blend_out = 0.25
+duration = 1.49
+stamina_cost = 45.0
+next_light = &"light_b"
+next_heavy = &"heavy_a"
+damage = 45.0
+tier = 1
+stance_damage = 30.0
+knockdown = true
+rotation_free_end = 0.25
+hitbox_start = 0.51
+hitbox_end = 0.73
+chain_start = 0.8
+chain_end = 1.49
+cancel_roll_start = 1.18
+cancel_roll_end = 1.49
+hyperarmor_start = 0.3
+hyperarmor_end = 0.73
