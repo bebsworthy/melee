@@ -80,11 +80,13 @@ func deflect(at: Vector3, dir: Vector3) -> void:
 	_burst(&"spark_deflect", at, -dir)
 	var s: Sprite3D = _take(_stars)
 	s.global_position = at
+	s.reset_physics_interpolation()
 	s.modulate = t.deflect_color
 	_play_anim({"node": s, "kind": "grow", "from": t.star_from, "to": t.star_to, "grow": t.star_grow,
 		"fade": t.star_fade})
 	var l: OmniLight3D = _lights[0] if not _lights[0].visible else _lights[1]
 	l.global_position = at
+	l.reset_physics_interpolation()
 	l.light_color = t.deflect_color
 	l.omni_range = t.light_range
 	_play_anim({"node": l, "kind": "light", "energy": t.light_energy, "time": t.light_time})
@@ -165,6 +167,7 @@ func _ring(at: Vector3, chest: bool, from: float, to: float, time: float, col: C
 			pick.append(r)
 	var s: Sprite3D = _take(pick)
 	s.global_position = at
+	s.reset_physics_interpolation()
 	s.modulate = col
 	_play_anim({"node": s, "kind": "ring", "from": from, "to": to, "time": time, "alpha": col.a})
 
@@ -218,6 +221,7 @@ func _burst(kind: StringName, at: Vector3, dir: Vector3) -> void:
 	_next[kind] = (i + 1) % list.size()
 	var p: CPUParticles3D = list[i]
 	p.global_position = at
+	p.reset_physics_interpolation()
 	p.direction = dir.normalized() if dir.length() > 0.01 else Vector3.UP
 	p.restart()
 	p.emitting = true

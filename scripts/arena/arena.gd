@@ -1857,6 +1857,22 @@ func _smoke_fx(fails: PackedStringArray) -> String:
 		fails.append("fx foley: %d steps standing, %d running 1.5 s, roll sounds %d" % [idle_steps, run_steps, rolled])
 	out.append("steps=%d roll=%d" % [run_steps, rolled])
 
+	# A pooled burst moved far from its last spot starts there, not smeared
+	# along the move by physics interpolation (dust trailing back to where
+	# that emitter last fired).
+	var pool: Array = vfx._bursts[&"dust_step"]
+	var far := Vector3(-12, 0, 12)
+	for i in pool.size():
+		vfx.dust(far, &"step")
+	await get_tree().physics_frame
+	var moved: CPUParticles3D = pool[vfx._next[&"dust_step"]]
+	vfx.dust(far + Vector3(10, 0, 0), &"step")
+	await get_tree().process_frame
+	var smear := moved.get_global_transform_interpolated().origin.distance_to(far + Vector3(10, 0, 0))
+	if smear > 0.01:
+		fails.append("fx pooled dust drawn %.2f m from where it was placed" % smear)
+	out.append("dust_smear=%.2f" % smear)
+
 	# Body falls happened earlier (knockdowns, backstabs, deaths).
 	var falls := 0
 	for d in [dummy, dummy2, dummy3, hollow]:

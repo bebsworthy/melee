@@ -94,6 +94,7 @@ func play(id: StringName, at: Vector3, own := false) -> int:
 	p.panning_strength = library.own_panning if own else 1.0
 	p.max_distance = e.max_distance
 	p.global_position = at
+	p.reset_physics_interpolation()
 	p.play()
 	counts[id] = counts.get(id, 0) + 1
 	recent.append({"frame": Engine.get_physics_frames(), "id": id})
