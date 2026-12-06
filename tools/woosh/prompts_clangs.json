@@ -1,0 +1,18 @@
+{
+ "clang_parry": {
+  "text": "two steel swords clashing, a single sharp metallic clang with ringing",
+  "tail": 0.5
+ },
+ "clang_single": {
+  "text": "one short metal on metal sword impact, a single clang",
+  "tail": 0.4
+ },
+ "clang_block": {
+  "text": "a sword blocked by a steel shield, a single heavy metallic impact",
+  "tail": 0.4
+ },
+ "clang_deflect": {
+  "text": "a sword deflected off another blade, one bright metallic ring",
+  "tail": 0.6
+ }
+}
