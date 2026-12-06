@@ -41,7 +41,8 @@ func _ready() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--dir="):
 			dir = a.trim_prefix("--dir=")
-	if DirAccess.dir_exists_absolute(dir):
+	var private := dir.begins_with(PrivateAssets.ROOT)
+	if PrivateAssets.dir_exists(dir) if private else DirAccess.dir_exists_absolute(dir):
 		for f in ResourceLoader.list_directory(dir):
 			if f.get_extension().to_lower() in ["fbx", "glb", "gltf"]:
 				_files.append(dir.path_join(f))

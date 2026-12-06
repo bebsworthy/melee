@@ -56,7 +56,7 @@ func silence() -> void:
 func _ready() -> void:
 	if library == null:
 		library = load(LIBRARY)
-	if overrides == null and ResourceLoader.exists(PRIVATE):
+	if overrides == null and PrivateAssets.exists(PRIVATE):
 		overrides = load(PRIVATE)
 	pool = VoicePool.new(library.voices)
 	for i in library.voices:

@@ -233,9 +233,15 @@ Spec with rules, starting values, clips and tests: [06-m2-spec.md](06-m2-spec.md
 ### M3 (Phases 13–16)
 Specced in [07-m3-spec.md](07-m3-spec.md): a public clone that runs, loadouts and stances (equip / unequip the shield with the d-pad, the stance follows), the shield in combat, and an elite knight that parries. Decisions to make first are listed at the end of the spec.
 
-### Phase 13 — A runnable public build
+### Phase 13 — A runnable public build ✅ done 2026-12-06
 - CC0 sword and shield models for every character; the RetroFleshed sword is removed. `WeaponData` (model, grip, blade or shield markers); `CharacterModel` attaches weapons from data; grip refit and hit timings rechecked; a root README.
 - **Check:** the full suite passes with `--no-private` (every private asset treated as missing).
+- *Built (2026-12-06):*
+  - **Models.** Our own sword and shield, built in code (`tools/make_sword.gd`, `tools/make_shield.gd`, shared helpers in `tools/mesh_kit.gd`). The sword copies the RetroFleshed sword's measurements, axes and sockets, so the grip fit and every hit timing are unchanged. The shield is a 0.56 × 0.72 m heater with a forearm strap and grip on the back (not on a character yet).
+  - **`WeaponData`** (`data/weapons/arming_sword.tres`, `heater_shield.tres`): id, type, hand, model, the mesh node holding the sockets, grip transform, back slot (for Phase 14). `CharacterModel.right_weapon` / `left_weapon` say what each character holds at start; `equip(w, hand)` swaps a hand (null empties it), attaching to `RightHand` / a `LeftHand` bone attachment made on first use. `model.sword` / `model.shield` are the held models.
+  - **Private assets are optional.** `PrivateAssets` (`exists`, `dir_exists`) guards every read of `assets/_private/` (the sound overrides, the mocap takes); `MELEE_NO_PRIVATE=1` hides the folder. `tools/run_tests.sh --no-private` runs the suite that way.
+  - **README** at the root: what it is, how to run, controls, tests, licence.
+  - **Tests:** `character_model_test.gd` (the sword in the right hand with its 0.66 m blade; equip and unequip the shield on the left).
 
 ### Phase 14 — Loadouts and stances
 - `Loadout` (slots per hand), `StanceData` chosen by what each hand holds: idle, a left-arm layer over locomotion, guard clip and values, actions. Two stances: `sword_shield` (today's look plus the shield) and `sword` (a new sword-alone idle, the free arm swinging).

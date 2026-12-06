@@ -1,5 +1,5 @@
 ## The visual character: the UAL mannequin (the body the clips were authored on),
-## with the sword on the right hand. Animation mixers (AnimationPlayer /
+## with its weapons (`WeaponData`, attached to the hand bones by `equip`). Animation mixers (AnimationPlayer /
 ## AnimationTree) live outside and point their root_node at `Body`.
 class_name CharacterModel
 extends Node3D
@@ -20,8 +20,54 @@ const ROOT_MOTION_TRACK := ^"Armature/Skeleton3D:root"
 
 @onready var body: Node3D = $Body
 @onready var skeleton: Skeleton3D = $Body/Armature/Skeleton3D
-@onready var sword: Node3D = $Body/Armature/Skeleton3D/RightHand/Sword
+## Held at start (null: empty hand).
+@export var right_weapon: WeaponData = preload("res://data/weapons/arming_sword.tres")
+@export var left_weapon: WeaponData
+## The right-hand weapon's model (null without one) and the left hand's.
+var sword: Node3D
+var shield: Node3D
 @onready var hand_grip: HandGripModifier = $Body/Armature/Skeleton3D/HandGrip
+var _hands := {}
+
+
+func _ready() -> void:
+	equip(right_weapon, WeaponData.Hand.RIGHT)
+	equip(left_weapon, WeaponData.Hand.LEFT)
+
+
+## Puts `w` in `hand` (replacing what was there); null empties the hand.
+func equip(w: WeaponData, hand: WeaponData.Hand) -> void:
+	var right := hand == WeaponData.Hand.RIGHT
+	var old: Node3D = sword if right else shield
+	if old != null:
+		old.queue_free()
+	var m: Node3D = null
+	if w != null:
+		m = w.scene.instantiate()
+		m.name = String(w.id)
+		m.transform = w.grip
+		_hand(w.hand_bone()).add_child(m)
+	if right:
+		right_weapon = w
+		sword = m
+	else:
+		left_weapon = w
+		shield = m
+
+
+## The BoneAttachment3D of a hand bone (RightHand is in the scene; others are
+## made on first use).
+func _hand(bone: StringName) -> BoneAttachment3D:
+	if _hands.has(bone):
+		return _hands[bone]
+	var a := skeleton.get_node_or_null(^"RightHand") as BoneAttachment3D if bone == &"hand_r" else null
+	if a == null:
+		a = BoneAttachment3D.new()
+		a.name = "LeftHand" if bone == &"hand_l" else String(bone)
+		a.bone_name = bone
+		skeleton.add_child(a)
+	_hands[bone] = a
+	return a
 
 
 ## Adds the UAL libraries to a mixer and wires it to this model.
@@ -67,7 +113,7 @@ func weapon_line(blade_samples := 4) -> PackedVector3Array:
 		var i := skeleton.find_bone(bone)
 		if i >= 0:
 			out.append(skeleton.global_transform * skeleton.get_bone_global_pose(i).origin)
-	var s := sword.get_node("Sword")
+	var s := sword.get_node(right_weapon.node)
 	var grip := (s.get_node("Socket_Grip") as Node3D).global_position
 	var tip := (s.get_node("Socket_Tip") as Node3D).global_position
 	for k in blade_samples:
@@ -77,7 +123,7 @@ func weapon_line(blade_samples := 4) -> PackedVector3Array:
 
 ## Blade edge line in world space (for hit sweeps and debug drawing).
 func blade_segment() -> PackedVector3Array:
-	var s := sword.get_node("Sword")
+	var s := sword.get_node(right_weapon.node)
 	return PackedVector3Array([
 		(s.get_node("Socket_Edge_Start") as Node3D).global_position,
 		(s.get_node("Socket_Edge_End") as Node3D).global_position,

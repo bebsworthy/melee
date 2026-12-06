@@ -7,7 +7,14 @@
 #   4. fails on any SCRIPT ERROR / Parse Error / ERROR line in any log
 #   5. fails if gdUnit4 ran fewer test cases than `func test_` definitions in tests/
 # Usage: tools/run_tests.sh            (GODOT env var overrides the binary)
+#        tools/run_tests.sh --no-private   (as a fresh public clone: every
+#                                            assets/_private/ file counts as missing)
 set -uo pipefail
+NO_PRIVATE=""
+if [[ "${1:-}" == "--no-private" ]]; then
+  export MELEE_NO_PRIVATE=1
+  NO_PRIVATE=", no private assets"
+fi
 cd "$(dirname "$0")/.."
 
 GODOT="${GODOT:-$(command -v godot)}"
@@ -77,7 +84,7 @@ fi
 
 echo
 if [ $fail -eq 0 ]; then
-  green "ALL CHECKS PASSED ($ran/$expected test cases, ${#SMOKE_SCENES[@]} smoke scene(s))"
+  green "ALL CHECKS PASSED ($ran/$expected test cases, ${#SMOKE_SCENES[@]} smoke scene(s)$NO_PRIVATE)"
 else
   red "CHECKS FAILED — logs in $LOGS/"
 fi
