@@ -11,7 +11,7 @@ set -uo pipefail
 cd "$(dirname "$0")/.."
 
 GODOT="${GODOT:-$(command -v godot)}"
-TIMEOUT="${TIMEOUT:-180}"
+TIMEOUT="${TIMEOUT:-300}"
 LOGS=".test-logs"
 SMOKE_SCENES=(
   "res://scenes/debug/controller_test.tscn"

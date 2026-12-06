@@ -1,0 +1,158 @@
+extends GdUnitTestSuite
+
+const B := HollowRules.Band
+
+var d := HollowAIData.new()
+
+
+func before() -> void:
+	d.acts = [_act(&"light", 40, 10, 0), _act(&"heavy", 15, 25, 0, 6.0), _act(&"approach", 0, 0, 85)]
+
+
+func _act(id: StringName, c: float, m: float, f: float, cd := 0.0) -> HollowAct:
+	var a := HollowAct.new()
+	a.id = id
+	a.weight_close = c
+	a.weight_mid = m
+	a.weight_far = f
+	a.cooldown = cd
+	return a
+
+
+func test_bands() -> void:
+	assert_int(HollowRules.band(1.5, d)).is_equal(B.CLOSE)
+	assert_int(HollowRules.band(3.0, d)).is_equal(B.MID)
+	assert_int(HollowRules.band(8.0, d)).is_equal(B.FAR)
+	assert_int(HollowRules.band(13.0, d)).is_equal(B.OUT)
+
+
+func test_band_weights_pick_the_act() -> void:
+	var w := HollowRules.weights(d.acts, B.CLOSE, {}, [])
+	assert_array(Array(w)).is_equal([40.0, 15.0, 0.0])
+	# Rolls map onto the cumulative weights (40 / 55).
+	assert_int(HollowRules.pick(w, 0.0)).is_equal(0)
+	assert_int(HollowRules.pick(w, 0.72)).is_equal(0)
+	assert_int(HollowRules.pick(w, 0.73)).is_equal(1)
+	assert_int(HollowRules.pick(w, 1.0)).is_equal(1)
+	# Far: only the approach.
+	assert_int(HollowRules.pick(HollowRules.weights(d.acts, B.FAR, {}, []), 0.5)).is_equal(2)
+
+
+func test_seeded_picks_follow_the_weights() -> void:
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 42
+	var w := HollowRules.weights(d.acts, B.MID, {}, [])  # light 10, heavy 25
+	var heavy := 0
+	for i in 1000:
+		if HollowRules.pick(w, rng.randf()) == 1:
+			heavy += 1
+	assert_int(heavy).is_between(660, 760)  # 25 / 35 = 71%
+
+
+func test_cooldowns_zero_the_weight_then_expire() -> void:
+	var cd := {&"heavy": 6.0}
+	assert_float(HollowRules.weights(d.acts, B.MID, cd, [])[1]).is_equal(0.0)
+	HollowRules.tick_cooldowns(cd, 5.9)
+	assert_float(HollowRules.weights(d.acts, B.MID, cd, [])[1]).is_equal(0.0)
+	HollowRules.tick_cooldowns(cd, 0.2)
+	assert_bool(cd.has(&"heavy")).is_false()
+	assert_float(HollowRules.weights(d.acts, B.MID, cd, [])[1]).is_equal(25.0)
+
+
+func test_never_three_times_in_a_row() -> void:
+	assert_float(HollowRules.weights(d.acts, B.CLOSE, {}, [&"light"])[0]).is_equal(40.0)
+	assert_float(HollowRules.weights(d.acts, B.CLOSE, {}, [&"heavy", &"light", &"light"])[0]).is_equal(0.0)
+	assert_float(HollowRules.weights(d.acts, B.CLOSE, {}, [&"light", &"light", &"heavy"])[0]).is_equal(40.0)
+	# Nothing left: no pick.
+	var none := HollowRules.weights(d.acts, B.OUT, {}, [])
+	assert_int(HollowRules.pick(none, 0.5)).is_equal(-1)
+
+
+func test_mods_scale_an_act() -> void:
+	var w := HollowRules.weights(d.acts, B.CLOSE, {}, [], {&"heavy": 2.0})
+	assert_float(w[1]).is_equal(30.0)
+
+
+func test_interrupts() -> void:
+	# Heal within 5 m at 60%.
+	assert_str(HollowRules.interrupt(&"heal", 4.0, d, 0.59)).is_equal("punish")
+	assert_str(HollowRules.interrupt(&"heal", 4.0, d, 0.61)).is_equal("")
+	assert_str(HollowRules.interrupt(&"heal", 5.5, d, 0.0)).is_equal("")
+	# Whiff within 2.5 m at 40%.
+	assert_str(HollowRules.interrupt(&"whiff", 2.0, d, 0.39)).is_equal("counter")
+	assert_str(HollowRules.interrupt(&"whiff", 2.6, d, 0.0)).is_equal("")
+	# An attack starting within 3 m: guard at 25%.
+	assert_str(HollowRules.interrupt(&"attack_start", 2.9, d, 0.24)).is_equal("guard")
+	assert_str(HollowRules.interrupt(&"attack_start", 2.9, d, 0.26)).is_equal("")
+	assert_str(HollowRules.interrupt(&"noise", 1.0, d, 0.0)).is_equal("")
+
+
+func test_sight_cone() -> void:
+	var o := Vector3.ZERO
+	var f := Vector3(0, 0, 1)
+	assert_bool(HollowRules.in_cone(o, f, Vector3(0, 0, 10), 18.0, 110.0)).is_true()
+	assert_bool(HollowRules.in_cone(o, f, Vector3(0, 0, 19), 18.0, 110.0)).is_false()
+	# 54° off its nose is in a 110° cone, 56° isn't.
+	assert_bool(HollowRules.in_cone(o, f, Vector3(sin(deg_to_rad(54)), 0, cos(deg_to_rad(54))) * 5, 18.0, 110.0)).is_true()
+	assert_bool(HollowRules.in_cone(o, f, Vector3(sin(deg_to_rad(56)), 0, cos(deg_to_rad(56))) * 5, 18.0, 110.0)).is_false()
+	assert_bool(HollowRules.in_cone(o, f, Vector3(0, 0, -5), 18.0, 110.0)).is_false()
+
+
+func test_leash() -> void:
+	assert_bool(HollowRules.leash(20.0, 10.0, d)).is_false()
+	assert_bool(HollowRules.leash(26.0, 10.0, d)).is_true()  # past 25 m, player not close
+	assert_bool(HollowRules.leash(26.0, 5.0, d)).is_false()  # player within 6 m
+	assert_bool(HollowRules.leash(41.0, 1.0, d)).is_true()  # past 40 m: always
+
+
+func test_attack_tokens() -> void:
+	AttackTokens.reset()
+	var a := RefCounted.new()
+	var b := RefCounted.new()
+	assert_bool(AttackTokens.take(a)).is_true()
+	assert_bool(AttackTokens.take(a)).is_true()
+	assert_bool(AttackTokens.take(b)).is_false()
+	AttackTokens.give(a)
+	assert_bool(AttackTokens.take(b)).is_true()
+	AttackTokens.reset()
+
+
+func test_steer_skips_the_waypoint_under_its_feet() -> void:
+	# The path starts where the body was at the last repath, raised 0.6 m:
+	# just behind it now. It must keep heading on (+x), not back.
+	var path := PackedVector3Array([Vector3(0, 0.6, 0), Vector3(5, 0.6, 0), Vector3(5, 0.6, 5)])
+	assert_vector(HollowRules.steer(Vector3(0.7, 0, 0), path, 0.6)).is_equal_approx(Vector2(1, 0), Vector2(0.001, 0.001))
+	assert_vector(HollowRules.steer(Vector3(0.0, 0, 0), path, 0.6)).is_equal_approx(Vector2(1, 0), Vector2(0.001, 0.001))
+	# Past the corner's reach: on to the last waypoint.
+	assert_vector(HollowRules.steer(Vector3(4.8, 0, 0.1), path, 0.6)).is_equal_approx(Vector2(0, 1), Vector2(0.05, 0.05))
+	# Nothing far enough: zero.
+	assert_vector(HollowRules.steer(Vector3(5, 0, 4.8), path, 0.6)).is_equal(Vector2.ZERO)
+	assert_vector(HollowRules.steer(Vector3.ZERO, PackedVector3Array(), 0.6)).is_equal(Vector2.ZERO)
+
+
+func test_sight_rate() -> void:
+	var o := Vector3.ZERO
+	var f := Vector3(0, 0, 1)
+	# Sharp cone: 0.3 s right in front, 1.5 s at 20 m.
+	assert_float(HollowRules.sight_rate(o, f, Vector3(0, 0, 0.0), d)).is_equal_approx(1.0 / 0.3, 0.01)
+	assert_float(HollowRules.sight_rate(o, f, Vector3(0, 0, 20), d)).is_equal_approx(1.0 / 1.5, 0.01)
+	assert_float(HollowRules.sight_rate(o, f, Vector3(0, 0, 21), d)).is_equal(0.0)
+	# 60° off: side vision only (3× slower), and only within 10 m.
+	var side := Vector3(sin(deg_to_rad(60)), 0, cos(deg_to_rad(60)))
+	var t5 := lerpf(0.3, 1.5, 5.0 / 20.0)
+	assert_float(HollowRules.sight_rate(o, f, side * 5, d)).is_equal_approx(1.0 / (t5 * 3.0), 0.01)
+	assert_float(HollowRules.sight_rate(o, f, side * 11, d)).is_equal(0.0)
+	# Behind: nothing.
+	assert_float(HollowRules.sight_rate(o, f, Vector3(0, 0, -2), d)).is_equal(0.0)
+
+
+func test_hear_rate() -> void:
+	assert_float(HollowRules.hear_rate(&"walk", 2.0, d)).is_equal(0.4)
+	assert_float(HollowRules.hear_rate(&"walk", 3.0, d)).is_equal(0.0)
+	assert_float(HollowRules.hear_rate(&"jog", 5.5, d)).is_equal(1.2)
+	assert_float(HollowRules.hear_rate(&"jog", 6.5, d)).is_equal(0.0)
+	assert_float(HollowRules.hear_rate(&"sprint", 11.0, d)).is_equal(1.2)
+	assert_float(HollowRules.hear_rate(&"action", 9.0, d)).is_equal(1.2)
+	assert_float(HollowRules.hear_rate(&"", 0.5, d)).is_equal(0.0)
+	# Walking up behind to backstab range (2.5 → 1.5 m at 1.5 m/s): under half.
+	assert_float(HollowRules.hear_rate(&"walk", 2.0, d) * (1.0 / 1.5)).is_less(d.suspicious_at)

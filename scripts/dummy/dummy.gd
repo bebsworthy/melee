@@ -159,7 +159,7 @@ func _ready() -> void:
 	model.sword.visible = false
 	# Grey, so it doesn't read as a second player.
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = Color(0.55, 0.58, 0.62)
+	mat.albedo_color = _body_color()
 	mat.roughness = 0.8
 	for m in model.find_children("*", "MeshInstance3D", true, false):
 		if not model.sword.is_ancestor_of(m):
@@ -169,13 +169,63 @@ func _ready() -> void:
 	actions = ActionData.load_dir()
 	model.sword.visible = attacks_enabled
 	_attack_timer = attack_interval
-	slots = AnimSlots.new(anim_tree)
-	slots.set_locomotion(idle_clip, 0.0)
+	slots = _make_slots()
 	add_to_group(&"lockable")
 	_chest = model.skeleton.find_bone(&"spine_03")
 	hp = max_hp
 	stance = stance_max
 	_update_label()
+
+
+# --- hooks (Hollow overrides these) ---------------------------------------------
+
+func _body_color() -> Color:
+	return Color(0.55, 0.58, 0.62)
+
+
+func _make_slots() -> AnimSlots:
+	var s := AnimSlots.new(anim_tree)
+	s.set_locomotion(idle_clip, 0.0)
+	return s
+
+
+## Decides what to do this tick (before the body moves). None for the dummy.
+func _brain(_delta: float) -> void:
+	pass
+
+
+## Horizontal velocity when no swing runs (the dummy stands still).
+func _locomote(_delta: float) -> Vector3:
+	return Vector3.ZERO
+
+
+## Animation parameters before the tree advances (locomotion blends).
+func _animate(_delta: float) -> void:
+	pass
+
+
+## A hit it takes without reacting (damage and a jolt only): hyperarmor,
+## unless the hit kills or breaks the stance.
+func _shrugs_off(ev: HitEvent, broke: bool) -> bool:
+	return not broke and runner.is_open(ActionData.Win.HYPERARMOR) and hp - ev.damage > 0.0
+
+
+## Turning toward the target during a swing: while its rotation is free.
+func _track(delta: float) -> void:
+	if runner.is_open(ActionData.Win.ROTATION_FREE) and _target_ok():
+		_turn_to_target(delta)
+
+
+## The last step after dying: the dummy gets up where it lies with full HP
+## (`face_down`: a backstab left it on its face).
+func _death_end_step(face_down: bool) -> Dictionary:
+	if face_down:
+		var up := _crit_getup_step(backstab_getup, backstab_getup_speed)
+		up["align"] = backstab_fall
+		up["blend"] = 0.35
+		up["on_start"] = _crit_end_refilled
+		return up
+	return _death_getup_step()
 
 
 func is_dead() -> bool:
@@ -244,8 +294,12 @@ func crit_hit(ev: HitEvent) -> void:
 	if crit_kind == CritRules.Kind.RIPOSTE:
 		stance = stance_max
 		if dead:
-			var up := _death_getup_step()
-			up["on_start"] = _crit_end_refilled
+			var up := _death_end_step(false)
+			var refill: Callable = up.get("on_start", Callable())
+			up["on_start"] = func() -> void:
+				_crit_end()
+				if refill.is_valid():
+					refill.call()
 			_play_steps([{"clip": knockdown, "time": _len(knockdown) + respawn_time}, up], 0.08)
 		else:
 			_play_steps([{"clip": knockdown, "time": _len(knockdown) + down_time},
@@ -255,7 +309,7 @@ func crit_hit(ev: HitEvent) -> void:
 		up["align"] = backstab_fall
 		up["blend"] = 0.35
 		if dead:
-			up["on_start"] = _crit_end_refilled
+			up = _death_end_step(true)
 		_play_steps([{"clip": backstab_fall, "speed": backstab_fall_speed,
 			"time": _len(backstab_fall) / backstab_fall_speed + (respawn_time if dead else backstab_down_time)},
 			up], 0.08)
@@ -293,7 +347,7 @@ func take_hit(ev: HitEvent) -> void:
 	var broke := _take_stance(ev.stance)
 	# Hyperarmor: damage and a jolt, the swing goes on (unless it kills or
 	# breaks the stance).
-	if not broke and runner.is_open(ActionData.Win.HYPERARMOR) and hp - ev.damage > 0.0:
+	if _shrugs_off(ev, broke):
 		jolt.kick(ev.direction, jolt_light)
 		hits += 1
 		last_damage = ev.damage
@@ -320,9 +374,9 @@ func take_hit(ev: HitEvent) -> void:
 	hp = maxf(hp - ev.damage, 0.0)
 	if is_dead():
 		if lying:
-			_play_steps([{"clip": &"", "time": respawn_time}, _death_getup_step()])
+			_play_steps([{"clip": &"", "time": respawn_time}, _death_end_step(false)])
 		else:
-			_play_steps([{"clip": death, "time": _len(death) + respawn_time}, _death_getup_step()],
+			_play_steps([{"clip": death, "time": _len(death) + respawn_time}, _death_end_step(false)],
 					0.1)
 	elif lying:
 		pass
@@ -396,8 +450,9 @@ func reset() -> void:
 func _physics_process(delta: float) -> void:
 	var frozen := hitstop > 0.0
 	var hv := Vector3.ZERO
-	if not frozen and runner.is_running():
-		hv = _step_attack(delta)
+	if not frozen:
+		_brain(delta)
+		hv = _step_attack(delta) if runner.is_running() else _locomote(delta)
 	if not frozen and _slide_left > 0.0:
 		var dt := minf(delta, _slide_left)
 		_slide_left -= dt
@@ -426,6 +481,7 @@ func _physics_process(delta: float) -> void:
 			_next_step(step_blend)
 	elif not runner.is_running():
 		_idle_attack(delta)
+	_animate(delta)
 	anim_tree.advance(delta)
 	_update_sweep()
 
@@ -476,8 +532,7 @@ func _turn_to_target(delta: float) -> void:
 ## One tick of the running swing; returns the horizontal root-motion velocity.
 func _step_attack(delta: float) -> Vector3:
 	var a := runner.action
-	if runner.is_open(ActionData.Win.ROTATION_FREE) and _target_ok():
-		_turn_to_target(delta)
+	_track(delta)
 	var rm := runner.step(delta)
 	if runner.rec_started:
 		slots.play_action(a.clip_rec, 0.05, a.speed)

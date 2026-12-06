@@ -1,9 +1,10 @@
-[gd_scene load_steps=14 format=3]
+[gd_scene load_steps=15 format=3]
 
 [ext_resource type="Script" path="res://scripts/arena/arena.gd" id="1_arena"]
 [ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="2_player"]
 [ext_resource type="PackedScene" path="res://scenes/camera/camera_rig.tscn" id="3_rig"]
 [ext_resource type="PackedScene" path="res://scenes/dummy/dummy.tscn" id="4_dummy"]
+[ext_resource type="PackedScene" path="res://scenes/enemy/hollow.tscn" id="5_hollow"]
 [ext_resource type="Material" path="res://assets/materials/greybox_floor.tres" id="m_floor"]
 [ext_resource type="Material" path="res://assets/materials/greybox_wall.tres" id="m_wall"]
 [ext_resource type="Material" path="res://assets/materials/greybox_prop.tres" id="m_prop"]
@@ -265,3 +266,6 @@ transform = Transform3D(-0.8944, 0, 0.4472, 0, 1, 0, -0.4472, 0, -0.8944, 3.5, 0
 
 [node name="Dummy3" parent="." instance=ExtResource("4_dummy")]
 transform = Transform3D(-0.7071, 0, 0.7071, 0, 1, 0, -0.7071, 0, -0.7071, 9, 0, 9)
+
+[node name="Hollow" parent="." instance=ExtResource("5_hollow")]
+transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -22)

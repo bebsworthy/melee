@@ -88,6 +88,14 @@ const WINDOW_NAMES := ["iframes", "cancel_roll", "cancel_move", "rotation_free",
 @export var charge_to := &""
 @export_range(0.05, 1.0, 0.05) var charge_speed := 0.2
 
+@export_group("Tracking (enemies)")
+## Enemy swings turn toward their target fast while ROTATION_FREE is open (the
+## opening pose), then at `track_speed` deg/s (the signal) until `track_until`,
+## and not at all after: from the active frames through recovery, which is
+## what lets a roll dodge and exposes the back. 0 = no slow tracking.
+@export_range(0.0, 3.0, 0.01) var track_until := 0.0
+@export_range(0.0, 720.0, 5.0) var track_speed := 0.0
+
 @export_group("Effect")
 ## Action time (s) the action's effect happens (heal: the drink lands). An
 ## action interrupted before then has no effect.

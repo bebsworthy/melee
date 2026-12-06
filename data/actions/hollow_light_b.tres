@@ -1,0 +1,23 @@
+[gd_resource type="Resource" script_class="ActionData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/action_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"hollow_light_b"
+clip = &"ual2/Sword_Regular_B"
+clip_rec = &"ual2/Sword_Regular_B_Rec"
+speed = 0.6
+blend_in = 0.1
+blend_out = 0.3
+duration = 1.4
+face_input = false
+damage = 12.0
+block_stamina = 25.0
+track_until = 0.38
+track_speed = 100.0
+rotation_free_end = 0.12
+hitbox_start = 0.38
+hitbox_end = 0.5
+chain_start = 0.75
+chain_end = 1.0

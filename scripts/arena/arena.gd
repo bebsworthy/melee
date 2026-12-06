@@ -19,6 +19,7 @@ extends Node3D
 @onready var dummy: TrainingDummy = $Dummy
 @onready var dummy2: TrainingDummy = $Dummy2
 @onready var dummy3: TrainingDummy = $Dummy3
+@onready var hollow: Hollow = $Hollow
 
 var overlay: DebugOverlay
 var panel: TuningPanel
@@ -49,13 +50,25 @@ func _ready() -> void:
 	# The right-hand dummy swings back (F5 toggles); scripted runs start it off.
 	var scripted := "--smoke" in OS.get_cmdline_user_args() or "--hitgrid" in OS.get_cmdline_user_args()
 	dummy.attacks_enabled = not scripted
+	# The hollow (Phase 10) fights on the navmesh baked from the level. Scripted
+	# runs take it out of the scene until their hollow section.
+	_bake_navmesh()
+	hollow.set_target(player)
+	hollow.hit_landed.connect(feedback.play)
+	overlay.hollow = hollow
+	if scripted:
+		hollow.active = false
+		remove_child(hollow)
 	hud = Hud.new()
 	hud.player = player
 	hud.dummy = dummy
 	add_child(hud)
 	var ids := player.actions.keys()
 	ids.sort()
-	panel.resources = [player.tuning, player.crit, rig.tuning, feedback.tuning]
+	panel.resources = [player.tuning, player.crit, rig.tuning, feedback.tuning, hollow.ai_data,
+		hollow.body_tuning]
+	for act in hollow.ai_data.acts:
+		panel.resources.append(act)
 	for id in ids:
 		panel.resources.append(player.actions[id])
 	add_child(panel)
@@ -77,12 +90,40 @@ func _on_panel_opened(open: bool) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"debug_dummy_attack"):
 		dummy.attacks_enabled = not dummy.attacks_enabled
+	if event.is_action_pressed(&"debug_hollow_act") and hollow.is_inside_tree():
+		# F6: the hollow's next decision is this act (cycles through the table).
+		var acts := hollow.ai_data.acts
+		var i := acts.find(hollow.ai_data.act(hollow.ai.forced))
+		hollow.ai.forced = acts[(i + 1) % acts.size()].id
 	if event.is_action_pressed(&"release_mouse"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseButton and event.pressed and not panel.is_open \
 			and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		get_viewport().set_input_as_handled()
+
+
+## Navmesh for the hollow, baked once from the level's static colliders
+## (the CSG greybox) at start.
+func _bake_navmesh() -> void:
+	var nm := NavigationMesh.new()
+	nm.geometry_parsed_geometry_type = NavigationMesh.PARSED_GEOMETRY_BOTH
+	nm.geometry_collision_mask = 1
+	nm.geometry_source_geometry_mode = NavigationMesh.SOURCE_GEOMETRY_GROUPS_WITH_CHILDREN
+	nm.geometry_source_group_name = &"nav_source"
+	nm.cell_size = 0.25
+	nm.cell_height = 0.25
+	nm.agent_radius = 0.5
+	nm.agent_height = 2.0
+	nm.agent_max_climb = 0.25
+	nm.agent_max_slope = 40.0
+	$Geometry.add_to_group(&"nav_source")
+	var region := NavigationRegion3D.new()
+	region.name = "Navigation"
+	region.navigation_mesh = nm
+	add_child(region)
+	# Deferred: the CSG shapes build their meshes after entering the tree.
+	region.bake_navigation_mesh.call_deferred(false)
 
 
 # --- headless smoke -------------------------------------------------------------
@@ -176,6 +217,7 @@ func _smoke() -> void:
 	var defense := await _smoke_defense(fails)
 	var charge := await _smoke_charge(fails)
 	var crit := await _smoke_crit(fails)
+	var hol := await _smoke_hollow(fails)
 
 	# Walk (slowest tier, least momentum) up the stairs and the ramp: the top
 	# must be reachable without a lip blocking the capsule.
@@ -188,7 +230,7 @@ func _smoke() -> void:
 
 	if fails.is_empty():
 		print("SMOKE_OK arena run=%.2f sprint=%.2f skid=%.2f lean=%.2f stamina_after_sprint=%.0f arm=%.2f %s %s stairs_y=%.2f ramp_y=%.2f" % [
-			run, sprint, skid_speed, lean, drained, arm, roll, combat + " " + context + " " + lock + " " + defense + " " + charge + " " + crit,
+			run, sprint, skid_speed, lean, drained, arm, roll, combat + " " + context + " " + lock + " " + defense + " " + charge + " " + crit + " " + hol,
 			stairs_y, ramp_y])
 	else:
 		print("SMOKE_FAIL arena: " + "; ".join(fails))
@@ -1501,3 +1543,173 @@ func _dummy_front() -> Vector3:
 	var f := dummy.global_basis.z
 	f.y = 0.0
 	return f.normalized()
+
+
+# --- the hollow (Phase 10) ------------------------------------------------------------
+
+## The hollow aggroes at 15 m and approaches, swings within 4 s at close
+## range, punishes a heal within 5 m, opens a riposte when its swing is
+## deflected, and walks home when leashed.
+func _smoke_hollow(fails: PackedStringArray) -> String:
+	var d := hollow.ai_data
+	var out := PackedStringArray()
+	add_child(hollow)
+	hollow.active = true
+	hollow.ai.rng.seed = 7
+	var home := hollow.home.origin
+	var hdist := func() -> float: return _flat_dist(hollow)
+
+	# 1. Aggro at 15 m (in its sight cone, facing it), then it comes at you.
+	await _hollow_reset(home + Vector3(0, 0, 15))
+	var aggro := await _until(func() -> bool: return hollow.ai.state == HollowAI.State.BATTLE, 2.0)
+	var d0: float = hdist.call()
+	await _wait(1.5)
+	var d1: float = hdist.call()
+	await _shot("10a_hollow_approach")
+	if not aggro or d1 > d0 - 1.0:
+		fails.append("hollow aggro at 15 m: state %s, distance %.1f → %.1f m" % [hollow.ai.state_name(), d0, d1])
+	out.append("hollow_aggro=%.1fm approach=%.1fm" % [d0, d0 - d1])
+
+	# 2. At close range it swings within 4 s.
+	await _hollow_reset(home + Vector3(0, 0, 1.8), true)
+	var s0 := hollow.ai.swings
+	var t0 := Time.get_ticks_msec()
+	var swung := await _until(func() -> bool: return hollow.ai.swings > s0, 4.0)
+	var first := (Time.get_ticks_msec() - t0) / 1000.0
+	await _until(func() -> bool: return hollow.runner.is_open(ActionData.Win.HITBOX), 2.0)
+	await _shot("10b_hollow_swing")
+	if not swung:
+		fails.append("hollow at 1.8 m: no swing in 4 s (state %s, goals %s)" % [hollow.ai.state_name(), hollow.ai.goals])
+	out.append("hollow_first_swing=%.1fs" % first)
+
+	# 3. A heal within 5 m is punished (chance 1 for the test).
+	var chance := d.heal_punish_chance
+	d.heal_punish_chance = 1.0
+	await _hollow_reset(home + Vector3(0, 0, 3.5), true)
+	await _until(func() -> bool: return not hollow.is_attacking(), 3.0)
+	var p0: int = hollow.ai.interrupts.get(&"punish", 0)
+	s0 = hollow.ai.swings
+	player.flasks = player.tuning.flask_count
+	await _press(&"heal")
+	var punished := await _until(func() -> bool: return hollow.ai.swings > s0, 2.5)
+	d.heal_punish_chance = chance
+	if hollow.ai.interrupts.get(&"punish", 0) != p0 + 1 or not punished:
+		fails.append("hollow heal punish: interrupts %s, swung %s" % [hollow.ai.interrupts, punished])
+	out.append("heal_punish=%s" % punished)
+
+	# 4. Deflect its light → riposte.
+	await _hollow_reset(home + Vector3(0, 0, 1.6), true)
+	var light: ActionData = hollow.actions[&"hollow_light"]
+	await _until(func() -> bool: return not hollow.is_attacking(), 3.0)
+	hollow.ai.goals.clear()
+	hollow.ai.forced = &"light"
+	await _until(func() -> bool: return hollow.runner.is_running() and hollow.runner.action.id == &"hollow_light" \
+			and hollow.runner.t >= light.hitbox_start - 0.08, 3.0)
+	player.input_override = {"move": Vector2.ZERO, "guard": true}
+	var opened := await _until(func() -> bool: return hollow.is_crit_open(), 1.0)
+	player.input_override = {"move": Vector2.ZERO}
+	await _wait(0.1)
+	var hp0 := hollow.hp
+	var ids: Array[StringName] = []
+	var log_id := func(id: StringName) -> void: ids.append(id)
+	player.action_started.connect(log_id)
+	await _press(&"light")
+	await _until(func() -> bool: return hollow.crits_taken > 0, 2.0)
+	await _shot("10c_hollow_riposte")
+	player.action_started.disconnect(log_id)
+	var dealt := hp0 - hollow.hp
+	if not opened or ids.is_empty() or ids[0] != &"riposte" or absf(dealt - 95.0) > 0.5:
+		fails.append("hollow deflect → riposte: opened %s, actions %s, damage %.1f" % [opened, ids, dealt])
+	out.append("hollow_riposte=%.0f" % dealt)
+	await _until(func() -> bool: return not hollow.crit_lock, 5.0)
+
+	# 5. Leashed (short leash for the test): it walks home.
+	var la := d.leash_always
+	var lf := d.leash_fight
+	d.leash_always = 5.0
+	d.leash_fight = 4.0
+	await _hollow_reset(home + Vector3(0, 0, 9), false)
+	hollow.ai.on_hit()
+	var left := await _until(func() -> bool: return hollow.ai.state == HollowAI.State.RETURN, 8.0)
+	var far := _flat(hollow.global_position - home).length()
+	# Out of sight behind it, so it doesn't come back for you.
+	await _reset(home + Vector3(0, 0, -7), PI)
+	var h0 := hollow.ai.homecomings
+	var back := await _until(func() -> bool: return hollow.ai.homecomings > h0, 10.0)
+	d.leash_always = la
+	d.leash_fight = lf
+	if not left or not back:
+		fails.append("hollow leash: left %s (%.1f m from home), back %s, state %s" % [left, far, back,
+			hollow.ai.state_name()])
+	out.append("hollow_leash=%.1fm home=%s" % [far, back])
+
+	# 6. Following the navmesh (player 20 m away, round the corner of the
+	# ramp): it heads on, never turning back and forth over a stale waypoint.
+	await _hollow_reset(home + Vector3(-18, 0, 17), true)
+	var flips := 0
+	var prev_yaw := hollow.rotation.y
+	var prev_dy := 0.0
+	var gap0 := _flat_dist(hollow)
+	for i in int(2.5 * Engine.physics_ticks_per_second):
+		await get_tree().physics_frame
+		var dy := angle_difference(prev_yaw, hollow.rotation.y)
+		prev_yaw = hollow.rotation.y
+		if absf(dy) > deg_to_rad(0.3) and absf(prev_dy) > deg_to_rad(0.3) and signf(dy) != signf(prev_dy):
+			flips += 1
+		prev_dy = dy
+	var closed := gap0 - _flat_dist(hollow)
+	if flips > 2 or closed < 5.0:
+		fails.append("hollow nav path: %d turn reversals in 2.5 s, closed %.1f m" % [flips, closed])
+	out.append("hollow_path_flips=%d closed=%.1fm" % [flips, closed])
+
+	# 7. Stealth: standing still right behind it, it doesn't notice; a
+	# backstab starts the fight and it gets up turned toward you (no chain).
+	await _hollow_reset(home + Vector3(0, 0, -1.4))
+	await _wait(1.0)
+	var unaware := hollow.ai.state == HollowAI.State.IDLE
+	var c0 := hollow.crits_taken
+	await _press(&"light")
+	var stabbed := await _until(func() -> bool: return hollow.crits_taken > c0, 2.0)
+	var fighting := hollow.ai.state == HollowAI.State.BATTLE
+	await _until(func() -> bool: return not hollow.crit_lock and hollow.reaction == &"", 8.0)
+	await _wait(0.6)
+	var to_p := player.global_position - hollow.global_position
+	var facing := rad_to_deg(absf(angle_difference(hollow.rotation.y, atan2(to_p.x, to_p.z))))
+	if not unaware or not stabbed or not fighting or facing > 45.0:
+		fails.append("hollow stealth: unaware %s (%s, aware %.2f), backstab %s, fighting %s, facing %.0f°" % [
+			unaware, hollow.ai.state_name(), hollow.ai.awareness, stabbed, fighting, facing])
+	out.append("hollow_backstab_aggro=%s facing=%.0f°" % [fighting, facing])
+
+	# 8. Jogging up behind it is heard before you reach it.
+	await _hollow_reset(home + Vector3(0, 0, -8))
+	player.input_override = {"move": Vector2(0, -1)}
+	var heard := await _until(func() -> bool: return hollow.ai.state == HollowAI.State.BATTLE, 3.0)
+	var heard_at := _flat_dist(hollow)
+	player.input_override = {"move": Vector2.ZERO}
+	if not heard or heard_at < 2.0:
+		fails.append("hollow hearing: jogging up from behind, noticed %s at %.1f m (%s)" % [heard, heard_at,
+			hollow.ai.sensed])
+	out.append("hollow_heard_jog=%.1fm" % heard_at)
+
+	hollow.active = false
+	hollow._respawn_home()
+	player.hp = player.tuning.hp_max
+	return " ".join(out)
+
+
+## Hollow at home (idle, full HP); the player at `at` facing it. `battle`:
+## it starts fighting at once.
+func _hollow_reset(at: Vector3, battle := false) -> void:
+	hollow._respawn_home()
+	player.hp = player.tuning.hp_max
+	var to := hollow.home.origin - at
+	await _defense_setup(at, atan2(to.x, to.z), [])
+	# Again: it may have noticed the player where the last test left them.
+	hollow._respawn_home()
+	if battle:
+		hollow.ai.on_hit()
+
+
+func _flat(v: Vector3) -> Vector3:
+	return Vector3(v.x, 0.0, v.z)
+

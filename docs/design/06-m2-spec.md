@@ -229,6 +229,8 @@ One sword enemy, `scenes/enemy/hollow.tscn`, built the FromSoftware way: distanc
 
 **Playtest 9:** "Is the hollow readable and fair, and does it punish greed?"
 
+*Built:* as specced, with these choices: poise damage is the hit's damage (a player light, 12, doesn't flinch it alone; two do); the AttackTokens "autoload" is a static class; the hollow extends `TrainingDummy` (shared reactions, criticals, stance); its punish and counter use the light up close and the lunge from further out. See the plan's Phase 10 notes for clips and timings.
+
 ## 5. SFX/VFX pass (Phase 11)
 
 Code by **outcome**, fire on the hit-detection tick, and never flash the body (report §5).

@@ -1,0 +1,61 @@
+[gd_resource type="Resource" script_class="HollowAIData" load_steps=9 format=3]
+
+[ext_resource type="Script" path="res://scripts/enemy/hollow_ai_data.gd" id="1_data"]
+[ext_resource type="Script" path="res://scripts/enemy/hollow_act.gd" id="2_act"]
+
+[sub_resource type="Resource" id="act_light"]
+script = ExtResource("2_act")
+id = &"light"
+actions = Array[StringName]([&"hollow_light"])
+weight_close = 40.0
+weight_mid = 10.0
+reach = 1.9
+
+[sub_resource type="Resource" id="act_combo"]
+script = ExtResource("2_act")
+id = &"combo"
+actions = Array[StringName]([&"hollow_light", &"hollow_light_b"])
+extra = &"hollow_light_c"
+extra_chance = 0.3
+weight_close = 30.0
+cooldown = 4.0
+reach = 1.9
+
+[sub_resource type="Resource" id="act_heavy"]
+script = ExtResource("2_act")
+id = &"heavy"
+actions = Array[StringName]([&"hollow_heavy"])
+alt = &"hollow_heavy_delay"
+alt_chance = 0.22
+weight_close = 15.0
+weight_mid = 25.0
+cooldown = 6.0
+reach = 2.6
+
+[sub_resource type="Resource" id="act_lunge"]
+script = ExtResource("2_act")
+id = &"lunge"
+actions = Array[StringName]([&"hollow_lunge"])
+weight_mid = 35.0
+weight_far = 15.0
+cooldown = 5.0
+reach = 5.0
+
+[sub_resource type="Resource" id="act_strafe"]
+script = ExtResource("2_act")
+id = &"strafe"
+kind = 1
+weight_close = 15.0
+weight_mid = 30.0
+reach = 2.0
+
+[sub_resource type="Resource" id="act_approach"]
+script = ExtResource("2_act")
+id = &"approach"
+kind = 2
+weight_far = 85.0
+reach = 2.0
+
+[resource]
+script = ExtResource("1_data")
+acts = Array[ExtResource("2_act")]([SubResource("act_light"), SubResource("act_combo"), SubResource("act_heavy"), SubResource("act_lunge"), SubResource("act_strafe"), SubResource("act_approach")])

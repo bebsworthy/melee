@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ActionData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/action_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"hollow_lunge"
+clip = &"ual1/Sword_Attack"
+speed = 0.7
+blend_in = 0.12
+blend_out = 0.35
+duration = 1.9
+distance = 2.5
+face_input = false
+damage = 22.0
+block_stamina = 35.0
+track_until = 0.57
+track_speed = 120.0
+rotation_free_end = 0.25
+hitbox_start = 0.57
+hitbox_end = 0.7

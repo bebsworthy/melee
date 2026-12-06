@@ -8,6 +8,7 @@ const FONT_SIZE := 22
 
 var player: Player
 var rig: CameraRig
+var hollow: Hollow
 
 var _label: Label
 var _stamina_bar: StaminaBar
@@ -36,6 +37,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(_delta: float) -> void:
+	if hollow != null:
+		hollow.gizmos = visible
 	if not visible or player == null:
 		return
 	var s := player.stamina
@@ -94,8 +97,10 @@ func _process(_delta: float) -> void:
 	lines.append("charge %s   guard counter %s" % ["HOLDING" if player.charging else "-",
 		"OPEN (RT/F)" if player.guard_counter_open() else "-"])
 	lines.append(player.crit_readout())
+	if hollow != null and hollow.is_inside_tree():
+		lines.append_array(hollow.ai.readout())
 	lines.append("RB/LMB light   RT/F/Shift+LMB heavy   B/Space roll (tap) / sprint (hold)   R3/Q/MMB lock   flick / wheel: switch")
-	lines.append("LB/RMB guard (tap just before a hit: deflect; RT/F right after a block: counter)   hold RT/F: charge heavy   X/R heal   F5 dummy attacks on/off")
+	lines.append("LB/RMB guard (tap just before a hit: deflect; RT/F right after a block: counter)   hold RT/F: charge heavy   X/R heal   F5 dummy attacks on/off   F6 hollow: force next act")
 	lines.append("RB/LMB on a staggered target in front: riposte; behind an enemy: backstab")
 	lines.append("F1/View overlay   F2 slow-mo   F3 pause   . step   F4/Menu tuning   Esc: release mouse   Alt: walk")
 	_label.text = "\n".join(lines)
