@@ -75,6 +75,10 @@ func _ready() -> void:
 		Sfx.main.library, hollow.ai_data, hollow.body_tuning]
 	for e in Sfx.main.library.events:
 		panel.resources.append(e)
+	if Sfx.main.overrides != null:
+		panel.resources.append(Sfx.main.overrides)
+		for e in Sfx.main.overrides.events:
+			panel.resources.append(e)
 	for act in hollow.ai_data.acts:
 		panel.resources.append(act)
 	for id in ids:
@@ -1807,7 +1811,7 @@ func _smoke_fx(fails: PackedStringArray) -> String:
 			ok += 1
 		await _wait(0.05)
 		await _shot("11_fx_%s" % c[3])
-	out.append("fx_outcomes=%d/%d" % [ok, cases.size()])
+	out.append("fx_outcomes=%d/%d%s" % [ok, cases.size(), " (private takes)" if sfx.overrides != null else ""])
 	await _wait(0.4)
 
 	# A light in the air: one whoosh, a trail while it swings.
@@ -1867,7 +1871,7 @@ func _smoke_fx(fails: PackedStringArray) -> String:
 		feedback.play(ev)
 		peak_voices = maxi(peak_voices, sfx.pool.count())
 		await get_tree().physics_frame
-	if peak_voices > sfx.library.voices or sfx.pool.count(&"hit_flesh") > sfx.library.event(&"hit_flesh").max_voices:
+	if peak_voices > sfx.library.voices or sfx.pool.count(&"hit_flesh") > sfx.event(&"hit_flesh").max_voices:
 		fails.append("fx burst: %d voices (cap %d)" % [peak_voices, sfx.library.voices])
 	out.append("burst_voices=%d/%d dropped=%d" % [peak_voices, sfx.library.voices, sfx.dropped])
 	return " ".join(out)

@@ -8,10 +8,16 @@ extends Node3D
 static var main: Sfx
 
 const LIBRARY := "res://data/audio/sfx_library.tres"
+## Private takes (git-ignored, prototype only, e.g. AI-generated clangs): an
+## SfxLibrary whose events replace the library's events of the same id, used
+## only when the file exists (a fresh clone plays the library's takes).
+const PRIVATE := "res://assets/_private/sfx/sfx_private.tres"
 
 ## Loaded in _ready (a preload here keeps every take loaded wherever the
 ## script is parsed, the editor's import included).
 @export var library: SfxLibrary
+## The private overrides, if PRIVATE exists.
+var overrides: SfxLibrary
 var pool: VoicePool
 var players: Array[AudioStreamPlayer3D] = []
 ## Plays per event id, sounds dropped (pool full) and the last plays
@@ -50,6 +56,8 @@ func silence() -> void:
 func _ready() -> void:
 	if library == null:
 		library = load(LIBRARY)
+	if overrides == null and ResourceLoader.exists(PRIVATE):
+		overrides = load(PRIVATE)
 	pool = VoicePool.new(library.voices)
 	for i in library.voices:
 		var p := AudioStreamPlayer3D.new()
@@ -67,7 +75,7 @@ static func emit(id: StringName, at: Vector3, own := false) -> void:
 func play(id: StringName, at: Vector3, own := false) -> int:
 	if muted:
 		return -1
-	var e := library.event(id)
+	var e := event(id)
 	if e == null or e.streams.is_empty():
 		push_warning("Sfx: no takes for '%s'" % id)
 		return -1
@@ -97,6 +105,16 @@ func play(id: StringName, at: Vector3, own := false) -> int:
 	for l in e.layers:
 		play(l, at, own)
 	return i
+
+
+## The event `id` plays: the private override if there is one, else the
+## library's.
+func event(id: StringName) -> SfxEvent:
+	if overrides != null:
+		var o := overrides.event(id)
+		if o != null:
+			return o
+	return library.event(id)
 
 
 ## Stops voice `i` if it still plays one of `ids` (a whoosh cut by a hit).

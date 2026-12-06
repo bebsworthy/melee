@@ -104,7 +104,7 @@ func _swing(a: ActionData, runner: ActionRunner, frozen: bool, delta: float) -> 
 	if not attack or _whoosh_done or Sfx.main == null:
 		return
 	var id := &"swing_heavy" if a.tier == ActionData.Tier.HEAVY else &"swing"
-	var e := Sfx.main.library.event(id)
+	var e := Sfx.main.event(id)
 	if e == null:
 		return
 	var peak := a.hitbox_start + PEAK_AT * (a.hitbox_end - a.hitbox_start)
