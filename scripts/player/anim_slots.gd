@@ -71,6 +71,7 @@ func add_layer(name: String, clip: StringName, filters: Array) -> void:
 	blend.filter_enabled = true
 	for f in filters:
 		blend.set_filter_path(f, true)
+	blend.set_meta(&"filters", filters)
 	_root.add_node(name, blend)
 	_root.disconnect_node("output", 0)
 	_root.connect_node(name, 0, _out)
@@ -79,6 +80,25 @@ func add_layer(name: String, clip: StringName, filters: Array) -> void:
 	_out = name
 	tree.set("parameters/%s_hold/scale" % name, 0.0)
 	tree.set("parameters/%s/blend_amount" % name, 0.0)
+
+
+## Changes a layer's clip.
+func set_layer_clip(name: String, clip: StringName) -> void:
+	(_root.get_node(name + "_anim") as AnimationNodeAnimation).animation = clip
+
+
+## Replaces a layer's bone filter (track paths, as in add_layer).
+func set_layer_filters(name: String, filters: Array) -> void:
+	var blend := _root.get_node(name) as AnimationNodeBlend2
+	for f in blend.get_meta(&"filters", []):
+		blend.set_filter_path(f, false)
+	for f in filters:
+		blend.set_filter_path(f, true)
+	blend.set_meta(&"filters", filters)
+
+
+func layer_clip(name: String) -> StringName:
+	return (_root.get_node(name + "_anim") as AnimationNodeAnimation).animation
 
 
 ## Layer weight (0..1) and the clip time it shows.

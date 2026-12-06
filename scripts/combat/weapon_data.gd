@@ -14,8 +14,13 @@ enum Hand { RIGHT, LEFT }
 @export var scene: PackedScene
 ## The mesh node inside `scene` that holds the Socket_* markers.
 @export var node := ^"Sword"
-## The model's transform in its hand bone's space (the sword's is fitted to
-## the fist with `anim_viewer.tscn -- --grip=...`).
+## The bone it attaches to when held; empty = the hand's bone. The shield is
+## strapped to the forearm (lowerarm_l), so a bending wrist can't push the
+## arm through it.
+@export var bone := &""
+## The model's transform in that bone's space (the sword's is fitted to the
+## fist with `anim_viewer.tscn -- --grip=...`, the shield's to the forearm
+## with `--shield-grip`).
 @export var grip := Transform3D.IDENTITY
 ## Where it sits when worn on the back (Phase 14), in `back_bone`'s space.
 @export var back_bone := &"spine_03"
@@ -23,4 +28,6 @@ enum Hand { RIGHT, LEFT }
 
 
 func hand_bone() -> StringName:
+	if bone != &"":
+		return bone
 	return &"hand_r" if hand == Hand.RIGHT else &"hand_l"

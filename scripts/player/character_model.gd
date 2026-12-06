@@ -15,6 +15,10 @@ const CUSTOM_CLIPS: Array[AnimationLibrary] = [
 	preload("res://assets/animations/UAL1_Jog_LeanR_Soft_RM.glb"),
 ]
 static var _custom_lib: AnimationLibrary
+## Clips mirrored left ↔ right at load (ClipMirror), as "mirror/<name>": the
+## left hand's weapon swaps reach over the left shoulder.
+const MIRRORED := {&"Sword_Exit": &"ual1/Sword_Exit", &"Sword_Enter": &"ual1/Sword_Enter"}
+static var _mirror_lib: AnimationLibrary
 
 const ROOT_MOTION_TRACK := ^"Armature/Skeleton3D:root"
 
@@ -26,8 +30,10 @@ const ROOT_MOTION_TRACK := ^"Armature/Skeleton3D:root"
 ## The right-hand weapon's model (null without one) and the left hand's.
 var sword: Node3D
 var shield: Node3D
+## Models worn on the body (not in a hand: the shield on the back), by id.
+var worn := {}
 @onready var hand_grip: HandGripModifier = $Body/Armature/Skeleton3D/HandGrip
-var _hands := {}
+var _bones := {}
 
 
 func _ready() -> void:
@@ -46,7 +52,7 @@ func equip(w: WeaponData, hand: WeaponData.Hand) -> void:
 		m = w.scene.instantiate()
 		m.name = String(w.id)
 		m.transform = w.grip
-		_hand(w.hand_bone()).add_child(m)
+		_attach(w.hand_bone()).add_child(m)
 	if right:
 		right_weapon = w
 		sword = m
@@ -55,18 +61,34 @@ func equip(w: WeaponData, hand: WeaponData.Hand) -> void:
 		shield = m
 
 
-## The BoneAttachment3D of a hand bone (RightHand is in the scene; others are
-## made on first use).
-func _hand(bone: StringName) -> BoneAttachment3D:
-	if _hands.has(bone):
-		return _hands[bone]
+## Wears `w` on the body at its back slot (`back_bone`, `back`), or takes it
+## off (`on` false). Null does nothing.
+func wear(w: WeaponData, on := true) -> void:
+	if w == null:
+		return
+	if worn.has(w.id):
+		(worn[w.id] as Node3D).queue_free()
+		worn.erase(w.id)
+	if on:
+		var m: Node3D = w.scene.instantiate()
+		m.name = "%s_worn" % w.id
+		m.transform = w.back
+		_attach(w.back_bone).add_child(m)
+		worn[w.id] = m
+
+
+## The BoneAttachment3D of a bone (RightHand is in the scene; others are made
+## on first use).
+func _attach(bone: StringName) -> BoneAttachment3D:
+	if _bones.has(bone):
+		return _bones[bone]
 	var a := skeleton.get_node_or_null(^"RightHand") as BoneAttachment3D if bone == &"hand_r" else null
 	if a == null:
 		a = BoneAttachment3D.new()
 		a.name = "LeftHand" if bone == &"hand_l" else String(bone)
 		a.bone_name = bone
 		skeleton.add_child(a)
-	_hands[bone] = a
+	_bones[bone] = a
 	return a
 
 
@@ -79,6 +101,8 @@ func setup_mixer(mixer: AnimationMixer) -> void:
 		mixer.add_animation_library(&"ual2", LIB_UAL2)
 	if not mixer.has_animation_library(&"custom"):
 		mixer.add_animation_library(&"custom", custom_library())
+	if not mixer.has_animation_library(&"mirror"):
+		mixer.add_animation_library(&"mirror", mirror_library(mixer))
 	mixer.root_node = mixer.get_path_to(body)
 	mixer.root_motion_track = ROOT_MOTION_TRACK
 
@@ -91,6 +115,16 @@ static func custom_library() -> AnimationLibrary:
 			for clip in lib.get_animation_list():
 				_custom_lib.add_animation(clip, lib.get_animation(clip))
 	return _custom_lib
+
+
+## The "mirror" library: MIRRORED built once on this rig and shared. `mixer`
+## supplies the source clips.
+func mirror_library(mixer: AnimationMixer) -> AnimationLibrary:
+	if _mirror_lib == null:
+		_mirror_lib = AnimationLibrary.new()
+		for name: StringName in MIRRORED:
+			_mirror_lib.add_animation(name, ClipMirror.mirror(mixer.get_animation(MIRRORED[name]), skeleton))
+	return _mirror_lib
 
 
 ## Ground speed (m/s) a root-motion clip was authored at: root travel / length.

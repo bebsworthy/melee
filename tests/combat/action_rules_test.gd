@@ -124,3 +124,10 @@ func test_guard_counter_window_routes_heavy_only() -> void:
 	# Even while sprinting (the counter wins), and rolls are unaffected.
 	assert_str(ActionRules.pick(&"heavy", null, 0.0, false, true, false, true)).is_equal("guard_counter")
 	assert_str(ActionRules.pick(&"roll", null, 0.0, false, false, false, true)).is_equal("roll")
+
+
+func test_swaps_wait_for_the_action_to_end() -> void:
+	var light: ActionData = load("res://data/actions/light_a.tres")
+	assert_str(String(ActionRules.pick(&"swap_left", null, 0.0))).is_equal("swap_left")
+	assert_str(String(ActionRules.pick(&"swap_right", light, 0.2))).is_equal("")
+	assert_str(String(ActionRules.pick(&"swap_left", light, light.duration, true))).is_equal("swap_left")

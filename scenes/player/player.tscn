@@ -1,10 +1,11 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/player/player.gd" id="1_player"]
 [ext_resource type="PackedScene" path="res://scenes/player/character_model.tscn" id="2_model"]
 [ext_resource type="Resource" path="res://data/tuning/player_tuning.tres" id="3_tuning"]
 [ext_resource type="Resource" path="res://data/tuning/crit_tuning.tres" id="5_crit"]
 [ext_resource type="Script" path="res://scripts/combat/hurtbox.gd" id="4_hurtbox"]
+[ext_resource type="Resource" path="res://data/loadouts/player.tres" id="6_loadout"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.3
@@ -21,6 +22,7 @@ floor_snap_length = 0.3
 script = ExtResource("1_player")
 tuning = ExtResource("3_tuning")
 crit = ExtResource("5_crit")
+loadout = ExtResource("6_loadout")
 
 [node name="Collision" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)

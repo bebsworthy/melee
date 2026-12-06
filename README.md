@@ -11,6 +11,7 @@ It is a prototype: a greybox arena, a mannequin, training dummies and one enemy.
   - a light chain and a heavy, with a charged version;
   - running, rolling and backstep attacks;
   - hitstop and hit reactions.
+- **Loadouts and stances:** sword and shield, or the sword alone. The d-pad swaps the shield to your back and out again, and the stance follows: its own idle, guard and arm pose.
 - **Defence:**
   - roll and backstep with i-frames, and stamina;
   - a guard, and a perfect guard (a deflect) that opens a guard counter;
@@ -43,6 +44,8 @@ The first run imports the assets, which takes a minute.
 | Guard counter | RT right after a block or deflect | F |
 | Lock on / switch target | R3 / flick the right stick | Q or middle mouse / mouse wheel |
 | Heal | X | R |
+| Shield in hand ↔ on your back | d-pad left | Left arrow |
+| Right-hand weapon (one for now) | d-pad right | Right arrow |
 | Riposte / backstab | RB on a staggered enemy in front / behind an enemy | left mouse |
 
 Debug keys:

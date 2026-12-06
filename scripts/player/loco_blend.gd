@@ -16,6 +16,10 @@ extends RefCounted
 ## Path of `node` in the AnimationTree's parameters.
 var param := "parameters/loco"
 var node := AnimationNodeBlendSpace2D.new()
+## The stance whose idle sits at the origin (set before build; default
+## sword_shield) and that idle point (IdleMix: the Player cross-fades it).
+var stance: StanceData
+var idle: AnimationNodeBlendTree
 ## Shared step phase, 0..1.
 var phase := 0.0
 ## Moving points: {name, clip, len, offset, speed}.
@@ -28,6 +32,8 @@ var _cycles := PackedFloat32Array()
 ## (Re)builds the blend space from the tuning's clips and speeds. `sk` supplies
 ## the rest pose for the foot-phase analysis.
 func build(tuning: PlayerTuning, mixer: AnimationMixer, sk: Skeleton3D) -> void:
+	if stance == null:
+		stance = StanceData.load_id("sword_shield")
 	while node.get_blend_point_count() > 0:
 		node.remove_blend_point(0)
 	_points.clear()
@@ -36,8 +42,7 @@ func build(tuning: PlayerTuning, mixer: AnimationMixer, sk: Skeleton3D) -> void:
 	node.min_space = Vector2(-1.0, 0.0)
 	node.max_space = Vector2(1.0, tuning.sprint_speed)
 	node.sync = false  # every moving clip is seeked explicitly each tick
-	var idle := AnimationNodeAnimation.new()
-	idle.animation = tuning.idle_clip
+	idle = IdleMix.make(stance, mixer)
 	node.add_blend_point(idle, Vector2.ZERO, -1, &"idle")
 	for p in [[&"walk", tuning.walk_clip, 0.0, tuning.walk_speed],
 			[&"run", tuning.run_clip, 0.0, tuning.run_speed],

@@ -12,3 +12,4 @@ duration = 1.0
 motion = 1
 brake_decel = 10.0
 face_input = false
+arm_hold = 0.0

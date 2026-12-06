@@ -89,14 +89,7 @@ extends Resource
 
 @export_group("Defense")
 @export_range(10.0, 1000.0, 5.0) var hp_max := 100.0
-## Guard (hold): blocks hits from within this arc in front (deg, total).
-@export_range(30.0, 360.0, 5.0) var guard_arc := 140.0
-## Stamina regen multiplier while guarding.
-@export_range(0.0, 1.0, 0.05) var guard_regen_scale := 0.2
-## Share of a blocked hit's damage the guard stops (the rest is chip damage).
-@export_range(0.0, 1.0, 0.05) var block_absorb := 0.7
-## Push back on a block (m/s, braked at the flinch rate).
-@export_range(0.0, 6.0, 0.1) var block_push := 1.6
+## The guard's arc, absorb, push and regen are the stance's (data/stances/).
 ## Perfect guard (deflect): a hit within `window` s of the guard press is
 ## deflected (no damage, no stamina, the attacker staggers). Each press within
 ## `spam_reset` s of the last shrinks the window by `spam_step`, to `floor`.
@@ -119,7 +112,7 @@ extends Resource
 @export_range(0.5, 15.0, 0.5) var respawn_time := 4.0
 
 @export_group("Animation")
-@export var idle_clip := &"ual2/Idle_Shield"
+## The idle and the guard pose are the stance's (data/stances/).
 @export var walk_clip := &"ual1/Walk"
 ## Softened jog (half the bounce, 1.75 m steps; see 05-ual-source-catalog.md).
 @export var run_clip := &"custom/Jog_Fwd_Soft"
@@ -139,17 +132,9 @@ extends Resource
 @export var lock_jog_clips: Array[StringName] = [&"custom/Jog_Fwd_Soft", &"ual1/Jog_Fwd_L",
 	&"ual1/Jog_Left", &"ual1/Jog_Bwd_L", &"ual1/Jog_Bwd", &"ual1/Jog_Bwd_R", &"ual1/Jog_Right",
 	&"ual1/Jog_Fwd_R"]
-## Guard pose: `guard_clip` held at `guard_hold_time` (clip time) on the
-## upper body (spine_02 up), raised by playing the clip from `guard_raise_from`
-## at `guard_raise_speed`. A block knocks it to `guard_recoil_time` and it
-## plays back to the hold.
-@export var guard_clip := &"ual2/Sword_Block"
-@export_range(0.0, 1.2, 0.01) var guard_hold_time := 0.22
-@export_range(0.0, 1.2, 0.01) var guard_raise_from := 0.0
-@export_range(0.0, 1.2, 0.01) var guard_recoil_time := 0.4
-@export_range(0.2, 5.0, 0.1) var guard_raise_speed := 2.0
-## Guard layer fade in / out (s).
-@export_range(0.01, 0.5, 0.01) var guard_fade := 0.08
+## A stance change (weapon swap) cross-fades the idle and the arm layer over
+## this long (s); the arm layer also eases in and out of actions at this rate.
+@export_range(0.01, 1.0, 0.01) var stance_blend := 0.2
 ## Cross-fade between free and strafe locomotion (time constant, s).
 @export_range(0.01, 0.5, 0.01) var strafe_fade := 0.12
 ## Cross-fade into locomotion after an action (s).

@@ -85,6 +85,8 @@ func _ready() -> void:
 			panel.resources.append(e)
 	for act in hollow.ai_data.acts:
 		panel.resources.append(act)
+	for id in ["sword_shield", "sword"]:
+		panel.resources.append(StanceData.load_id(id))
 	for id in ids:
 		panel.resources.append(player.actions[id])
 	add_child(panel)
@@ -238,6 +240,7 @@ func _smoke() -> void:
 	var hol := await _smoke_hollow(fails)
 	var fx := await _smoke_fx(fails)
 	var ik := await _smoke_ik(fails)
+	var stance := await _smoke_stance(fails)
 
 	# Walk (slowest tier, least momentum) up the stairs and the ramp: the top
 	# must be reachable without a lip blocking the capsule.
@@ -250,7 +253,7 @@ func _smoke() -> void:
 
 	if fails.is_empty():
 		print("SMOKE_OK arena run=%.2f sprint=%.2f skid=%.2f lean=%.2f stamina_after_sprint=%.0f arm=%.2f %s %s stairs_y=%.2f ramp_y=%.2f" % [
-			run, sprint, skid_speed, lean, drained, arm, roll, combat + " " + context + " " + lock + " " + defense + " " + charge + " " + crit + " " + hol + " " + fx + " " + ik,
+			run, sprint, skid_speed, lean, drained, arm, roll, combat + " " + context + " " + lock + " " + defense + " " + charge + " " + crit + " " + hol + " " + fx + " " + ik + " " + stance,
 			stairs_y, ramp_y])
 	else:
 		print("SMOKE_FAIL arena: " + "; ".join(fails))
@@ -988,6 +991,9 @@ func _quiet() -> void:
 		Sfx.main.silence()
 	for i in 3:
 		await get_tree().process_frame
+	# The audio thread drops a stopped playback on its next mix; headless
+	# frames can be far shorter than that, so give it real time too.
+	await get_tree().create_timer(0.1, true, false, true).timeout
 
 
 func _shot(tag: String) -> void:
@@ -1211,7 +1217,7 @@ func _smoke_defense(fails: PackedStringArray) -> String:
 	hp0 = player.hp
 	var st0 := player.stamina.value
 	await _until(func() -> bool: return not results.is_empty(), 3.0)
-	var chip := light.damage * (1.0 - t.block_absorb)
+	var chip := light.damage * (1.0 - player.stance.block_absorb)
 	if results != [R.BLOCKED] or absf(player.hp - (hp0 - chip)) > 0.01 \
 			or absf(player.stamina.value - (st0 - light.block_stamina)) > 1.0:
 		fails.append("block: results %s hp %.1f (want %.1f) stamina %.1f (want ~%.1f)" % [
@@ -1993,3 +1999,117 @@ func _smoke_ik(fails: PackedStringArray) -> String:
 	out.append("look_err=%.1f" % err)
 	return " ".join(out)
 
+
+
+# --- loadouts and stances (Phase 14) -----------------------------------------------
+
+## Starts in sword_shield with the shield in hand. D-pad left while running:
+## stow_left on the upper body (speed kept, no guard), the shield on the back
+## at 0.3 s, the sword stance; again: draw_left back to sword_shield. A roll or
+## a hit before the switch point cancels and keeps the shield. D-pad right
+## does nothing (one right-hand weapon).
+func _smoke_stance(fails: PackedStringArray) -> String:
+	var shield_id := &"heater_shield"
+	await _reset(Vector3(0, 0, -15), PI)
+	await _wait(0.3)
+	if player.stance.id != &"sword_shield" or player.model.shield == null or not player.model.worn.is_empty():
+		fails.append("start loadout: stance %s, shield in hand %s, worn %s" % [player.stance.id,
+			player.model.shield != null, player.model.worn.keys()])
+	if player.arm_weight < 0.99 or player.slots.layer_clip("guard") != &"ual2/Shield_OneShot":
+		fails.append("sword_shield layers: arm %.2f, guard clip %s" % [player.arm_weight,
+			player.slots.layer_clip("guard")])
+	var out: Array[String] = []
+	for want: StringName in [&"sword", &"sword_shield"]:
+		var sprint := want == &"sword_shield"  # the first swap while running, the second sprinting
+		var r := await _swap_walk(&"swap_left", sprint)
+		var keep := player.tuning.sprint_speed if sprint else player.tuning.run_speed
+		var stowed := want == &"sword"
+		if not r.started or absf(r.time - 0.6) > 0.05 or absf(r.switch_at - 0.3) > 0.03:
+			fails.append("swap to %s: started %s, %.2f s, switch at %.2f (want 0.60 / 0.30)" % [
+				want, r.started, r.time, r.switch_at])
+		if r.speed_min < keep - 0.1 or r.guarded:
+			fails.append("swap to %s: speed fell to %.2f m/s (want %.2f), guard up %s" % [want,
+				r.speed_min, keep, r.guarded])
+		if player.stance.id != want or (player.model.shield == null) != stowed \
+				or player.model.worn.has(shield_id) != stowed:
+			fails.append("after swap: stance %s (want %s), shield in hand %s, worn %s" % [
+				player.stance.id, want, player.model.shield != null, player.model.worn.keys()])
+		var guard_clip := player.slots.layer_clip("guard")
+		if guard_clip != player.stance.guard_clip:
+			fails.append("after swap to %s: guard clip %s" % [want, guard_clip])
+		await _wait(0.4)
+		await _shot("8a_stance_" + String(want))
+		if stowed and player.arm_weight > 0.01:
+			fails.append("sword stance: arm layer still %.2f" % player.arm_weight)
+		out.append("%s_%s=%.2f" % [want, "sprint" if sprint else "run", r.speed_min])
+	# Cancels: a roll, then a hit, before the switch point.
+	for how in ["roll", "hit"]:
+		await _reset(Vector3(0, 0, -15), PI)
+		player.hp = player.tuning.hp_max
+		await _press(&"swap_left")
+		await _until(func() -> bool: return player.swapping(), 0.3)
+		await _wait(0.12)
+		if how == "roll":
+			await _tap(Vector2(0, -1))
+		else:
+			player.take_hit(_hit_event(player.action(&"dummy_light")))
+		await _wait(0.4)
+		player.input_override = {"move": Vector2.ZERO}
+		if player.swapping() or player.stance.id != &"sword_shield" or player.model.shield == null:
+			fails.append("swap cancelled by a %s: still swapping %s, stance %s, shield %s" % [how,
+				player.swapping(), player.stance.id, player.model.shield != null])
+		await _until(func() -> bool: return player.state == Player.State.LOCO, 2.0)
+	# The roll tucks the shield arm in front; the shield hand keeps its fist.
+	await _reset(Vector3(0, 0, -15), PI)
+	await _tap(Vector2(0, -1))
+	await _wait(0.25)
+	await _shot("8d_roll")
+	player.input_override = {"move": Vector2.ZERO}
+	if player.tuck_weight < 0.99 or player.grip_weight < 0.99:
+		fails.append("roll with the shield: tuck %.2f, grip %.2f (want 1)" % [player.tuck_weight,
+			player.grip_weight])
+	await _until(func() -> bool: return player.state == Player.State.LOCO, 2.0)
+	await _wait(0.3)
+	if player.tuck_weight > 0.01:
+		fails.append("tuck layer still %.2f after the roll" % player.tuck_weight)
+	await _press(&"swap_right")
+	await _wait(0.1)
+	if player.swapping():
+		fails.append("swap_right started with one right-hand weapon")
+	await _wait(0.5)
+	# The reach (pictures only): stow, then draw, caught near the switch.
+	for tag in ["8b_stow", "8c_draw"]:
+		await _press(&"swap_left")
+		await _until(func() -> bool: return player.swapping(), 0.3)
+		await _wait(0.27)
+		await _shot(tag)
+		await _until(func() -> bool: return not player.swapping(), 1.0)
+		await _wait(0.3)
+	return "stance " + " ".join(out)
+
+
+## Runs (or sprints) forward, presses `button` and holds guard; tracks the
+## swap until it ends: {started, time, switch_at (stance change), speed_min,
+## guarded}.
+func _swap_walk(button: StringName, sprint := false) -> Dictionary:
+	var out := {"started": false, "time": 0.0, "switch_at": -1.0, "speed_min": INF, "guarded": false}
+	var walk := {"move": Vector2(0, -1), "roll": sprint}
+	player.input_override = walk
+	await _wait(1.0)
+	var s0 := player.stance
+	player.input_override = walk.merged({button: true, "guard": true})
+	if not await _until(func() -> bool: return player.swapping(), 0.3):
+		player.input_override = {"move": Vector2.ZERO}
+		return out
+	out.started = true
+	player.input_override = walk.merged({"guard": true})
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	while player.swapping():
+		out.time += dt
+		out.speed_min = minf(out.speed_min, player.loco.speed)
+		out.guarded = out.guarded or player.guarding
+		if out.switch_at < 0.0 and player.stance != s0:
+			out.switch_at = out.time
+		await get_tree().physics_frame
+	player.input_override = {"move": Vector2.ZERO}
+	return out

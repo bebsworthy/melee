@@ -13,6 +13,8 @@
 ## an ended action's links still apply (a press in its last frames chains), as
 ## do its context attacks if its ATTACK_CANCEL window runs to the end.
 ## Heal has no cancel: only from locomotion or once the action has ended.
+## Weapon swaps (&"swap_left", &"swap_right") likewise wait for the action
+## to end; the Player turns them into stow / draw on the upper body.
 ## `counter` (the guard-counter window after a block or deflect, in
 ## locomotion): a heavy is guard_counter; a light is a normal light.
 class_name ActionRules
@@ -51,7 +53,7 @@ static func pick(press: StringName, current: ActionData, t: float, ended := fals
 				if current != null and not chain_broken:
 					link = current.next_light if light else current.next_heavy
 				return link if link != &"" else start
-		&"heal":
+		&"heal", &"swap_left", &"swap_right":
 			if free:
 				return press
 	return &""

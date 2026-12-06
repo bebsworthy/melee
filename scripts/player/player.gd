@@ -36,6 +36,15 @@
 ## slides to the sync spot (crit.sync_time), both are invulnerable and don't
 ## collide, and the damage lands at the action's effect_at. Normal hits on a
 ## crit_open target deal crit.open_bonus more.
+##
+## Loadouts and stances (Phase 14): the Loadout says what each hand holds
+## and cycles; the StanceData picked by the held weapon types gives the idle,
+## the arm layer (the shield arm held in front, over locomotion and actions),
+## the guard pose and the guard values. D-pad left / right (Left / Right
+## arrows) swaps a hand: stow_left / draw_left play on the upper body (the
+## `upper` runner, an upper_body action) while the legs walk; the item moves
+## between the hand and the back at the action's effect_at, and the stance
+## cross-fades. A roll or a hit before then cancels it.
 class_name Player
 extends CharacterBody3D
 
@@ -50,6 +59,8 @@ signal respawned
 
 enum State { LOCO, ACTION, DEAD }
 
+## Weapon swap presses (buffered like the others; see _start_swap).
+const SWAPS: Array[StringName] = [&"swap_left", &"swap_right"]
 ## Hit reactions (actions started by take_hit, not by input).
 const REACTIONS: Array[StringName] = [&"flinch", &"knockdown", &"guard_break"]
 
@@ -63,6 +74,8 @@ const CRITS := {CritRules.Kind.RIPOSTE: &"riposte", CritRules.Kind.BACKSTAB: &"b
 
 @export var tuning: PlayerTuning
 @export var crit: CritTuning
+## What the hands hold and cycle through (copied at start).
+@export var loadout: Loadout
 ## Movement is relative to this camera's yaw. Without one, "forward" is +Z.
 @export var camera_rig: CameraRig
 
@@ -165,6 +178,22 @@ var _crit_to := Vector3.ZERO
 var _crit_to_yaw := 0.0
 ## Criticals landed (smoke / overlay).
 var crits := 0
+## The stance of what the hands hold (Phase 14).
+var stance: StanceData
+## Upper-body actions (weapon swaps): their own clock; the body stays in LOCO.
+var upper := ActionRunner.new()
+## Arm layer weight; swap layer weight and clip time.
+var arm_weight := 0.0
+var tuck_weight := 0.0
+var grip_weight := 0.0
+var swap_weight := 0.0
+var _swap_t := 0.0
+var _swap_hand := WeaponData.Hand.LEFT
+var _swap_done := false
+var _swap_was := {}
+## Idle cross-fade: the IdleMix slot the stance's idle is in, and the mix.
+var _idle_slot := "a"
+var _idle_mix := 0.0
 @onready var hurtbox: Hurtbox = $Hurtbox
 
 
@@ -181,6 +210,10 @@ func _ready() -> void:
 	stamina.configure(tuning)
 	stamina.value = tuning.stamina_max
 	model.setup_mixer(anim_tree)
+	loadout = loadout.duplicate() if loadout != null else Loadout.new()
+	stance = loadout.stance()
+	loco_blend.stance = stance
+	strafe_blend.stance = stance
 	var mix := AnimationNodeBlendTree.new()
 	mix.add_node("free", loco_blend.node)
 	mix.add_node("strafe", strafe_blend.node)
@@ -191,7 +224,13 @@ func _ready() -> void:
 	loco_blend.param = "parameters/loco/free"
 	strafe_blend.param = "parameters/loco/strafe"
 	slots = AnimSlots.new(anim_tree, mix)
-	slots.add_layer("guard", tuning.guard_clip, upper_body_tracks(model.skeleton, &"spine_02"))
+	var sk := model.skeleton
+	slots.add_layer("arm", stance.arm_clip, upper_body_tracks(sk, stance.arm_from))
+	slots.add_layer("tuck", stance.tuck_clip, upper_body_tracks(sk, stance.arm_from))
+	slots.add_layer("grip", stance.grip_clip, upper_body_tracks(sk, stance.grip_from))
+	slots.add_layer("guard", stance.guard_clip, upper_body_tracks(sk, stance.guard_from))
+	slots.add_layer("swap", &"", upper_body_tracks(sk, &"clavicle_l"))
+	_equip_loadout()
 	jolt = HitJolt.new()
 	model.skeleton.add_child(jolt)
 	ragdoll = Ragdoll.new()
@@ -274,6 +313,10 @@ func _physics_process(delta: float) -> void:
 		buffer.push(&"heavy", move_dir)
 	if inp.heal and not _heal_was:
 		buffer.push(&"heal", move_dir)
+	for sw in SWAPS:
+		if inp[sw] and not _swap_was.get(sw, false):
+			buffer.push(sw, move_dir)
+		_swap_was[sw] = inp[sw]
 	_light_was = inp.light
 	_heavy_was = inp.heavy
 	_heal_was = inp.heal
@@ -294,9 +337,11 @@ func _physics_process(delta: float) -> void:
 		_sprint_locked = true
 	var prev_yaw := loco.yaw
 	_try_buffered()
+	if upper.is_running():
+		_step_swap(delta)
 	_update_guard(inp.guard, guard_pressed, delta)
 	if not sprinting and not (state == State.ACTION and runner.action.regen_block):
-		stamina.tick(delta, tuning.guard_regen_scale if guarding else 1.0)
+		stamina.tick(delta, stance.guard_regen_scale if guarding else 1.0)
 	_since_sprint = 0.0 if sprinting else _since_sprint + delta
 
 	# Letting go of the stick at sprint speed skids to a stop instead of the
@@ -342,6 +387,7 @@ func _physics_process(delta: float) -> void:
 	strafe_weight = lerpf(strafe_weight, strafe_goal, 1.0 - exp(-delta / maxf(tuning.strafe_fade, 0.001)))
 	anim_tree.set("parameters/loco/mix/blend_amount", strafe_weight)
 	slots.set_layer("guard", guard_weight, _guard_t)
+	_update_stance_layers(delta)
 	anim_tree.advance(delta)
 	_update_sweep()
 
@@ -354,10 +400,13 @@ func _read_input() -> Dictionary:
 			"walk": input_override.get("walk", false), "roll": input_override.get("roll", false),
 			"light": input_override.get("light", false), "heavy": input_override.get("heavy", false),
 			"lock": input_override.get("lock", false), "switch": input_override.get("switch", sw),
-			"guard": input_override.get("guard", false), "heal": input_override.get("heal", false)}
+			"guard": input_override.get("guard", false), "heal": input_override.get("heal", false),
+			"swap_left": input_override.get("swap_left", false),
+			"swap_right": input_override.get("swap_right", false)}
 	if not input_enabled:
 		return {"move": Vector2.ZERO, "walk": walk_toggled, "roll": false, "light": false,
-			"heavy": false, "lock": false, "switch": 0, "guard": false, "heal": false}
+			"heavy": false, "lock": false, "switch": 0, "guard": false, "heal": false,
+			"swap_left": false, "swap_right": false}
 	# Right-stick flick (locked only; otherwise the stick turns the camera).
 	var look_x := Stick.read_actions(&"look_left", &"look_right", &"look_up", &"look_down").x
 	if absf(look_x) < tuning.switch_flick_off:
@@ -375,6 +424,8 @@ func _read_input() -> Dictionary:
 		"switch": sw,
 		"guard": Input.is_action_pressed(&"guard"),
 		"heal": Input.is_action_pressed(&"heal"),
+		"swap_left": Input.is_action_pressed(&"swap_left"),
+		"swap_right": Input.is_action_pressed(&"swap_right"),
 	}
 
 
@@ -528,6 +579,9 @@ func clear_buffer() -> void:
 func _try_buffered(ended: ActionData = null) -> void:
 	if not buffer.has():
 		return
+	# Mid-swap only a roll or backstep goes (and cancels the swap).
+	if swapping() and buffer.action != &"roll" and buffer.action != &"backstep":
+		return
 	var id: StringName
 	if state == State.ACTION:
 		id = ActionRules.pick(buffer.action, runner.action, runner.t, runner.finished(), false,
@@ -535,6 +589,15 @@ func _try_buffered(ended: ActionData = null) -> void:
 	else:
 		id = ActionRules.pick(buffer.action, ended, 0.0, true, ended == null and run_attack_ready(),
 			_chain_broken, guard_counter_open())
+	if id in SWAPS:
+		var hand := WeaponData.Hand.LEFT if id == &"swap_left" else WeaponData.Hand.RIGHT
+		buffer.consume()
+		if not loadout.can_cycle(hand):
+			_log_press("%s: nothing to swap to" % id)
+			return
+		_log_press("%s fired" % id)
+		_start_swap(hand)
+		return
 	var next: ActionData = actions.get(id)
 	# A light that would swing now: a riposte or backstab if one is on.
 	if buffer.action == &"light" and is_attack(next):
@@ -711,6 +774,7 @@ func _log_press(text: String) -> void:
 
 
 func _start_action(action: ActionData, dir: Vector2) -> void:
+	_cancel_swap()
 	_crit_release()
 	_escape = false
 	_effect_done = false
@@ -890,16 +954,16 @@ func _on_tuning_changed() -> void:
 ## guard clip toward the hold pose (raise, and back from a block recoil).
 func _update_guard(held: bool, pressed: bool, delta: float) -> void:
 	var was := guarding
-	guarding = held and state == State.LOCO and not sprinting
+	guarding = held and state == State.LOCO and not sprinting and not swapping()
 	if guarding and not was:
-		_guard_t = tuning.guard_raise_from if guard_weight < 0.05 else _guard_t
+		_guard_t = stance.guard_raise_from if guard_weight < 0.05 else _guard_t
 		if pressed:
 			perfect_guard.press(clock)
 	if not guarding:
 		perfect_guard.close()
 	var goal := 1.0 if guarding else 0.0
-	guard_weight = move_toward(guard_weight, goal, delta / maxf(tuning.guard_fade, 0.001))
-	_guard_t = move_toward(_guard_t, tuning.guard_hold_time, tuning.guard_raise_speed * delta)
+	guard_weight = move_toward(guard_weight, goal, delta / maxf(stance.guard_fade, 0.001))
+	_guard_t = move_toward(_guard_t, stance.guard_hold_time, stance.guard_raise_speed * delta)
 
 
 ## Hurtbox entry point. Sets ev.result before HitFeedback plays it.
@@ -919,18 +983,18 @@ func take_hit(ev: HitEvent) -> void:
 			_gc_until = clock + tuning.guard_counter_window
 		elif stamina.absorb(block_cost):
 			ev.result = HitEvent.Result.BLOCKED
-			_damage(ev.damage * (1.0 - tuning.block_absorb), ev)
+			_damage(ev.damage * (1.0 - stance.block_absorb), ev)
 			if state != State.DEAD:
 				_guard_recoil(ev.direction, 1.0)
-				loco.set_velocity(ev.direction * tuning.block_push)
+				loco.set_velocity(ev.direction * stance.block_push)
 				_log_defense("BLOCK")
 				_gc_until = clock + tuning.guard_counter_window
 		else:
 			ev.result = HitEvent.Result.GUARD_BREAK
-			_damage(ev.damage * (1.0 - tuning.block_absorb), ev)
+			_damage(ev.damage * (1.0 - stance.block_absorb), ev)
 			if state != State.DEAD:
 				_react(actions.get(&"guard_break"), ev)
-				loco.set_velocity(ev.direction * tuning.block_push)
+				loco.set_velocity(ev.direction * stance.block_push)
 				_log_defense("GUARD BREAK")
 	else:
 		ev.result = HitEvent.Result.HIT
@@ -951,11 +1015,11 @@ func take_hit(ev: HitEvent) -> void:
 func _in_guard_arc(dir: Vector3) -> bool:
 	var f := loco.forward()
 	return Vector2(-dir.x, -dir.z).normalized().dot(Vector2(f.x, f.z).normalized()) \
-			>= cos(deg_to_rad(tuning.guard_arc * 0.5))
+			>= cos(deg_to_rad(stance.guard_arc * 0.5))
 
 
 func _guard_recoil(dir: Vector3, amount: float) -> void:
-	_guard_t = lerpf(tuning.guard_hold_time, tuning.guard_recoil_time, amount)
+	_guard_t = lerpf(stance.guard_hold_time, stance.guard_recoil_time, amount)
 	jolt.kick(dir, 0.12 * amount)
 
 
@@ -992,6 +1056,7 @@ func _apply_effect(a: ActionData) -> void:
 
 
 func _die(dir: Vector3) -> void:
+	_cancel_swap()
 	if state == State.ACTION:
 		_end_action(0.0)
 	state = State.DEAD
@@ -1022,6 +1087,131 @@ func respawn() -> void:
 	stamina.value = tuning.stamina_max
 	combo_hits = 0
 	buffer.clear()
+	_cancel_swap()
 	state = State.LOCO
 	slots.to_locomotion(0.0)
 	respawned.emit()
+
+
+# --- loadout and stance (Phase 14) ---------------------------------------------
+
+## A weapon swap is playing on the upper body.
+func swapping() -> bool:
+	return upper.is_running()
+
+
+## Puts the loadout's held items in the hands (where the model doesn't
+## already hold them) and wears the rest.
+func _equip_loadout() -> void:
+	for hand in [WeaponData.Hand.RIGHT, WeaponData.Hand.LEFT]:
+		var w := loadout.held(hand)
+		var has: WeaponData = model.right_weapon if hand == WeaponData.Hand.RIGHT else model.left_weapon
+		if w != has:
+			model.equip(w, hand)
+	for w in loadout.worn():
+		model.wear(w)
+
+
+## Starts swapping `hand` to its next slot: draw_<side> if the hand takes an
+## item, stow_<side> if it ends empty.
+func _start_swap(hand: WeaponData.Hand) -> void:
+	var side := "left" if hand == WeaponData.Hand.LEFT else "right"
+	var id := StringName(("stow_" if loadout.peek(hand) == null else "draw_") + side)
+	var a: ActionData = actions.get(id)
+	if a == null:
+		return
+	var anim: Animation = anim_tree.get_animation(a.clip) if anim_tree.has_animation(a.clip) else null
+	upper.start(a, anim)
+	_swap_hand = hand
+	_swap_done = false
+	slots.set_layer_clip("swap", a.clip)
+	slots.set_layer_filters("swap", upper_body_tracks(model.skeleton,
+		&"clavicle_l" if hand == WeaponData.Hand.LEFT else &"clavicle_r"))
+	action_started.emit(id)
+
+
+func _step_swap(delta: float) -> void:
+	var a := upper.action
+	upper.step(delta)
+	if not _swap_done and upper.t >= a.effect_at:
+		_swap_done = true
+		_switch(_swap_hand)
+	if upper.finished():
+		upper.stop()
+
+
+## The swap's switch point: the hand takes its next item, the old one goes on
+## the back, and the stance follows.
+func _switch(hand: WeaponData.Hand) -> void:
+	var old := loadout.held(hand)
+	var now := loadout.cycle(hand)
+	model.equip(now, hand)
+	model.wear(old)
+	model.wear(now, false)
+	set_stance(loadout.stance())
+
+
+## A roll, a hit or death stops the swap; before its switch point the hands
+## keep what they held.
+func _cancel_swap() -> void:
+	if upper.is_running():
+		upper.stop()
+
+
+## Changes the stance: the guard pose and values at once (the guard is down
+## during a swap), the idle and the arm layer cross-fading over stance_blend.
+func set_stance(s: StanceData, fade := true) -> void:
+	if s == null or s == stance:
+		return
+	stance = s
+	var sk := model.skeleton
+	slots.set_layer_clip("guard", s.guard_clip)
+	slots.set_layer_filters("guard", upper_body_tracks(sk, s.guard_from))
+	_guard_t = s.guard_hold_time
+	if s.arm_clip != &"":
+		slots.set_layer_clip("arm", s.arm_clip)
+		slots.set_layer_filters("arm", upper_body_tracks(sk, s.arm_from))
+	if s.tuck_clip != &"":
+		slots.set_layer_clip("tuck", s.tuck_clip)
+		slots.set_layer_filters("tuck", upper_body_tracks(sk, s.arm_from))
+	if s.grip_clip != &"":
+		slots.set_layer_clip("grip", s.grip_clip)
+		slots.set_layer_filters("grip", upper_body_tracks(sk, s.grip_from))
+	loco_blend.stance = s
+	strafe_blend.stance = s
+	_idle_slot = "b" if _idle_slot == "a" else "a"
+	for idle in [loco_blend.idle, strafe_blend.idle]:
+		IdleMix.set_clip(idle, _idle_slot, s, anim_tree)
+	if not fade:
+		_idle_mix = 1.0 if _idle_slot == "b" else 0.0
+
+
+## Arm, tuck and grip layers (the stance's arm, eased by the action's
+## arm_hold / arm_tuck; the shield hand's fist), swap
+## layer and idle cross-fade, once per tick.
+func _update_stance_layers(delta: float) -> void:
+	var rate := delta / maxf(tuning.stance_blend, 0.001)
+	var goal := 0.0
+	if stance.arm_clip != &"" and state != State.DEAD:
+		goal = stance.arm_weight * (runner.action.arm_hold if state == State.ACTION else 1.0)
+	arm_weight = move_toward(arm_weight, goal, rate)
+	slots.set_layer("arm", arm_weight, stance.arm_time)
+	var tuck_goal := 0.0
+	if stance.tuck_clip != &"" and state == State.ACTION:
+		tuck_goal = runner.action.arm_tuck
+	tuck_weight = move_toward(tuck_weight, tuck_goal, delta / stance.tuck_fade)
+	slots.set_layer("tuck", tuck_weight, stance.tuck_time)
+	grip_weight = move_toward(grip_weight,
+		1.0 if stance.grip_clip != &"" and state != State.DEAD else 0.0, rate)
+	slots.set_layer("grip", grip_weight, stance.grip_time)
+	if upper.is_running():
+		var a := upper.action
+		swap_weight = clampf(minf(upper.t / maxf(a.blend_in, 0.001),
+			(a.duration - upper.t) / maxf(a.blend_out, 0.001)), 0.0, 1.0)
+		_swap_t = upper.clip_time_at(upper.t)
+	else:
+		swap_weight = move_toward(swap_weight, 0.0, delta / 0.1)
+	slots.set_layer("swap", swap_weight, _swap_t)
+	_idle_mix = move_toward(_idle_mix, 1.0 if _idle_slot == "b" else 0.0, rate)
+	for p in [loco_blend.param, strafe_blend.param]:
+		anim_tree.set(p + "/idle/mix/blend_amount", _idle_mix)

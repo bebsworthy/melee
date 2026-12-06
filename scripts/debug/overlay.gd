@@ -97,6 +97,12 @@ func _process(_delta: float) -> void:
 	lines.append("charge %s   guard counter %s" % ["HOLDING" if player.charging else "-",
 		"OPEN (RT/F)" if player.guard_counter_open() else "-"])
 	lines.append(player.crit_readout())
+	var lo := player.loadout
+	var wid := func(w: WeaponData) -> String: return String(w.id) if w != null else "empty"
+	lines.append("loadout R %s  L %s  worn %s   stance %s  arm %.2f%s" % [wid.call(lo.held(WeaponData.Hand.RIGHT)),
+		wid.call(lo.held(WeaponData.Hand.LEFT)), ", ".join(lo.worn().map(wid)) if not lo.worn().is_empty() else "-",
+		player.stance.id, player.arm_weight, "   %s t %.2f / %.2f (switch %.2f)" % [player.upper.action.id,
+			player.upper.t, player.upper.action.duration, player.upper.action.effect_at] if player.swapping() else ""])
 	if hollow != null and hollow.is_inside_tree():
 		lines.append_array(hollow.ai.readout())
 	var ik := player.get_node_or_null(^"IK") as BodyIK

@@ -32,6 +32,8 @@ The repository is public, but a fresh clone can't load the character: `character
 
 ## 2. Loadouts and stances (Phase 14)
 
+*Built 2026-12-06 (see the plan's notes).* Differences from this section: the guard values are today's in both stances until Phase 15; the stance has no action ids yet (both sword stances share them); there is no stance sprint clip (the shield arm layer holds the arm while sprinting); the swaps are `stow_left` / `draw_left`, picked by whether the hand ends empty; the reach clips are `Sword_Exit` / `Sword_Enter` mirrored in code.
+
 ### Data
 
 | Resource | Holds |
@@ -71,7 +73,7 @@ The player reads all of these from the current stance, not from `PlayerTuning`. 
 - **`swap_left` / `swap_right`** are `ActionData` on the upper body only.
   - Starting values: 0.6 s; the item moves between the hand and the back at 0.3 s.
   - Clip: a reach to the back. Candidates are `ual1/Sword_Exit` / `Sword_Enter` mirrored for the left arm, or a pose-to-pose blend. Pick in `anim_viewer`.
-  - During a swap the legs keep the locomotion, capped at walk speed. You can't attack or guard; you can roll, which cancels the swap before the switch point.
+  - During a swap the legs keep the locomotion at its pace (Playtest 12: the walk cap felt wrong, removed). You can't attack or guard; you can roll, which cancels the swap before the switch point.
   - A hit before 0.3 s cancels it and the item stays where it was. After 0.3 s the new stance applies at once.
 - **Stance blend.** Idle, arm layer and guard pose cross-fade over 0.2 s at the switch point.
 - **Buffer.** A swap press buffers like the other actions, so it plays after an attack's recovery.

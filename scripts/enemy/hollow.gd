@@ -45,6 +45,9 @@ var active := true
 var ai: HollowAI
 var home := Transform3D.IDENTITY
 var loco: Locomotion
+## Chosen by the weapons held (a sword alone: data/stances/sword.tres).
+## (`stance` is the dummy's poise.)
+var weapon_stance: StanceData
 var loco_blend := LocoBlend.new()
 var strafe_blend := StrafeBlend.new()
 var strafe_weight := 0.0
@@ -96,7 +99,11 @@ func _make_slots() -> AnimSlots:
 	loco_blend.param = "parameters/loco/free"
 	strafe_blend.param = "parameters/loco/strafe"
 	var s := AnimSlots.new(anim_tree, mix)
-	s.add_layer("guard", body_tuning.guard_clip, Player.upper_body_tracks(model.skeleton, &"spine_02"))
+	weapon_stance = StanceData.pick(_type(model.right_weapon), _type(model.left_weapon))
+	s.add_layer("guard", weapon_stance.guard_clip,
+		Player.upper_body_tracks(model.skeleton, weapon_stance.guard_from))
+	loco_blend.stance = weapon_stance
+	strafe_blend.stance = weapon_stance
 	loco_blend.build(body_tuning, anim_tree, model.skeleton)
 	strafe_blend.build(body_tuning, anim_tree, model.skeleton)
 	return s
@@ -148,7 +155,7 @@ func _animate(delta: float) -> void:
 	strafe_weight = lerpf(strafe_weight, goal, 1.0 - exp(-delta / maxf(body_tuning.strafe_fade, 0.001)))
 	anim_tree.set("parameters/loco/mix/blend_amount", strafe_weight)
 	guard_weight = move_toward(guard_weight, 1.0 if guarding else 0.0, delta / guard_fade)
-	slots.set_layer("guard", guard_weight, body_tuning.guard_hold_time)
+	slots.set_layer("guard", guard_weight, weapon_stance.guard_hold_time)
 	_draw_gizmo()
 
 
@@ -437,3 +444,7 @@ func _line(im: ImmediateMesh, a: Vector3, b: Vector3, col: Color) -> void:
 	im.surface_add_vertex(a)
 	im.surface_set_color(col)
 	im.surface_add_vertex(b)
+
+
+static func _type(w: WeaponData) -> StringName:
+	return w.type if w != null else &""

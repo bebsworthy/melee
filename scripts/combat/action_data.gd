@@ -101,6 +101,17 @@ const WINDOW_NAMES := ["iframes", "cancel_roll", "cancel_move", "rotation_free",
 ## and falls, where the feet leave the ground or the body lies on it.
 @export_range(0.0, 1.0, 0.05) var foot_ik := 1.0
 
+@export_group("Stance")
+## Plays on the upper body over locomotion instead of owning the body (the
+## weapon swaps, Phase 14): the legs keep their locomotion (run and sprint too).
+@export var upper_body := false
+## Weight of the stance's arm layer during this action (the shield arm at
+## the side): 0 lets the clip move the arm (a guard break knocks it wide).
+@export_range(0.0, 1.0, 0.05) var arm_hold := 1.0
+## Weight of the stance's tuck pose during this action (`StanceData.tuck_clip`,
+## the shield arm drawn in front: the roll).
+@export_range(0.0, 1.0, 0.05) var arm_tuck := 0.0
+
 @export_group("Effect")
 ## Action time (s) the action's effect happens (heal: the drink lands). An
 ## action interrupted before then has no effect.

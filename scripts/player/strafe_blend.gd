@@ -20,6 +20,10 @@ extends RefCounted
 ## Path of `node` in the AnimationTree's parameters.
 var param := "parameters/strafe"
 var node := AnimationNodeBlendSpace2D.new()
+## The stance whose idle sits at the origin (set before build; default
+## sword_shield) and that idle point (IdleMix: the Player cross-fades it).
+var stance: StanceData
+var idle: AnimationNodeBlendTree
 var phase := 0.0
 ## Moving points: {name, len, offset}.
 var _points: Array[Dictionary] = []
@@ -28,6 +32,8 @@ var _rings: Array[Dictionary] = []
 
 
 func build(tuning: PlayerTuning, mixer: AnimationMixer, sk: Skeleton3D) -> void:
+	if stance == null:
+		stance = StanceData.load_id("sword_shield")
 	while node.get_blend_point_count() > 0:
 		node.remove_blend_point(0)
 	_points.clear()
@@ -36,8 +42,7 @@ func build(tuning: PlayerTuning, mixer: AnimationMixer, sk: Skeleton3D) -> void:
 	node.min_space = Vector2(-r, -r)
 	node.max_space = Vector2(r, r)
 	node.sync = false
-	var idle := AnimationNodeAnimation.new()
-	idle.animation = tuning.idle_clip
+	idle = IdleMix.make(stance, mixer)
 	node.add_blend_point(idle, Vector2.ZERO, -1, &"idle")
 	for ring in [[&"w", tuning.lock_walk_clips, tuning.lock_walk_speed],
 			[&"j", tuning.lock_jog_clips, tuning.lock_run_speed]]:

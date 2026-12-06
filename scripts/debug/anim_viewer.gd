@@ -14,6 +14,12 @@
 ## Headless smoke:  godot --headless --path . res://scenes/debug/anim_viewer.tscn -- --smoke
 ## Screenshots:     godot --path . res://scenes/debug/anim_viewer.tscn -- \
 ##                    --shots=ual2/Sword_Regular_A@0.3,ual1/Roll@50%,ual1/Idle@0 --out=/abs/dir [--cam=hand]
+## Weapons:  --equip=heater_shield (in its hand), --wear=heater_shield (on its
+##   back slot), --shield-grip (refits the shield to the posed left fist and
+##   prints the grip for data/weapons/heater_shield.tres); --hold=clip@t:bone+…
+##   poses bone subtrees from other clips (the stance layers); --shield-clash
+##   prints how far the left arm's skin goes through the board; cameras --cam=back,
+##   --cam=lfist_* (the left fist).
 ## Blade sweep table:  godot --headless --path . res://scenes/debug/anim_viewer.tscn -- \
 ##                    --sweep=ual2/Sword_Light_A,ual2/Sword_Heavy_A
 ##   prints the blade tip speed (m/s, body space) per 1/30 s, to place hitbox windows.
@@ -32,7 +38,9 @@ const CAM_PRESETS := {
 	"full": {"yaw": 35.0, "pitch": -8.0, "dist": 3.6, "target": Vector3(0, 1.0, 0)},
 	"front": {"yaw": 0.0, "pitch": -5.0, "dist": 3.2, "target": Vector3(0, 1.0, 0)},
 	"side": {"yaw": 90.0, "pitch": -5.0, "dist": 3.2, "target": Vector3(0, 1.0, 0)},
+	"back": {"yaw": 160.0, "pitch": -20.0, "dist": 1.3, "target": Vector3(0, 1.15, 0.25)},
 	"hand": {"yaw": 60.0, "pitch": -15.0, "dist": 1.2, "target": Vector3(-0.4, 1.2, 0.3)},
+	"shield": {"yaw": 60.0, "pitch": -15.0, "dist": 1.6, "target": Vector3(0.25, 0.9, 0)},
 }
 
 var _model: CharacterModel
@@ -69,6 +77,14 @@ func _ready() -> void:
 	_collect_clips()
 
 	var args := OS.get_cmdline_user_args()
+	for a in args:
+		if a.begins_with("--equip="):  # --equip=heater_shield,...: weapons from data/weapons/
+			for id in a.trim_prefix("--equip=").split(","):
+				var w := load("res://data/weapons/%s.tres" % id) as WeaponData
+				_model.equip(w, w.hand)
+		if a.begins_with("--wear="):  # --wear=heater_shield: on its back slot
+			for id in a.trim_prefix("--wear=").split(","):
+				_model.wear(load("res://data/weapons/%s.tres" % id) as WeaponData)
 	if "--smoke" in args:
 		_smoke()
 		return
@@ -402,6 +418,35 @@ func _grip_transform(snap: Dictionary) -> Transform3D:
 	return Transform3D(Basis(x, y, z), centre)
 
 
+## Shield transform in its bone's space (the left forearm) from the posed
+## arm: the forearm along shield +X (the hand toward -X), its axis `clear` m
+## behind the board's back at the strap; the wrist `wrist_in` m from the grip
+## toward the elbow. Shield +Y follows the fist (pinky → index), so the board
+## stands as the fist holds the bar. The face (+Z) follows.
+static func shield_grip(sk: Skeleton3D, w: WeaponData, clear := 0.05, wrist_in := 0.07) -> Transform3D:
+	var arm := sk.get_bone_global_pose(sk.find_bone(w.hand_bone()))
+	var inv := arm.affine_inverse()
+	var hand := sk.get_bone_global_pose(sk.find_bone("hand_l"))
+	var wrist := inv * hand.origin
+	var loop := func(f: String) -> Vector3:
+		var c := Vector3.ZERO
+		for j in ["01", "02", "03", "04_leaf"]:
+			c += inv * sk.get_bone_global_pose(sk.find_bone("%s_%s_l" % [f, j])).origin
+		return c / 4.0
+	var x := -wrist.normalized()  # the elbow is the bone's origin
+	var y: Vector3 = loop.call("index") - loop.call("pinky")
+	y = (y - x * y.dot(x)).normalized()
+	var b := Basis(x, y, x.cross(y))
+	var m := w.scene.instantiate()
+	var sock := func(n: String) -> Vector3: return (m.get_node(String(w.node) + "/" + n) as Node3D).position
+	var grip: Vector3 = sock.call("Socket_Grip")
+	var strap: Vector3 = sock.call("Socket_Arm")
+	m.free()
+	# Socket_Arm sits 0.045 m behind the board's back.
+	var at := Vector3(grip.x + wrist_in, 0.0, strap.z + 0.045 - clear)
+	return Transform3D(b, wrist - b * at)
+
+
 func _apply_curl_arg() -> void:
 	for a in OS.get_cmdline_user_args():
 		if a.begins_with("--curl="):  # --curl=base:mid or --curl=both
@@ -412,10 +457,13 @@ func _apply_curl_arg() -> void:
 
 
 ## Close-up of the right fist, framed in hand space: fist_back (back of hand),
-## fist_palm (palm side), fist_end (looking down the handle from the pommel).
+## fist_palm (palm side), fist_end (looking down the handle from the pommel),
+## fist_top; "lfist_*" frames the left fist the same way.
 func _aim_fist_camera(cam: String) -> void:
 	var sk := _model.skeleton
-	var hand := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("hand_r"))
+	var left := cam.begins_with("l")
+	cam = cam.trim_prefix("l")
+	var hand := sk.global_transform * sk.get_bone_global_pose(sk.find_bone("hand_l" if left else "hand_r"))
 	var centre := hand * Vector3(-0.03, 0.1, 0.0)
 	var offset_local := Vector3(0.22, 0.03, 0.03)  # fist_back: +x side of the hand
 	match cam:
@@ -474,6 +522,10 @@ func _screenshots(args: PackedStringArray) -> void:
 	DirAccess.make_dir_recursive_absolute(out_dir)
 	_apply_curl_arg()
 	var autogrip := "--autogrip" in args
+	var holds := []
+	for a in args:
+		if a.begins_with("--hold="):
+			holds = Array(a.trim_prefix("--hold=").split("+"))
 	var preset: Dictionary = CAM_PRESETS.get(cam, CAM_PRESETS["full"])
 	_yaw = preset.yaw
 	_pitch = preset.pitch
@@ -488,12 +540,27 @@ func _screenshots(args: PackedStringArray) -> void:
 			t = _player.get_animation(clip).length * float(parts[1].trim_suffix("%")) / 100.0
 		_player.play(clip)
 		_player.seek(t, true)
+		if not holds.is_empty():
+			_player.pause()  # keep the posed bones: a playing mixer re-applies the clip
+			_apply_holds(holds)
 		_label.text = "%s @ %.2fs  cam=%s  curl=%.2f:%.2f" % [clip, t, cam, _model.hand_grip.curl_base, _model.hand_grip.curl]
 		await get_tree().process_frame
 		await get_tree().process_frame
 		if autogrip:
 			_model.sword.transform = (await _fit_grip()).xf
-		if cam.begins_with("fist"):
+		if "--shield-grip" in args and _model.shield != null and not _model.shield.has_meta(&"fitted"):
+			_model.shield.set_meta(&"fitted", true)  # fitted on the first shot, kept for the rest
+			var clear := 0.05
+			for a in args:
+				if a.begins_with("--clear="):
+					clear = float(a.trim_prefix("--clear="))
+			_model.shield.transform = shield_grip(_model.skeleton, _model.left_weapon, clear)
+			print("SHIELD_GRIP %s = %s" % [shot, var_to_str(_model.shield.transform)])
+		if "--shield-clash" in args and _model.shield != null:
+			var c := shield_clash(_model.skeleton, _model.shield)
+			print("CLASH %s depth=%.1fmm at %s (%d of %d arm verts in the board)" % [shot,
+				c.depth * 1000.0, c.bone, c.inside, c.verts])
+		if cam.begins_with("fist") or cam.begins_with("lfist"):
 			_aim_fist_camera(cam)
 		await get_tree().process_frame
 		await RenderingServer.frame_post_draw
@@ -501,6 +568,91 @@ func _screenshots(args: PackedStringArray) -> void:
 		get_viewport().get_texture().get_image().save_png(path)
 		print("SHOT ", path)
 	get_tree().quit(0)
+
+
+## Layers like the player's stance slots: each "clip@t:bone" poses `bone`
+## and everything under it as `clip` at `t` (in order, later ones on top).
+func _apply_holds(holds: Array) -> void:
+	var sk := _model.skeleton
+	for h: String in holds:
+		var clip := h.get_slice(":", 0)
+		var from := sk.find_bone(h.get_slice(":", 1))
+		var anim := _player.get_animation(clip.get_slice("@", 0))
+		var t := float(clip.get_slice("@", 1))
+		for path in Player.upper_body_tracks(sk, sk.get_bone_name(from)):
+			var b := sk.find_bone(String(path).get_slice(":", 1))
+			var ri := anim.find_track(path, Animation.TYPE_ROTATION_3D)
+			var pi := anim.find_track(path, Animation.TYPE_POSITION_3D)
+			if ri >= 0:
+				sk.set_bone_pose_rotation(b, anim.rotation_track_interpolate(ri, t))
+			if pi >= 0:
+				sk.set_bone_pose_position(b, anim.position_track_interpolate(pi, t))
+
+
+## How far the left arm's skin (upperarm_l and below) reaches through the
+## shield's board: {depth (m, worst vertex past the back face, inside the
+## outline), bone (that vertex's main bone), inside, verts}. Shield space is
+## the board's mesh space (flat board: back face at z = -0.012).
+static func shield_clash(sk: Skeleton3D, shield: Node3D) -> Dictionary:
+	var board: MeshInstance3D = shield.find_children("*", "MeshInstance3D", true, false)[0]
+	var back := -0.012  # flat board (tools/make_shield.gd): face at z = 0
+	var outline := PackedVector2Array()
+	for v in board.mesh.get_faces():
+		if v.z > back - 0.008:  # the board and rim, not the strap and grip behind it
+			outline.append(Vector2(v.x, v.y))
+	outline = Geometry2D.convex_hull(outline)
+	var to_board := board.global_transform.affine_inverse() * sk.global_transform
+	var root := sk.find_bone("upperarm_l")
+	var out := {"depth": 0.0, "bone": "-", "inside": 0, "verts": 0}
+	var poses: Array[Transform3D] = []
+	for i in sk.get_bone_count():
+		poses.append(sk.get_bone_global_pose(i))
+	for node in sk.get_parent().find_children("*", "MeshInstance3D", true, false):
+		var mi := node as MeshInstance3D
+		if mi.skin == null or mi.mesh == null:
+			continue
+		var bind_bone: Array[int] = []
+		var bind_xf: Array[Transform3D] = []
+		for b in mi.skin.get_bind_count():
+			var bi := mi.skin.get_bind_bone(b)
+			if bi < 0:
+				bi = sk.find_bone(mi.skin.get_bind_name(b))
+			bind_bone.append(bi)
+			bind_xf.append(poses[bi] * mi.skin.get_bind_pose(b))
+		for si in mi.mesh.get_surface_count():
+			var arr := mi.mesh.surface_get_arrays(si)
+			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
+			var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
+			var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
+			if verts.is_empty() or bones.is_empty():
+				continue
+			var n := bones.size() / verts.size()
+			for v in verts.size():
+				var pos := Vector3.ZERO
+				var top_w := 0.0
+				var top := -1
+				for k in n:
+					var w := weights[v * n + k]
+					if w <= 0.0:
+						continue
+					pos += w * (bind_xf[bones[v * n + k]] * verts[v])
+					if w > top_w:
+						top_w = w
+						top = bind_bone[bones[v * n + k]]
+				var b := top
+				while b >= 0 and b != root:
+					b = sk.get_bone_parent(b)
+				if b != root:
+					continue
+				out.verts += 1
+				var q := to_board * pos
+				if q.z <= back or not Geometry2D.is_point_in_polygon(Vector2(q.x, q.y), outline):
+					continue
+				out.inside += 1
+				if q.z - back > out.depth:
+					out.depth = q.z - back
+					out.bone = sk.get_bone_name(top)
+	return out
 
 
 func _close_search() -> void:

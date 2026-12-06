@@ -1,0 +1,16 @@
+[gd_resource type="Resource" script_class="StanceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/stance_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"sword_shield"
+idle_clip = &"ual2/Idle_Shield"
+arm_clip = &"ual1/Idle"
+guard_clip = &"ual2/Shield_OneShot"
+guard_from = &"clavicle_l"
+guard_hold_time = 0.3
+guard_raise_from = 0.12
+guard_recoil_time = 0.5
+grip_clip = &"ual2/Idle_Shield"
+tuck_clip = &"ual2/Idle_Shield"

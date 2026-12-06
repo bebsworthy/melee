@@ -1,0 +1,9 @@
+[gd_resource type="Resource" script_class="StanceData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/stance_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"sword"
+idle_clip = &"ual1/Sword_Idle"
+idle_pingpong = true

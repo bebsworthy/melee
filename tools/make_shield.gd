@@ -2,10 +2,12 @@
 ##
 ##   godot --headless --path . -s res://tools/make_shield.gd
 ##
-## Shield space: +Z out of the face, +Y up, X across (the wearer's forearm
-## runs along X on the back, hand toward +X). The origin is the face's centre.
-## A medium heater: 0.56 m wide, 0.72 m tall, a 12 mm board curved across its
-## width (0.75 m radius), a steel rim with rivets, the face painted with a
+## Shield space: +Z out of the face, +Y up, X across (the wearer's left
+## forearm runs along X on the back, hand toward -X: seen from the front, the
+## elbow is on the right, as with the forearm held across the chest). The origin is the face's centre.
+## A medium heater: 0.56 m wide, 0.72 m tall, a flat 12 mm board (CURVE_RADIUS
+## 0; Playtest 12: a curved board came back into the hanging arm near the
+## elbow), a steel rim with rivets, the face painted with a
 ## pale stripe, the back plain wood with a leather forearm strap and a grip.
 ##
 ## Nodes: Shield (MeshInstance3D) with the markers Socket_Grip (hand grip
@@ -21,12 +23,16 @@ const TOP_ARCH := 0.015
 ## Sides drop straight to here, then arc to the point at BOTTOM.
 const SHOULDER := 0.10
 const BOTTOM := -0.42
-const CURVE_RADIUS := 0.75
+## Board curvature across the width (m); 0 = flat.
+const CURVE_RADIUS := 0.0
 const THICK := 0.012
 const STRIPE_HALF := 0.07
 const RIM_IN := 0.016
 const RIM_OUT := 0.004
 const RIVET_STEP := 0.065
+## Back fittings along X: the hand grip and the forearm strap.
+const GRIP_X := -0.08
+const ARM_X := 0.12
 
 var _arc_r := 0.0
 var _arc_cx := 0.0
@@ -55,8 +61,8 @@ func _initialize() -> void:
 	MeshKit.commit(mesh, _board(outline, false), wood)
 	var straps := SurfaceTool.new()
 	straps.begin(Mesh.PRIMITIVE_TRIANGLES)
-	_strap(straps, -0.12)
-	_grip(straps, 0.08)
+	_strap(straps, ARM_X)
+	_grip(straps, GRIP_X)
 	MeshKit.commit(mesh, straps, leather)
 
 	var root := Node3D.new()
@@ -66,8 +72,8 @@ func _initialize() -> void:
 	mi.mesh = mesh
 	root.add_child(mi)
 	mi.owner = root
-	for s in [["Socket_Grip", Vector3(0.08, 0, _back_z(0.08) - 0.042)],
-			["Socket_Arm", Vector3(-0.12, 0, _back_z(-0.12) - 0.045)],
+	for s in [["Socket_Grip", Vector3(GRIP_X, 0, _back_z(GRIP_X) - 0.042)],
+			["Socket_Arm", Vector3(ARM_X, 0, _back_z(ARM_X) - 0.045)],
 			["Socket_Face", Vector3.ZERO], ["Socket_Back", Vector3(0, 0, _back_z(0.0))]]:
 		var m := Node3D.new()
 		m.name = s[0]
@@ -86,6 +92,8 @@ func _initialize() -> void:
 
 ## Face height (z) at x: the board curves back toward its sides.
 func _face_z(x: float) -> float:
+	if CURVE_RADIUS <= 0.0:
+		return 0.0
 	return -(CURVE_RADIUS - sqrt(CURVE_RADIUS * CURVE_RADIUS - x * x))
 
 
@@ -94,6 +102,8 @@ func _back_z(x: float) -> float:
 
 
 func _face_normal(x: float) -> Vector3:
+	if CURVE_RADIUS <= 0.0:
+		return Vector3.BACK
 	return Vector3(x / sqrt(CURVE_RADIUS * CURVE_RADIUS - x * x), 0, 1).normalized()
 
 
