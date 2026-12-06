@@ -176,6 +176,7 @@ release_mouse={
 3d_physics/layer_4="hurtbox"
 3d_physics/layer_5="weapon_query"
 3d_physics/layer_6="ragdoll"
+3d_physics/layer_7="foot_ground"
 
 [physics]
 

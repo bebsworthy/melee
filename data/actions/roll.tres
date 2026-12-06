@@ -16,3 +16,4 @@ iframes_end = 0.43
 context_light = &"roll_light"
 attack_cancel_start = 0.6
 attack_cancel_end = 0.7
+foot_ik = 0.0

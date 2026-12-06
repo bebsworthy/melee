@@ -468,6 +468,23 @@ func _camera_relative(s: Vector2) -> Vector2:
 
 # --- actions ---------------------------------------------------------------------
 
+## Foot IK weight goal (Phase 12, BodyIK): full in locomotion, the action's
+## foot_ik during one, none dead or limp.
+func ik_feet_goal() -> float:
+	if state == State.DEAD or ragdoll.is_ragdoll():
+		return 0.0
+	var a := current_action()
+	return a.foot_ik if a != null else 1.0
+
+
+## Head look-at target (BodyIK): the lock target, in locomotion (not
+## sprinting); attacks, rolls and reactions own the head.
+func ik_look_target() -> Node3D:
+	if state != State.LOCO or sprinting or lock_target == null or ragdoll.is_ragdoll():
+		return null
+	return lock_target
+
+
 func current_action() -> ActionData:
 	return runner.action if state == State.ACTION else null
 

@@ -15,3 +15,4 @@ iframes_start = 0.55
 iframes_end = 1.7
 cancel_roll_start = 1.6
 cancel_roll_end = 2.0
+foot_ik = 0.0

@@ -96,6 +96,11 @@ const WINDOW_NAMES := ["iframes", "cancel_roll", "cancel_move", "rotation_free",
 @export_range(0.0, 3.0, 0.01) var track_until := 0.0
 @export_range(0.0, 720.0, 5.0) var track_speed := 0.0
 
+@export_group("Foot IK")
+## Foot IK weight while this action runs (Phase 12): 0 for rolls, backsteps
+## and falls, where the feet leave the ground or the body lies on it.
+@export_range(0.0, 1.0, 0.05) var foot_ik := 1.0
+
 @export_group("Effect")
 ## Action time (s) the action's effect happens (heal: the drink lands). An
 ## action interrupted before then has no effect.

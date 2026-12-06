@@ -329,6 +329,8 @@ Godot 4.7.2 nodes, verified on our mannequin (report §6).
 - Use `get_interpolation_remaining() > 0`, not `is_interpolating()` (inverted in 4.7, #121421).
 - The enemy uses the same look-at on the player.
 
+*Built 2026-12-06 (see the plan's Phase 12 notes). Differences: the skeleton runs in manual callback mode and `BodyIK` advances it after the actor's tick (hitstop, slow-mo and pause apply); each foot rays its ankle and its ball and takes the higher hit; the smoothed value is the ground height, not the delta (the delta lagged a step behind on stairs); the stairs' visible steps collide on a feet-only layer (7, "foot_ground") under the walking ramp; `LegIK`'s influence is `min(weight × 3, 1)` with the offsets scaled by the weight; the look target is held 0.3 s out of reach before the look fades.*
+
 **Timing.** Switch the skeleton to `modifier_callback_mode_process = MANUAL` and call `skeleton.advance(delta)` after the tree. Then modifier springs respect hitstop, F2 slow-mo and F3 pause. Check that the ragdoll still simulates.
 
 **Tests**

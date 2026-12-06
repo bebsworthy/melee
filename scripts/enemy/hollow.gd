@@ -296,6 +296,24 @@ func deflected(by: Node3D) -> void:
 	ai.on_hit()
 
 
+# --- body IK (Phase 12) -------------------------------------------------------------
+
+## Foot IK weight goal (BodyIK): none while reacting (flinches, falls, getting
+## up), dead or in a critical; the swing's foot_ik during one.
+func ik_feet_goal() -> float:
+	if is_dead() or reaction != &"" or crit_lock or not _steps.is_empty():
+		return 0.0
+	return runner.action.foot_ik if runner.is_running() else 1.0
+
+
+## Head look-at target (BodyIK): its target while it fights and isn't swinging.
+func ik_look_target() -> Node3D:
+	if not active or ai.state != HollowAI.State.BATTLE or is_dead() or reaction != &"" or crit_lock \
+			or runner.is_running() or not _target_ok():
+		return null
+	return target
+
+
 # --- death and home ------------------------------------------------------------------
 
 func _death_end_step(_face_down: bool) -> Dictionary:

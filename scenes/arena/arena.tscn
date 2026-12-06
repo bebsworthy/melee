@@ -157,51 +157,81 @@ material = ExtResource("m_prop")
 position = Vector3(-15, 0.1, -6.675)
 size = Vector3(4, 0.2, 0.35)
 material = ExtResource("m_ramp")
+use_collision = true
+collision_layer = 64
+collision_mask = 0
 
 [node name="Step2" type="CSGBox3D" parent="Geometry"]
 position = Vector3(-15, 0.2, -6.325)
 size = Vector3(4, 0.4, 0.35)
 material = ExtResource("m_ramp")
+use_collision = true
+collision_layer = 64
+collision_mask = 0
 
 [node name="Step3" type="CSGBox3D" parent="Geometry"]
 position = Vector3(-15, 0.3, -5.975)
 size = Vector3(4, 0.6, 0.35)
 material = ExtResource("m_ramp")
+use_collision = true
+collision_layer = 64
+collision_mask = 0
 
 [node name="Step4" type="CSGBox3D" parent="Geometry"]
 position = Vector3(-15, 0.4, -5.625)
 size = Vector3(4, 0.8, 0.35)
 material = ExtResource("m_ramp")
+use_collision = true
+collision_layer = 64
+collision_mask = 0
 
 [node name="Step5" type="CSGBox3D" parent="Geometry"]
 position = Vector3(-15, 0.5, -5.275)
 size = Vector3(4, 1.0, 0.35)
 material = ExtResource("m_ramp")
+use_collision = true
+collision_layer = 64
+collision_mask = 0
 
 [node name="Step6" type="CSGBox3D" parent="Geometry"]
 position = Vector3(-15, 0.6, -4.925)
 size = Vector3(4, 1.2, 0.35)
 material = ExtResource("m_ramp")
+use_collision = true
+collision_layer = 64
+collision_mask = 0
 
 [node name="Step7" type="CSGBox3D" parent="Geometry"]
 position = Vector3(-15, 0.7, -4.575)
 size = Vector3(4, 1.4, 0.35)
 material = ExtResource("m_ramp")
+use_collision = true
+collision_layer = 64
+collision_mask = 0
 
 [node name="Step8" type="CSGBox3D" parent="Geometry"]
 position = Vector3(-15, 0.8, -4.225)
 size = Vector3(4, 1.6, 0.35)
 material = ExtResource("m_ramp")
+use_collision = true
+collision_layer = 64
+collision_mask = 0
 
 [node name="Step9" type="CSGBox3D" parent="Geometry"]
 position = Vector3(-15, 0.9, -3.875)
 size = Vector3(4, 1.8, 0.35)
 material = ExtResource("m_ramp")
+use_collision = true
+collision_layer = 64
+collision_mask = 0
 
 [node name="Step10" type="CSGBox3D" parent="Geometry"]
 position = Vector3(-15, 1.0, -3.525)
 size = Vector3(4, 2.0, 0.35)
 material = ExtResource("m_ramp")
+use_collision = true
+collision_layer = 64
+collision_mask = 0
 
 [node name="LowCeiling" type="CSGBox3D" parent="Geometry"]
 position = Vector3(-26, 2.55, 26)
@@ -235,7 +265,7 @@ use_collision = true
 collision_layer = 1
 collision_mask = 0
 
-[node name="StairsRamp" type="StaticBody3D" parent="Geometry"]
+[node name="StairsRamp" type="StaticBody3D" parent="Geometry" groups=["foot_ik_skip"]]
 position = Vector3(-15, 0.8698, -5.2006)
 rotation = Vector3(-0.5191, 0, 0)
 collision_layer = 1

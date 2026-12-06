@@ -99,6 +99,9 @@ func _process(_delta: float) -> void:
 	lines.append(player.crit_readout())
 	if hollow != null and hollow.is_inside_tree():
 		lines.append_array(hollow.ai.readout())
+	var ik := player.get_node_or_null(^"IK") as BodyIK
+	if ik != null:
+		lines.append(ik.readout())
 	if Sfx.main != null:
 		lines.append(Sfx.main.readout())
 	lines.append("RB/LMB light   RT/F/Shift+LMB heavy   B/Space roll (tap) / sprint (hold)   R3/Q/MMB lock   flick / wheel: switch")

@@ -46,6 +46,9 @@ func _ready() -> void:
 	add_child(Vfx.new())
 	for a in [player, dummy, dummy2, dummy3, hollow]:
 		ActorFx.attach(a)
+	# Foot IK and head look-at (Phase 12): the player and the hollow.
+	for a in [player, hollow]:
+		BodyIK.attach(a)
 	feedback = HitFeedback.new()
 	feedback.rig = rig
 	add_child(feedback)
@@ -54,7 +57,8 @@ func _ready() -> void:
 		d.target = player
 		d.hit_landed.connect(feedback.play)
 	# The right-hand dummy swings back (F5 toggles); scripted runs start it off.
-	var scripted := "--smoke" in OS.get_cmdline_user_args() or "--hitgrid" in OS.get_cmdline_user_args()
+	var scripted := "--smoke" in OS.get_cmdline_user_args() or "--hitgrid" in OS.get_cmdline_user_args() \
+			or "--footik" in OS.get_cmdline_user_args()
 	dummy.attacks_enabled = not scripted
 	# The hollow (Phase 10) fights on the navmesh baked from the level. Scripted
 	# runs take it out of the scene until their hollow section.
@@ -72,7 +76,7 @@ func _ready() -> void:
 	var ids := player.actions.keys()
 	ids.sort()
 	panel.resources = [player.tuning, player.crit, rig.tuning, feedback.tuning, Vfx.main.tuning,
-		Sfx.main.library, hollow.ai_data, hollow.body_tuning]
+		(player.get_node(^"IK") as BodyIK).tuning, Sfx.main.library, hollow.ai_data, hollow.body_tuning]
 	for e in Sfx.main.library.events:
 		panel.resources.append(e)
 	if Sfx.main.overrides != null:
@@ -90,6 +94,8 @@ func _ready() -> void:
 		_smoke()
 	elif "--hitgrid" in OS.get_cmdline_user_args():
 		_hitgrid()
+	elif "--footik" in OS.get_cmdline_user_args():
+		_footik()
 
 
 func _on_panel_opened(open: bool) -> void:
@@ -231,6 +237,7 @@ func _smoke() -> void:
 	var crit := await _smoke_crit(fails)
 	var hol := await _smoke_hollow(fails)
 	var fx := await _smoke_fx(fails)
+	var ik := await _smoke_ik(fails)
 
 	# Walk (slowest tier, least momentum) up the stairs and the ramp: the top
 	# must be reachable without a lip blocking the capsule.
@@ -243,7 +250,7 @@ func _smoke() -> void:
 
 	if fails.is_empty():
 		print("SMOKE_OK arena run=%.2f sprint=%.2f skid=%.2f lean=%.2f stamina_after_sprint=%.0f arm=%.2f %s %s stairs_y=%.2f ramp_y=%.2f" % [
-			run, sprint, skid_speed, lean, drained, arm, roll, combat + " " + context + " " + lock + " " + defense + " " + charge + " " + crit + " " + hol + " " + fx,
+			run, sprint, skid_speed, lean, drained, arm, roll, combat + " " + context + " " + lock + " " + defense + " " + charge + " " + crit + " " + hol + " " + fx + " " + ik,
 			stairs_y, ramp_y])
 	else:
 		print("SMOKE_FAIL arena: " + "; ".join(fails))
@@ -1875,3 +1882,98 @@ func _smoke_fx(fails: PackedStringArray) -> String:
 		fails.append("fx burst: %d voices (cap %d)" % [peak_voices, sfx.library.voices])
 	out.append("burst_voices=%d/%d dropped=%d" % [peak_voices, sfx.library.voices, sfx.dropped])
 	return " ".join(out)
+
+
+# --- foot IK and head look-at (Phase 12) --------------------------------------------
+
+## The stairs (10 steps of 0.2 × 0.35 m, x -17..-13, z -6.85..-3.35) and the ramp.
+const STAIRS_FOOT := Vector3(-15, 0, -9)
+const STAIRS_TOP := Vector3(-15, 2.1, -1.5)
+const STAIRS_MID := Vector3(-15, 0.9, -5.1)
+const RAMP_FOOT := Vector3(15, 0, -12)
+
+## Walks (or stands, `dir` zero) for `seconds` from `from` facing `yaw`,
+## sampling the player's IK each tick: planted feet's errors at full weight
+## (|final ankle height - (ground + animated height)|, m) and the deepest
+## pelvis drop.
+func _ik_walk(from: Vector3, yaw: float, seconds: float, dir: Vector2) -> Dictionary:
+	await _reset(from, yaw)
+	var ik := player.get_node(^"IK") as BodyIK
+	await _until(func() -> bool: return ik.feet_weight >= 1.0, 1.0)
+	var errs: Array[float] = []
+	var drop := 0.0
+	player.input_override = {"move": dir, "walk": true}
+	for i in int(seconds * Engine.physics_ticks_per_second):
+		await get_tree().physics_frame
+		drop = minf(drop, ik.pelvis * ik.feet_weight)
+		if ik.feet_weight < 1.0:
+			continue
+		for f in ik.feet:
+			if f.planted and not is_nan(f.ground):
+				errs.append(absf(f.error))
+	player.input_override = {"move": Vector2.ZERO}
+	errs.sort()
+	var n := errs.size()
+	return {"n": n, "p50": errs[n / 2] if n > 0 else 0.0, "p90": errs[n * 9 / 10] if n > 0 else 0.0,
+		"max": errs[n - 1] if n > 0 else 0.0, "drop": drop, "y": player.global_position.y}
+
+
+static func _ik_line(tag: String, r: Dictionary) -> String:
+	return "%s n=%d p50=%.3f p90=%.3f max=%.3f drop=%.2f y=%.2f" % [tag, r.n, r.p50, r.p90, r.max,
+		r.drop, r.y]
+
+
+## `-- --footik`: the stairs and ramp walks, logged (no pass / fail).
+func _footik() -> void:
+	await _wait(0.5)
+	for run in [["stand_on_stairs", STAIRS_MID, PI, 1.5, Vector2.ZERO],
+			["stairs_up", STAIRS_FOOT, 0.0, 5.0, Vector2(0, -1)],
+			["stairs_down", STAIRS_TOP, PI, 4.0, Vector2(0, -1)],
+			["ramp_up", RAMP_FOOT, 0.0, 6.0, Vector2(0, -1)],
+			["flat", Vector3(0, 0, -15), PI, 2.0, Vector2(0, -1)]]:
+		var r := await _ik_walk(run[1], run[2], run[3], run[4])
+		print("FOOTIK " + _ik_line(run[0], r))
+		await _shot("12_" + run[0])
+	if not hollow.is_inside_tree():
+		hollow.free()
+	await _quiet()
+	get_tree().quit(0)
+
+
+## Smoke: planted feet within 3 cm of the steps (90% of samples) standing on
+## the stairs and walking up them; the pelvis drop within its limit; no IK in
+## a roll; the head tracks a lock target within 10° (inside its reach).
+func _smoke_ik(fails: PackedStringArray) -> String:
+	var ik := player.get_node(^"IK") as BodyIK
+	var out: Array[String] = []
+	var stand := await _ik_walk(STAIRS_MID, PI, 1.0, Vector2.ZERO)
+	var up := await _ik_walk(STAIRS_FOOT, 0.0, 5.0, Vector2(0, -1))
+	for r: Dictionary in [stand, up]:
+		if r.n == 0 or r.p90 > 0.03 or r.drop < -ik.tuning.pelvis_max - 0.001:
+			fails.append("foot IK on stairs: " + _ik_line("", r))
+	out.append("ik_stand_p90=%.3f ik_stairs_p90=%.3f drop=%.2f" % [stand.p90, up.p90, minf(stand.drop, up.drop)])
+	# A roll: the feet let go.
+	await _reset(Vector3(0, 0, -15), PI)
+	await _until(func() -> bool: return ik.feet_weight >= 1.0, 1.0)
+	await _tap(Vector2(0, -1))
+	await _until(func() -> bool: return player.is_action(&"roll"), 0.5)
+	await _wait(0.15)
+	var in_roll := ik.feet_weight
+	player.input_override = {"move": Vector2.ZERO}
+	if in_roll > 0.0:
+		fails.append("foot IK during a roll: weight %.2f" % in_roll)
+	out.append("ik_roll_weight=%.2f" % in_roll)
+	await _wait(1.0)
+	# The head: locked on a dummy in front, then on one off to the side while
+	# the body turns; the head stays on it.
+	await _reset(dummy.global_position + Vector3(2.5, 0, -2.5), 0.0)
+	player._set_lock(dummy)
+	var looked := await _until(func() -> bool: return ik.look_weight >= 1.0, 1.0)
+	await _wait(0.3)
+	var err := ik.look_error
+	player._set_lock(null)
+	if not looked or err < 0.0 or err > 10.0:
+		fails.append("head look-at: weight %.2f, yaw error %.1f°" % [ik.look_weight, err])
+	out.append("look_err=%.1f" % err)
+	return " ".join(out)
+

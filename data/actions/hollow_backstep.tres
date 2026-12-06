@@ -12,3 +12,4 @@ blend_out = 0.25
 duration = 0.5
 distance = 1.3
 face_input = false
+foot_ik = 0.0
