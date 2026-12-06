@@ -99,6 +99,8 @@ func _process(_delta: float) -> void:
 	lines.append(player.crit_readout())
 	if hollow != null and hollow.is_inside_tree():
 		lines.append_array(hollow.ai.readout())
+	if Sfx.main != null:
+		lines.append(Sfx.main.readout())
 	lines.append("RB/LMB light   RT/F/Shift+LMB heavy   B/Space roll (tap) / sprint (hold)   R3/Q/MMB lock   flick / wheel: switch")
 	lines.append("LB/RMB guard (tap just before a hit: deflect; RT/F right after a block: counter)   hold RT/F: charge heavy   X/R heal   F5 dummy attacks on/off   F6 hollow: force next act")
 	lines.append("RB/LMB on a staggered target in front: riposte; behind an enemy: backstab")

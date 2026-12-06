@@ -40,6 +40,12 @@ func _ready() -> void:
 	overlay.rig = rig
 	add_child(overlay)
 	panel = TuningPanel.new()
+	# Sound and effects (Phase 11): pooled players and bursts, and each
+	# character's own (trail, whoosh, footsteps, falls).
+	add_child(Sfx.new())
+	add_child(Vfx.new())
+	for a in [player, dummy, dummy2, dummy3, hollow]:
+		ActorFx.attach(a)
 	feedback = HitFeedback.new()
 	feedback.rig = rig
 	add_child(feedback)
@@ -65,8 +71,10 @@ func _ready() -> void:
 	add_child(hud)
 	var ids := player.actions.keys()
 	ids.sort()
-	panel.resources = [player.tuning, player.crit, rig.tuning, feedback.tuning, hollow.ai_data,
-		hollow.body_tuning]
+	panel.resources = [player.tuning, player.crit, rig.tuning, feedback.tuning, Vfx.main.tuning,
+		Sfx.main.library, hollow.ai_data, hollow.body_tuning]
+	for e in Sfx.main.library.events:
+		panel.resources.append(e)
 	for act in hollow.ai_data.acts:
 		panel.resources.append(act)
 	for id in ids:
@@ -218,6 +226,7 @@ func _smoke() -> void:
 	var charge := await _smoke_charge(fails)
 	var crit := await _smoke_crit(fails)
 	var hol := await _smoke_hollow(fails)
+	var fx := await _smoke_fx(fails)
 
 	# Walk (slowest tier, least momentum) up the stairs and the ramp: the top
 	# must be reachable without a lip blocking the capsule.
@@ -230,10 +239,11 @@ func _smoke() -> void:
 
 	if fails.is_empty():
 		print("SMOKE_OK arena run=%.2f sprint=%.2f skid=%.2f lean=%.2f stamina_after_sprint=%.0f arm=%.2f %s %s stairs_y=%.2f ramp_y=%.2f" % [
-			run, sprint, skid_speed, lean, drained, arm, roll, combat + " " + context + " " + lock + " " + defense + " " + charge + " " + crit + " " + hol,
+			run, sprint, skid_speed, lean, drained, arm, roll, combat + " " + context + " " + lock + " " + defense + " " + charge + " " + crit + " " + hol + " " + fx,
 			stairs_y, ramp_y])
 	else:
 		print("SMOKE_FAIL arena: " + "; ".join(fails))
+	await _quiet()
 	get_tree().quit(0 if fails.is_empty() else 1)
 
 
@@ -683,6 +693,7 @@ func _hitgrid() -> void:
 				await _wait(1.6)
 				row.append("%.2f:%d" % [d, dummy.hits])
 			print("HITGRID heavy close ang=%+d  %s" % [ang, "  ".join(row)])
+		await _quiet()
 		get_tree().quit(0)
 		return
 	if "--footslide" in OS.get_cmdline_user_args():
@@ -721,6 +732,7 @@ func _hitgrid() -> void:
 				player.input_override = {"move": Vector2.ZERO}
 				player._set_lock(null)
 			print("FOOTSLIDE %s  %s" % ["walk" if walk else "jog ", "  ".join(row)])
+		await _quiet()
 		get_tree().quit(0)
 		return
 	if "--turn" in OS.get_cmdline_user_args():
@@ -745,6 +757,7 @@ func _hitgrid() -> void:
 				player.input_override = {}
 				row.append("%.2f:%d moved %.2f" % [d, dummy.hits, side])
 			print("HITGRID heavy stick=%+d  %s" % [stick_deg, "  ".join(row)])
+		await _quiet()
 		get_tree().quit(0)
 		return
 	for button in [&"light", &"heavy"]:
@@ -761,6 +774,7 @@ func _hitgrid() -> void:
 				await _wait(1.7)
 				row.append("%.1f:%d(%.2f)" % [d, dummy.hits, p0.distance_to(dummy.global_position)])
 			print("HITGRID %s ang=%+d  %s" % [button, ang, "  ".join(row)])
+	await _quiet()
 	get_tree().quit(0)
 
 
@@ -954,6 +968,15 @@ func _climb(from: Vector3, seconds: float, tag: String) -> float:
 	await _shot(tag)
 	player.input_override = {"move": Vector2.ZERO}
 	return player.global_position.y
+
+
+## Silences the sound pool and lets the audio server drop its playbacks
+## before a scripted run quits.
+func _quiet() -> void:
+	if Sfx.main != null:
+		Sfx.main.silence()
+	for i in 3:
+		await get_tree().process_frame
 
 
 func _shot(tag: String) -> void:
@@ -1691,6 +1714,31 @@ func _smoke_hollow(fails: PackedStringArray) -> String:
 			hollow.ai.sensed])
 	out.append("hollow_heard_jog=%.1fm" % heard_at)
 
+	# 9. Killed by a backstab, it stands at home again, hittable and fighting
+	# (the critical's lock used to stay on: no hits, no brain).
+	await _hollow_reset(home + Vector3(0, 0, -1.4))
+	await _wait(0.5)
+	hollow.hp = 10.0
+	var deaths0 := hollow.deaths
+	await _press(&"light")
+	var respawned := await _until(func() -> bool: return hollow.deaths > deaths0 and hollow.reaction == &"",
+		hollow.respawn_time + 8.0)
+	await _wait(0.2)
+	var hit_ev := HitEvent.new()
+	hit_ev.attacker = player
+	hit_ev.victim = hollow
+	hit_ev.action = light
+	hit_ev.damage = 5.0
+	hit_ev.tier = light.tier
+	hit_ev.direction = Vector3(0, 0, 1)
+	var hits0 := hollow.hits
+	var locked := hollow.crit_lock
+	hollow.take_hit(hit_ev)
+	if not respawned or locked or hollow.hits != hits0 + 1 or hollow.ai.state != HollowAI.State.BATTLE:
+		fails.append("hollow backstab death: respawned %s, crit_lock %s, hit taken %s, state %s" % [respawned,
+			locked, hollow.hits == hits0 + 1, hollow.ai.state_name()])
+	out.append("hollow_respawn_after_backstab=%s" % (respawned and not locked))
+
 	hollow.active = false
 	hollow._respawn_home()
 	player.hp = player.tuning.hp_max
@@ -1713,3 +1761,113 @@ func _hollow_reset(at: Vector3, battle := false) -> void:
 func _flat(v: Vector3) -> Vector3:
 	return Vector3(v.x, 0.0, v.z)
 
+
+
+# --- sound and effects (Phase 11) -------------------------------------------------
+
+## Each outcome plays one sound and one effect on its tick, nothing twice; a
+## swing whooshes once and draws its trail; running steps, a roll rolls; a
+## 20-hit burst stays within the voice pool.
+func _smoke_fx(fails: PackedStringArray) -> String:
+	var out := PackedStringArray()
+	var sfx := Sfx.main
+	var vfx := Vfx.main
+	var combat_ids := [&"hit_flesh", &"hit_heavy", &"hurt", &"block", &"deflect", &"guard_break"]
+	await _defense_setup(Vector3(-3, 0, 2.5), 0.0, [])
+	var light: ActionData = player.actions[&"light_a"]
+	var heavy: ActionData = player.actions[&"heavy_a"]
+	var cases := [
+		[HitEvent.Result.HIT, light, dummy, &"hit_flesh", &"hit"],
+		[HitEvent.Result.HIT, heavy, dummy, &"hit_heavy", &"hit_heavy"],
+		[HitEvent.Result.HIT, light, player, &"hurt", &"hit"],
+		[HitEvent.Result.BLOCKED, light, player, &"block", &"block"],
+		[HitEvent.Result.DEFLECTED, light, player, &"deflect", &"deflect"],
+		[HitEvent.Result.GUARD_BREAK, heavy, dummy, &"guard_break", &"guard_break"],
+	]
+	var ok := 0
+	for c in cases:
+		await get_tree().physics_frame
+		var ev := HitEvent.new()
+		ev.attacker = dummy2
+		ev.victim = c[2]
+		ev.action = c[1]
+		ev.damage = 0.0
+		ev.tier = (c[1] as ActionData).tier
+		ev.result = c[0]
+		ev.position = (c[2] as Node3D).global_position + Vector3.UP
+		ev.direction = Vector3(0, 0, 1)
+		feedback.play(ev)
+		var sounds := 0
+		for id in combat_ids:
+			sounds += sfx.played_now(id)
+		if sfx.played_now(c[3]) != 1 or sounds != 1 or vfx.played_now(c[4]) != 1:
+			fails.append("fx %s: sound %s ×%d (combat sounds %d), effect %s ×%d" % [
+				HitEvent.Result.keys()[c[0]], c[3], sfx.played_now(c[3]), sounds, c[4], vfx.played_now(c[4])])
+		else:
+			ok += 1
+		await _wait(0.05)
+		await _shot("11_fx_%s" % c[3])
+	out.append("fx_outcomes=%d/%d" % [ok, cases.size()])
+	await _wait(0.4)
+
+	# A light in the air: one whoosh, a trail while it swings.
+	var pfx: ActorFx = player.get_node("Fx")
+	await _reset(Vector3(8, 0, -6), PI)
+	var w0 := pfx.whooshes
+	var trail_max := 0
+	player.input_override = {"light": true}
+	for i in 50:
+		await get_tree().physics_frame
+		if i == 1:
+			player.input_override = {}
+		if pfx.trail.samples.size() >= 6 and trail_max < 6:
+			await _shot("11_fx_trail")
+		trail_max = maxi(trail_max, pfx.trail.samples.size())
+	if pfx.whooshes != w0 + 1 or trail_max < 3:
+		fails.append("fx swing: whooshes %d (want 1), trail samples %d" % [pfx.whooshes - w0, trail_max])
+	out.append("whoosh=%d trail=%d" % [pfx.whooshes - w0, trail_max])
+	await _wait(0.5)
+
+	# Running: footsteps (and none standing); a roll: its sound.
+	await _reset(Vector3(8, 0, -6), 0.0)
+	var s0 := pfx.steps
+	await _wait(1.0)
+	var idle_steps := pfx.steps - s0
+	s0 = pfx.steps
+	player.input_override = {"move": Vector2(0, -1)}
+	await _wait(1.5)
+	var run_steps := pfx.steps - s0
+	player.input_override = {"move": Vector2.ZERO}
+	var r0: int = sfx.counts.get(&"roll", 0)
+	await _tap(Vector2(0, -1))
+	await _wait(0.8)
+	var rolled: int = sfx.counts.get(&"roll", 0) - r0
+	if idle_steps != 0 or run_steps < 3 or run_steps > 9 or rolled != 1:
+		fails.append("fx foley: %d steps standing, %d running 1.5 s, roll sounds %d" % [idle_steps, run_steps, rolled])
+	out.append("steps=%d roll=%d" % [run_steps, rolled])
+
+	# Body falls happened earlier (knockdowns, backstabs, deaths).
+	var falls := 0
+	for d in [dummy, dummy2, dummy3, hollow]:
+		falls += (d.get_node("Fx") as ActorFx).falls
+	if falls == 0:
+		fails.append("fx: no body falls detected in the whole run")
+	out.append("falls=%d" % falls)
+
+	# A 20-hit burst over 20 ticks: the pool never goes past its size.
+	var peak_voices := 0
+	for i in 20:
+		var ev := HitEvent.new()
+		ev.attacker = dummy2
+		ev.victim = dummy
+		ev.action = light
+		ev.tier = light.tier
+		ev.position = dummy.global_position + Vector3.UP
+		ev.direction = Vector3(0, 0, 1)
+		feedback.play(ev)
+		peak_voices = maxi(peak_voices, sfx.pool.count())
+		await get_tree().physics_frame
+	if peak_voices > sfx.library.voices or sfx.pool.count(&"hit_flesh") > sfx.library.event(&"hit_flesh").max_voices:
+		fails.append("fx burst: %d voices (cap %d)" % [peak_voices, sfx.library.voices])
+	out.append("burst_voices=%d/%d dropped=%d" % [peak_voices, sfx.library.voices, sfx.dropped])
+	return " ".join(out)

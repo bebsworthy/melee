@@ -67,7 +67,7 @@ func _build() -> void:
 		c.queue_free()
 	_first_focus = null
 	for res in resources:
-		_list.add_child(_header(res.resource_path.get_file().get_basename(), 24))
+		_list.add_child(_header(_title(res), 24))
 		for prop in res.get_property_list():
 			var usage: int = prop.usage
 			if usage & PROPERTY_USAGE_GROUP:
@@ -123,9 +123,22 @@ func _add_check(res: Resource, prop: String) -> void:
 func _save() -> void:
 	var failed := PackedStringArray()
 	for res in resources:
+		if "::" in res.resource_path:
+			continue  # embedded in another listed file, saved with it
 		if ResourceSaver.save(res, res.resource_path) != OK:
 			failed.append(res.resource_path)
 	_status.text = "  saved" if failed.is_empty() else "  FAILED: " + ", ".join(failed)
+
+
+## The file name, or for a resource embedded in another file (the hollow's
+## acts, sound events) that file's name and the resource's id.
+static func _title(res: Resource) -> String:
+	var path := res.resource_path
+	if "::" in path:
+		var id: Variant = res.get(&"id")
+		return "%s / %s" % [path.get_slice("::", 0).get_file().get_basename(),
+			String(id) if id != null else path.get_slice("::", 1)]
+	return path.get_file().get_basename()
 
 
 func _header(text: String, size: int) -> Label:

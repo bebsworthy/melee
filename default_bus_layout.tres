@@ -1,0 +1,76 @@
+[gd_resource type="AudioBusLayout" format=3]
+
+[sub_resource type="AudioEffectCompressor" id="AudioEffectCompressor_j3pel"]
+threshold = -12.0
+ratio = 3.0
+attack_us = 2000.0
+release_ms = 150.0
+
+[sub_resource type="AudioEffectHardLimiter" id="AudioEffectHardLimiter_g28q7"]
+ceiling_db = -0.5
+
+[sub_resource type="AudioEffectCompressor" id="AudioEffectCompressor_n8wo2"]
+threshold = -24.0
+attack_us = 1000.0
+release_ms = 200.0
+sidechain = &"Combat"
+
+[sub_resource type="AudioEffectCompressor" id="AudioEffectCompressor_5t1r3"]
+threshold = -24.0
+attack_us = 1000.0
+release_ms = 200.0
+sidechain = &"Combat"
+
+[sub_resource type="AudioEffectCompressor" id="AudioEffectCompressor_cenje"]
+threshold = -24.0
+attack_us = 1000.0
+release_ms = 200.0
+sidechain = &"Combat"
+
+[resource]
+bus/0/effect/0/effect = SubResource("AudioEffectCompressor_j3pel")
+bus/0/effect/0/enabled = true
+bus/0/effect/1/effect = SubResource("AudioEffectHardLimiter_g28q7")
+bus/0/effect/1/enabled = true
+bus/1/name = &"Combat"
+bus/1/solo = false
+bus/1/mute = false
+bus/1/bypass_fx = false
+bus/1/volume_db = 0.0
+bus/1/send = &"Master"
+bus/2/name = &"Foley"
+bus/2/solo = false
+bus/2/mute = false
+bus/2/bypass_fx = false
+bus/2/volume_db = 0.0
+bus/2/send = &"Master"
+bus/2/effect/0/effect = SubResource("AudioEffectCompressor_n8wo2")
+bus/2/effect/0/enabled = true
+bus/3/name = &"Voice"
+bus/3/solo = false
+bus/3/mute = false
+bus/3/bypass_fx = false
+bus/3/volume_db = 0.0
+bus/3/send = &"Master"
+bus/4/name = &"UI"
+bus/4/solo = false
+bus/4/mute = false
+bus/4/bypass_fx = false
+bus/4/volume_db = 0.0
+bus/4/send = &"Master"
+bus/5/name = &"Music"
+bus/5/solo = false
+bus/5/mute = false
+bus/5/bypass_fx = false
+bus/5/volume_db = 0.0
+bus/5/send = &"Master"
+bus/5/effect/0/effect = SubResource("AudioEffectCompressor_5t1r3")
+bus/5/effect/0/enabled = true
+bus/6/name = &"Ambience"
+bus/6/solo = false
+bus/6/mute = false
+bus/6/bypass_fx = false
+bus/6/volume_db = 0.0
+bus/6/send = &"Master"
+bus/6/effect/0/effect = SubResource("AudioEffectCompressor_cenje")
+bus/6/effect/0/enabled = true

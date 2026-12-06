@@ -307,6 +307,13 @@ func _respawn_home() -> void:
 	_steps.clear()
 	reaction = &""
 	_step_len = 0.0
+	# Killed by a critical: its lock ends here (else it stays unhittable and
+	# its brain stays off). The dummy's get-up does this; the hollow skips it.
+	hitstop = 0.0
+	crit_open = 0.0
+	_slide_left = 0.0
+	_crit_end()
+	_drop_crit_exception()
 	runner.stop()
 	sweep.end()
 	global_transform = home

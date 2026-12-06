@@ -280,6 +280,8 @@ Code by **outcome**, fire on the hit-detection tick, and never flash the body (r
 
 **Playtest 10:** "With sound on, can you tell hit / block / deflect apart with your eyes closed?"
 
+*Built 2026-12-06 (see the plan's Phase 11 notes). Differences: the flesh hits, whooshes, body falls, heal and guard-break boom are synthesized (`tools/make_sfx.gd`), the metal, footsteps and roll are Kenney recordings; no vocals yet (the Kenney fighter voice pack is an announcer); each pooled player has one voice (the pool does the polyphony); the whoosh peak is taken as 35% into the hitbox window rather than measured.*
+
 ## 6. Foot IK and head look-at (Phase 12)
 
 Godot 4.7.2 nodes, verified on our mannequin (report §6).
