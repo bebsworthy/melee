@@ -230,10 +230,30 @@ Spec with rules, starting values, clips and tests: [06-m2-spec.md](06-m2-spec.md
   - **Values:** `data/tuning/ik_tuning.tres` (`IkTuning`, F4). F1: feet weight, pelvis drop, each foot's offset, planted and error, look weight and error.
   - **Smoke:** standing on the stairs and walking up them, the planted ankle stays within 3 cm (p90) of the step under it (0.0 / 0.9 cm), the pelvis drop within its cap; the feet let go during a roll; locked on the dummy, the head points within 10° of it (0.6°). `arena.tscn -- --footik [--shots=<dir>]` prints the ankle error for standing on the stairs, walking up and down, up the ramp and on flat ground (p90 0–2 cm; single-frame peaks up to ~10 cm where a foot lands on a step's edge).
 
+### M3 (Phases 13–16)
+Specced in [07-m3-spec.md](07-m3-spec.md): a public clone that runs, loadouts and stances (equip / unequip the shield with the d-pad, the stance follows), the shield in combat, and an elite knight that parries. Decisions to make first are listed at the end of the spec.
+
+### Phase 13 — A runnable public build
+- CC0 sword and shield models for every character; the RetroFleshed sword is removed. `WeaponData` (model, grip, blade or shield markers); `CharacterModel` attaches weapons from data; grip refit and hit timings rechecked; a root README.
+- **Check:** the full suite passes with `--no-private` (every private asset treated as missing).
+
+### Phase 14 — Loadouts and stances
+- `Loadout` (slots per hand), `StanceData` chosen by what each hand holds: idle, a left-arm layer over locomotion, guard clip and values, actions. Two stances: `sword_shield` (today's look plus the shield) and `sword` (a new sword-alone idle, the free arm swinging).
+- D-pad left / Left arrow: shield ↔ empty; d-pad right / Right arrow: the right hand (sword only for now). An upper-body swap (0.6 s, switch at 0.3 s) while the legs walk; the shield goes on the back.
+- **Playtest 12:** "Does each stance look right for what you hold, and does switching feel quick but committed?"
+
+### Phase 15 — The shield in combat
+- Stance guard numbers (shield: absorb 1.0, stability 0.45, 160° arc); the perfect guard is a deflect with the sword and a parry (crit-open) with the shield; shield block sounds and sparks from the shield's face; shield bash on L2 / E.
+- **Playtest 13:** "Is the shield worth carrying, and is going without it a real trade (faster, riskier)?"
+
+### Phase 16 — The knight: an elite that parries
+- A sword-and-shield hollow variant: shield up on approach, parries predictable light strings, delayed swings, strings of varied length, roll catches. The player becomes a critical victim (riposted after being parried).
+- **Playtest 14:** "Does the knight punish mashing and reward reading it, without feeling unfair?"
+
 ### Later
-Jump and jump attack. A shield. A parrying elite enemy.
+Jump and jump attack. Shield bash variants. Unarmed (boxing), dual swords, greatsword, polearm, war hammer: each a `WeaponData` + `StanceData` + actions on the M3 loadout model (big weapons need new animation).
 
 ## Open decisions (yours)
-1. **Sword only, or sword + shield?** Changes the idle, guard and parry clips. Default: sword + shield (UAL2 has the shield clips). *Phase 6 went sword-only for now:* there is no shield model in the repo, so the guard is `Sword_Block` and the perfect guard is a sword deflect (Lies of P / Sekiro style). A shield can be added later with the shield clip set.
+1. ~~**Sword only, or sword + shield?**~~ Resolved 2026-12-06: both, switchable in game (M3, Phase 14). Changes the idle, guard and parry clips. Default: sword + shield (UAL2 has the shield clips). *Phase 6 went sword-only for now:* there is no shield model in the repo, so the guard is `Sword_Block` and the perfect guard is a sword deflect (Lies of P / Sekiro style). A shield can be added later with the shield clip set.
 2. ~~**Buy UAL1 Pro (~$10) for strafes**, or retarget Mixamo?~~ Resolved 2026-12-05: bought the UAL1 + UAL2 Source editions (CC0), which include 8-way walk and jog. See [05-ual-source-catalog.md](05-ual-source-catalog.md).
 3. **"Ragdoll"**: is death/hit ragdoll physics enough, or do you want an active ragdoll (physics-driven body that follows animation, à la TABS/Gang Beasts)? The plan assumes the Souls approach: animation-driven, ragdoll only on death.

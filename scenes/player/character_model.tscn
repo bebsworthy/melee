@@ -1,7 +1,7 @@
 [gd_scene load_steps=5 format=3]
 
 [ext_resource type="PackedScene" uid="uid://dm0fgmve3bgva" path="res://assets/characters/mannequin/UAL_Mannequin.glb" id="1_body"]
-[ext_resource type="PackedScene" uid="uid://bpw0g1n8i4cf1" path="res://assets/_private/weapons/mw_arming_sword.glb" id="2_sword"]
+[ext_resource type="PackedScene" uid="uid://cyl1gvkueu6uf" path="res://assets/weapons/arming_sword.glb" id="2_sword"]
 [ext_resource type="Script" path="res://scripts/player/character_model.gd" id="3_model"]
 [ext_resource type="Script" path="res://scripts/player/hand_grip_modifier.gd" id="4_grip"]
 

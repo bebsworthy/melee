@@ -8,7 +8,7 @@ const LIBS := {
 	"ual2": "res://assets/animations/UAL2_RM.glb",
 }
 const CHARACTER := "res://assets/characters/mannequin/UAL_Mannequin.glb"
-const SWORD := "res://assets/_private/weapons/mw_arming_sword.glb"
+const SWORD := "res://assets/weapons/arming_sword.glb"
 const ROOT_TRACK := "Armature/Skeleton3D:root"
 
 

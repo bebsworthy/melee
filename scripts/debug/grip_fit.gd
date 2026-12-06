@@ -5,7 +5,8 @@
 class_name GripFit
 extends RefCounted
 
-## Handle cross-section half-extents (m), measured from mw_arming_sword.glb:
+## Handle cross-section half-extents (m), measured from the old (RetroFleshed) sword; assets/weapons/arming_sword.glb
+## (tools/make_sword.gd) keeps them, cord ridges included:
 ## tapers from the crossguard end to the pommel end.
 const HANDLE_HALF_GUARD := Vector2(0.0158, 0.0104)
 const HANDLE_HALF_POMMEL := Vector2(0.0135, 0.0089)

@@ -67,7 +67,7 @@ func weapon_line(blade_samples := 4) -> PackedVector3Array:
 		var i := skeleton.find_bone(bone)
 		if i >= 0:
 			out.append(skeleton.global_transform * skeleton.get_bone_global_pose(i).origin)
-	var s := sword.get_node("mw_arming_sword")
+	var s := sword.get_node("Sword")
 	var grip := (s.get_node("Socket_Grip") as Node3D).global_position
 	var tip := (s.get_node("Socket_Tip") as Node3D).global_position
 	for k in blade_samples:
@@ -77,7 +77,7 @@ func weapon_line(blade_samples := 4) -> PackedVector3Array:
 
 ## Blade edge line in world space (for hit sweeps and debug drawing).
 func blade_segment() -> PackedVector3Array:
-	var s := sword.get_node("mw_arming_sword")
+	var s := sword.get_node("Sword")
 	return PackedVector3Array([
 		(s.get_node("Socket_Edge_Start") as Node3D).global_position,
 		(s.get_node("Socket_Edge_End") as Node3D).global_position,
