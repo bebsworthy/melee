@@ -21,6 +21,17 @@
 ## Stance regenerates at `stance_regen`/s once `stance_regen_delay` s have
 ## passed since the last stance damage.
 ##
+## Criticals (Phase 9): a deflect (`deflected_time`) or a stance break
+## (`stance_break_time`) sets `crit_open`; the next normal hit gets the
+## open bonus and closes it. A riposte or backstab (Player) calls
+## `crit_start`: the dummy is crit-locked (invulnerable, no collision with the
+## attacker) and holds a pose (riposte: doubled over; backstab: unaware, idle)
+## until `crit_hit` lands the damage, then goes down and gets up (riposte:
+## knocked back, KipUp; backstab: buckles, falls on its face, Crawl_Exit). The
+## lock ends when the get-up starts. A get-up step with "align" moves the body
+## during its blend so the pelvis stays put (Death02 ends with the pelvis far
+## from where Crawl_Exit starts it).
+##
 ## Reactions are a short queue of steps {clip, time}: each clip plays for
 ## `time` s (a non-looping clip holds its last frame), then the next one; an
 ## empty clip keeps the current pose. Knockdown and Death01 both end on the
@@ -87,6 +98,16 @@ signal hit_landed(ev: HitEvent)
 @export_range(0.0, 10.0, 0.1) var stance_regen_delay := 3.8
 @export var stance_break_clip := &"ual2/Idle_Shield_Break"
 @export_range(0.5, 5.0, 0.1) var stance_break_time := 2.5
+@export_group("Criticals")
+## Riposte: held (slowed) until the stab lands, then the knockdown and KipUp.
+@export var riposte_hold := &"ual1/Hit_Stomach"
+@export_range(0.1, 2.0, 0.05) var riposte_hold_speed := 0.5
+## Backstab: buckles and falls forward onto its face, lies there, crawls up.
+@export var backstab_fall := &"ual1/Death02"
+@export_range(0.1, 2.0, 0.05) var backstab_fall_speed := 0.8
+@export_range(0.0, 3.0, 0.05) var backstab_down_time := 0.4
+@export var backstab_getup := &"ual1/Crawl_Exit"
+@export_range(0.5, 3.0, 0.05) var backstab_getup_speed := 1.3
 ## Who to swing at (the arena sets the player).
 var target: Node3D
 
@@ -122,6 +143,15 @@ var _stance_idle := 0.0
 ## Seconds left of a critical opening (stance break), 0 = closed.
 var crit_open := 0.0
 var stance_breaks := 0
+## In a riposte / backstab (invulnerable until its get-up starts) and by whom.
+var crit_lock := false
+var crit_kind := CritRules.Kind.NONE
+var _crit_by: PhysicsBody3D
+var crits_taken := 0
+## Body slide that keeps the pelvis in place through a get-up blend (world m, s).
+var _slide := Vector3.ZERO
+var _slide_left := 0.0
+var _slide_time := 0.0
 
 
 func _ready() -> void:
@@ -172,10 +202,94 @@ func is_down() -> bool:
 
 
 func is_crit_open() -> bool:
-	return crit_open > 0.0
+	return crit_open > 0.0 and not crit_lock
+
+
+## Backstabbable: standing and not tracking its target in a swing (its back
+## isn't honestly exposed while it turns to face you).
+func can_be_backstabbed() -> bool:
+	return not is_dead() and not is_down() and not crit_lock \
+			and not runner.is_open(ActionData.Win.ROTATION_FREE)
+
+
+## Hurtbox: swings pass through while crit-locked.
+func is_invulnerable() -> bool:
+	return crit_lock
+
+
+## A riposte or backstab starts (same tick as the attacker's action).
+func crit_start(kind: CritRules.Kind, by: PhysicsBody3D) -> void:
+	_stop_attack(0.0)
+	crit_lock = true
+	crit_kind = kind
+	crit_open = 0.0
+	_crit_by = by
+	if by != null:
+		add_collision_exception_with(by)
+	if kind == CritRules.Kind.RIPOSTE:
+		_play_steps([{"clip": riposte_hold, "time": 3.0, "speed": riposte_hold_speed}], 0.1)
+	else:  # unaware: keeps idling until the blade goes in
+		_play_steps([{"clip": &"", "time": 3.0}], 0.1)
+
+
+## The critical's damage lands (the attacker's stab).
+func crit_hit(ev: HitEvent) -> void:
+	crits_taken += 1
+	hits += 1
+	last_damage = ev.damage
+	hp = maxf(hp - ev.damage, 0.0)
+	_stance_idle = 0.0
+	jolt.kick(ev.direction, jolt_heavy)
+	var dead := is_dead()
+	if crit_kind == CritRules.Kind.RIPOSTE:
+		stance = stance_max
+		if dead:
+			var up := _death_getup_step()
+			up["on_start"] = _crit_end_refilled
+			_play_steps([{"clip": knockdown, "time": _len(knockdown) + respawn_time}, up], 0.08)
+		else:
+			_play_steps([{"clip": knockdown, "time": _len(knockdown) + down_time},
+				_crit_getup_step(knockdown_getup, 1.0)], 0.08)
+	else:
+		var up := _crit_getup_step(backstab_getup, backstab_getup_speed)
+		up["align"] = backstab_fall
+		up["blend"] = 0.35
+		if dead:
+			up["on_start"] = _crit_end_refilled
+		_play_steps([{"clip": backstab_fall, "speed": backstab_fall_speed,
+			"time": _len(backstab_fall) / backstab_fall_speed + (respawn_time if dead else backstab_down_time)},
+			up], 0.08)
+	_update_label()
+	hit_taken.emit(ev)
+
+
+func _crit_getup_step(clip: StringName, speed: float) -> Dictionary:
+	return {"clip": clip, "time": _len(clip) / speed, "speed": speed, "on_start": _crit_end}
+
+
+func _crit_end_refilled() -> void:
+	_refill()
+	_crit_end()
+
+
+func _crit_end() -> void:
+	crit_lock = false
+	crit_kind = CritRules.Kind.NONE
+	if _slide_left <= 0.0:  # else once the get-up slide is done (it may pass the attacker)
+		_drop_crit_exception()
+
+
+func _drop_crit_exception() -> void:
+	if _crit_by != null and is_instance_valid(_crit_by):
+		remove_collision_exception_with(_crit_by)
+	_crit_by = null
 
 
 func take_hit(ev: HitEvent) -> void:
+	if crit_lock:
+		return
+	# A normal hit uses up a crit opening (the attacker added the open bonus).
+	crit_open = 0.0
 	var broke := _take_stance(ev.stance)
 	# Hyperarmor: damage and a jolt, the swing goes on (unless it kills or
 	# breaks the stance).
@@ -259,6 +373,7 @@ func deflected(_by: Node3D) -> void:
 	_stop_attack(0.0)
 	jolt.kick(-global_basis.z, jolt_heavy)
 	_play_steps([{"clip": deflected_clip, "time": deflected_time}], 0.05)
+	crit_open = deflected_time
 	_attack_timer = attack_interval
 
 
@@ -271,6 +386,7 @@ func reset() -> void:
 	_stop_attack(0.0)
 	_attack_timer = attack_interval
 	_refill()
+	_crit_end()
 	_steps.clear()
 	reaction = &""
 	hitstop = 0.0
@@ -282,6 +398,12 @@ func _physics_process(delta: float) -> void:
 	var hv := Vector3.ZERO
 	if not frozen and runner.is_running():
 		hv = _step_attack(delta)
+	if not frozen and _slide_left > 0.0:
+		var dt := minf(delta, _slide_left)
+		_slide_left -= dt
+		hv += _slide / _slide_time * dt / delta
+		if _slide_left <= 0.0 and not crit_lock:
+			_drop_crit_exception()
 	velocity.x = hv.x
 	velocity.z = hv.z
 	if is_on_floor():
@@ -421,9 +543,14 @@ func _next_step(blend: float) -> void:
 	if _steps.is_empty():
 		reaction = &""
 		_step_len = 0.0
+		if crit_lock:  # safety: a critical whose stab never landed
+			_crit_end()
 		slots.to_locomotion(step_blend)
 		return
 	var step: Dictionary = _steps.pop_front()
+	blend = step.get("blend", blend)
+	if step.has("align"):
+		_align_pelvis(step.align, step.clip, blend)
 	_step_t = 0.0
 	_step_len = step.time
 	var clip: StringName = step.clip
@@ -434,6 +561,29 @@ func _next_step(blend: float) -> void:
 		slots.play_action(clip, blend, step.get("speed", 1.0))
 	if step.has("on_start"):
 		(step.on_start as Callable).call()
+
+
+## Moves the body over `blend` s so the pelvis stays where `from`'s last frame
+## had it while the crossfade brings in `to`'s first frame. The root track is
+## extracted (not posed), so the pelvis sits at root_rest * its local track.
+func _align_pelvis(from: StringName, to: StringName, blend: float) -> void:
+	if not (anim_tree.has_animation(from) and anim_tree.has_animation(to)):
+		return
+	var a := anim_tree.get_animation(from)
+	var b := anim_tree.get_animation(to)
+	var path := NodePath("Armature/Skeleton3D:pelvis")
+	var ta := a.find_track(path, Animation.TYPE_POSITION_3D)
+	var tb := b.find_track(path, Animation.TYPE_POSITION_3D)
+	var sk := model.skeleton
+	var root := sk.find_bone(&"root")
+	if ta < 0 or tb < 0 or root < 0:
+		return
+	var d := a.position_track_interpolate(ta, a.length) - b.position_track_interpolate(tb, 0.0)
+	var w := sk.global_basis * (sk.get_bone_rest(root).basis * d)
+	w.y = 0.0
+	_slide = w
+	_slide_left = maxf(blend, 0.001)
+	_slide_time = _slide_left
 
 
 func _len(clip: StringName) -> float:

@@ -138,6 +138,7 @@ While open, normal hits deal +40% damage (Dark Souls 1's parry bonus).
 - Clips:
   - Attacker: `ual1/Sword_Attack_Standing` (in-place stab, blade peak 0.40 s) for both, with a hold and slower recovery for weight. Backstab could later use `ual1/Sword_Attack`.
   - Victim: `Hit_Knockback` → `KipUp` (existing). For a backstab, the victim plays a forward fall: `Death02`'s fall, held, then `KipUp`.
+  - *Built:* `Death02` ends face down, so the backstab victim gets up with `ual1/Crawl_Exit` (prone → standing) instead of `KipUp`. The riposte victim holds `Hit_Stomach` at 0.5× until the stab lands, then `Hit_Knockback` → `KipUp`. Playtest 8: both attacker clips are now the `ual2/Sword_Light_D` chest thrust (the downward stab read as a normal slash); the backstab victim stands until the hit, and its get-up is aligned on the pelvis.
 
 **Readability**
 - No in-game prompt (decided, as in the Souls games): the victim's stagger and posture are the only cues.

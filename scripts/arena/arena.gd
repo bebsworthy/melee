@@ -55,7 +55,7 @@ func _ready() -> void:
 	add_child(hud)
 	var ids := player.actions.keys()
 	ids.sort()
-	panel.resources = [player.tuning, rig.tuning, feedback.tuning]
+	panel.resources = [player.tuning, player.crit, rig.tuning, feedback.tuning]
 	for id in ids:
 		panel.resources.append(player.actions[id])
 	add_child(panel)
@@ -175,6 +175,7 @@ func _smoke() -> void:
 	var lock := await _smoke_lock(fails)
 	var defense := await _smoke_defense(fails)
 	var charge := await _smoke_charge(fails)
+	var crit := await _smoke_crit(fails)
 
 	# Walk (slowest tier, least momentum) up the stairs and the ramp: the top
 	# must be reachable without a lip blocking the capsule.
@@ -187,7 +188,7 @@ func _smoke() -> void:
 
 	if fails.is_empty():
 		print("SMOKE_OK arena run=%.2f sprint=%.2f skid=%.2f lean=%.2f stamina_after_sprint=%.0f arm=%.2f %s %s stairs_y=%.2f ramp_y=%.2f" % [
-			run, sprint, skid_speed, lean, drained, arm, roll, combat + " " + context + " " + lock + " " + defense + " " + charge,
+			run, sprint, skid_speed, lean, drained, arm, roll, combat + " " + context + " " + lock + " " + defense + " " + charge + " " + crit,
 			stairs_y, ramp_y])
 	else:
 		print("SMOKE_FAIL arena: " + "; ".join(fails))
@@ -1317,3 +1318,186 @@ func _until(cond: Callable, timeout: float) -> bool:
 			return true
 		await get_tree().physics_frame
 	return cond.call()
+
+
+# --- riposte and backstab (Phase 9) ------------------------------------------------
+
+## Deflect the dummy's swing, then light: a riposte (95 damage, both
+## invulnerable, the player slid to the sync spot, stance reset). A stance
+## break opens a riposte too. Behind an idle dummy, light: a backstab (65).
+## 61° off its back, or with a wall between: a plain light. A normal hit on
+## a crit_open target deals the open bonus and closes the opening.
+func _smoke_crit(fails: PackedStringArray) -> String:
+	var ids: Array[StringName] = []
+	var log_id := func(id: StringName) -> void: ids.append(id)
+	player.action_started.connect(log_id)
+	var interval := dummy.attack_interval
+	var light: ActionData = player.actions[&"dummy_light"]
+	var riposte: ActionData = player.actions[&"riposte"]
+	var backstab: ActionData = player.actions[&"backstab"]
+	var out := PackedStringArray()
+
+	# 1. Deflect → riposte.
+	dummy.attack_interval = 0.4
+	dummy.attacks_enabled = true
+	var front := _dummy_front()
+	await _defense_setup(dummy.global_position + front * 1.3, atan2(-front.x, -front.z), [&"dummy_light"])
+	await _until(func() -> bool: return dummy.is_attacking() \
+			and dummy.runner.t >= light.hitbox_start - 0.08, 3.0)
+	player.input_override = {"move": Vector2.ZERO, "guard": true}
+	await _until(func() -> bool: return dummy.is_crit_open(), 1.0)
+	dummy.attacks_enabled = false
+	var opened := dummy.crit_open
+	await _wait(0.1)
+	ids.clear()
+	var hp0 := dummy.hp
+	dummy.stance = 10.0
+	_side_view(true)
+	await _press(&"light")
+	await _until(func() -> bool: return player.is_action(&"riposte") \
+			and player.runner.t > player.crit.sync_time + 0.05, 1.0)
+	var invuln := player.is_invulnerable() and dummy.is_invulnerable()
+	await _shot("9a1_riposte_sync")
+	await _until(func() -> bool: return dummy.crits_taken > 0, 2.0)
+	# The thrust lunges in from further out: measure the gap at the hit.
+	var gap := _flat_dist(dummy)
+	await _shot("9a2_riposte_stab")
+	var dealt := hp0 - dummy.hp
+	await _wait(0.35)
+	await _shot("9a3_riposte_after")
+	await _wait(0.8)
+	await _shot("9a4_riposte_down")
+	_side_view(false)
+	if opened <= 0.0 or ids != [&"riposte"] or absf(dealt - riposte.damage) > 0.5 or not invuln \
+			or absf(gap - player.crit.riposte_offset) > 0.15 or dummy.stance != dummy.stance_max:
+		fails.append("riposte: crit_open %.2f, actions %s, damage %.1f (want %.0f), invulnerable %s, gap %.2f m (want %.2f), stance %.0f" % [
+			opened, ids, dealt, riposte.damage, invuln, gap, player.crit.riposte_offset, dummy.stance])
+	out.append("riposte=%.0f gap=%.2f" % [dealt, gap])
+	await _until(func() -> bool: return not dummy.crit_lock and player.state == Player.State.LOCO, 6.0)
+	if dummy.crit_lock:
+		fails.append("riposte: the dummy is still crit-locked")
+
+	# 2. Stance break → riposte.
+	await _defense_setup(dummy.global_position + front * 1.3, atan2(-front.x, -front.z), [])
+	dummy.stance = 3.0
+	await _press(&"light")
+	await _until(func() -> bool: return dummy.is_crit_open(), 1.0)
+	var broke := dummy.is_crit_open()
+	await _until(func() -> bool: return player.state == Player.State.LOCO \
+			or player.runner.is_open(ActionData.Win.CHAIN), 2.0)
+	ids.clear()
+	var c0 := dummy.crits_taken
+	await _press(&"light")
+	await _until(func() -> bool: return dummy.crits_taken > c0, 2.0)
+	if not broke or ids.is_empty() or ids[0] != &"riposte" or dummy.crits_taken != c0 + 1:
+		fails.append("stance-break riposte: crit_open %s, actions %s" % [broke, ids])
+	await _until(func() -> bool: return not dummy.crit_lock and player.state == Player.State.LOCO, 6.0)
+
+	# 3. Backstab an idle dummy.
+	dummy.reset()
+	front = _dummy_front()
+	await _reset(dummy.global_position - front * 1.2, atan2(front.x, front.z))
+	ids.clear()
+	hp0 = dummy.hp
+	_side_view(true)
+	await _press(&"light")
+	await _wait(0.25)
+	await _shot("9b1_backstab_sync")
+	await _until(func() -> bool: return dummy.crits_taken > c0 + 1, 2.0)
+	await _shot("9b2_backstab_stab")
+	dealt = hp0 - dummy.hp
+	gap = _flat_dist(dummy)
+	await _wait(0.6)
+	await _shot("9b3_backstab_after")
+	await _wait(1.6)
+	await _shot("9b4_backstab_down")
+	# Get-up: the body moves during the blend so the pelvis stays put (it
+	# slid back ~1 m before).
+	await _until(func() -> bool: return dummy.reaction == dummy.backstab_getup, 5.0)
+	var pel0 := _dummy_pelvis()
+	await _wait(0.35)
+	var drift := Vector2(_dummy_pelvis().x - pel0.x, _dummy_pelvis().z - pel0.z).length()
+	await _shot("9b5_backstab_getup")
+	await _wait(0.8)
+	await _shot("9b6_backstab_up")
+	_side_view(false)
+	if drift > 0.2:
+		fails.append("backstab get-up: the pelvis moved %.2f m during the blend (want < 0.2)" % drift)
+	out.append("getup_drift=%.2f" % drift)
+	if ids != [&"backstab"] or absf(dealt - backstab.damage) > 0.5:
+		fails.append("backstab: actions %s, damage %.1f (want %.0f)" % [ids, dealt, backstab.damage])
+	out.append("backstab=%.0f gap=%.2f" % [dealt, gap])
+	await _until(func() -> bool: return not dummy.crit_lock and player.state == Player.State.LOCO, 7.0)
+
+	# 4. 61° off its back: a plain light.
+	dummy.reset()
+	front = _dummy_front()
+	var off := (-front).rotated(Vector3.UP, deg_to_rad(61.0)) * 1.2
+	await _reset(dummy.global_position + off, atan2(-off.x, -off.z))
+	ids.clear()
+	await _press(&"light")
+	await _until(func() -> bool: return player.state == Player.State.LOCO, 3.0)
+	if ids != [&"light_a"]:
+		fails.append("61° off the back: %s (want light_a)" % [ids])
+
+	# 5. A wall between: no critical.
+	dummy.reset()
+	var wall := StaticBody3D.new()
+	wall.collision_layer = 1
+	var shape := CollisionShape3D.new()
+	var box := BoxShape3D.new()
+	box.size = Vector3(1.6, 2.0, 0.1)
+	shape.shape = box
+	wall.add_child(shape)
+	add_child(wall)
+	wall.global_transform = Transform3D(Basis(Vector3.UP, atan2(front.x, front.z)),
+		dummy.global_position - front * 0.65 + Vector3.UP)
+	await _reset(dummy.global_position - front * 1.4, atan2(front.x, front.z))
+	ids.clear()
+	c0 = dummy.crits_taken
+	await _press(&"light")
+	await _until(func() -> bool: return player.state == Player.State.LOCO, 3.0)
+	wall.queue_free()
+	if ids != [&"light_a"] or dummy.crits_taken != c0:
+		fails.append("wall between: %s, crits %d (want light_a, none)" % [ids, dummy.crits_taken - c0])
+
+	# 6. Open bonus: a light from the side on a crit_open dummy.
+	dummy.reset()
+	front = _dummy_front()
+	var side := front.rotated(Vector3.UP, PI * 0.5) * 1.2
+	await _reset(dummy.global_position + side, atan2(-side.x, -side.z))
+	dummy.crit_open = 1.0
+	hp0 = dummy.hp
+	await _press(&"light")
+	await _until(func() -> bool: return dummy.hp < hp0, 1.0)
+	var want: float = player.actions[&"light_a"].damage * player.crit.open_bonus
+	if absf(hp0 - dummy.hp - want) > 0.5 or dummy.is_crit_open():
+		fails.append("open bonus: damage %.1f (want %.1f), still open %s" % [hp0 - dummy.hp, want,
+			dummy.is_crit_open()])
+	await _until(func() -> bool: return player.state == Player.State.LOCO, 3.0)
+
+	player.action_started.disconnect(log_id)
+	dummy.attack_interval = interval
+	dummy.attack_ids = [&"dummy_light", &"dummy_heavy"]
+	dummy.reset()
+	return " ".join(out) if fails.is_empty() else "crit=FAIL"
+
+
+## Screenshots only: a side view without the overlay.
+func _side_view(on: bool) -> void:
+	if DisplayServer.get_name() == "headless":
+		return
+	overlay.visible = not on
+	if on:
+		rig.yaw = player.loco.yaw + PI * 0.5
+
+
+func _dummy_pelvis() -> Vector3:
+	var sk := dummy.model.skeleton
+	return sk.global_transform * sk.get_bone_global_pose(sk.find_bone(&"pelvis")).origin
+
+
+func _dummy_front() -> Vector3:
+	var f := dummy.global_basis.z
+	f.y = 0.0
+	return f.normalized()

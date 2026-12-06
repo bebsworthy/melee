@@ -17,6 +17,7 @@ SMOKE_SCENES=(
   "res://scenes/debug/controller_test.tscn"
   "res://scenes/debug/anim_viewer.tscn"
   "res://scenes/debug/crossfade_spike.tscn"
+  "res://scenes/debug/mocap_viewer.tscn"
   "res://scenes/arena/arena.tscn"
 )
 ERROR_PATTERN='SCRIPT ERROR|Parse Error|^ERROR:|^\s*ERROR:'

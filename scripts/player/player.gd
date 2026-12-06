@@ -29,6 +29,13 @@
 ## reaction is invulnerable). At 0 HP the body goes limp (Ragdoll) and
 ## respawns at the start. Heal drinks a flask (rooted; lost if interrupted
 ## before the drink).
+##
+## Criticals (Phase 9): a light press that would start an attack checks the
+## lockable targets first (CritRules + a line-of-sight cast). A crit_open
+## target in front gets a riposte, an exposed back a backstab: the player
+## slides to the sync spot (crit.sync_time), both are invulnerable and don't
+## collide, and the damage lands at the action's effect_at. Normal hits on a
+## crit_open target deal crit.open_bonus more.
 class_name Player
 extends CharacterBody3D
 
@@ -49,8 +56,13 @@ const REACTIONS: Array[StringName] = [&"flinch", &"knockdown", &"guard_break"]
 const ACTIONS_DIR := "res://data/actions"
 ## Collision layer 3: enemy capsules.
 const ENEMY_LAYER := 1 << 2
+## Collision layer 1: level geometry (blocks a critical's line of sight).
+const WORLD_LAYER := 1
+## Critical actions by kind.
+const CRITS := {CritRules.Kind.RIPOSTE: &"riposte", CritRules.Kind.BACKSTAB: &"backstab"}
 
 @export var tuning: PlayerTuning
+@export var crit: CritTuning
 ## Movement is relative to this camera's yaw. Without one, "forward" is +Z.
 @export var camera_rig: CameraRig
 
@@ -144,6 +156,15 @@ var defense_log_ms := 0
 var dodges := 0
 var ragdoll: Ragdoll
 var jolt: HitJolt
+## The running critical's victim and the sync slide (from → to, position and yaw).
+var _crit_victim: PhysicsBody3D
+var _crit_kind := CritRules.Kind.NONE
+var _crit_from := Vector3.ZERO
+var _crit_from_yaw := 0.0
+var _crit_to := Vector3.ZERO
+var _crit_to_yaw := 0.0
+## Criticals landed (smoke / overlay).
+var crits := 0
 @onready var hurtbox: Hurtbox = $Hurtbox
 
 
@@ -498,6 +519,14 @@ func _try_buffered(ended: ActionData = null) -> void:
 		id = ActionRules.pick(buffer.action, ended, 0.0, true, ended == null and run_attack_ready(),
 			_chain_broken, guard_counter_open())
 	var next: ActionData = actions.get(id)
+	# A light that would swing now: a riposte or backstab if one is on.
+	if buffer.action == &"light" and is_attack(next):
+		var c := find_crit()
+		if not c.is_empty():
+			_log_press("%s fired after %.2f s" % [CRITS[c.kind], buffer.age])
+			buffer.consume()
+			_start_crit(c.victim, c.kind)
+			return
 	if id == &"heal" and flasks <= 0:
 		_log_press("heal dropped: no flasks")
 		buffer.consume()
@@ -533,12 +562,139 @@ func run_heading_to_target() -> float:
 	return rad_to_deg(absf(Vector2(f.x, f.z).normalized().angle_to(to)))
 
 
+# --- criticals ------------------------------------------------------------------
+
+## The critical a light press would start now: {victim, kind}, or {} for
+## none. The lock target is tried first, then the nearest.
+func find_crit() -> Dictionary:
+	if crit == null:
+		return {}
+	var cands := get_tree().get_nodes_in_group(&"lockable").filter(
+		func(n: Node) -> bool: return n != self and n.has_method(&"crit_start"))
+	cands.sort_custom(func(a: Node3D, b: Node3D) -> bool:
+		if (a == lock_target) != (b == lock_target):
+			return a == lock_target
+		return _flat_to(a.global_position).length() < _flat_to(b.global_position).length())
+	for v: Node3D in cands:
+		var kind := crit_kind_for(v)
+		if kind != CritRules.Kind.NONE and _crit_los(v):
+			return {"victim": v, "kind": kind}
+	return {}
+
+
+## Riposte / backstab / none against `v` by geometry and its state (no line of sight).
+func crit_kind_for(v: Node3D) -> CritRules.Kind:
+	return CritRules.check(global_position, loco.forward(), v.global_position, v.global_basis.z,
+		v.call(&"is_crit_open"), v.call(&"can_be_backstabbed"), crit)
+
+
+## A sphere cast chest to chest hits no level geometry.
+func _crit_los(v: Node3D) -> bool:
+	var from := global_position + Vector3.UP * 1.2
+	var to := v.global_position + Vector3.UP * 1.2
+	var q := PhysicsShapeQueryParameters3D.new()
+	var sphere := SphereShape3D.new()
+	sphere.radius = maxf(crit.los_radius, 0.01)
+	q.shape = sphere
+	q.transform = Transform3D(Basis.IDENTITY, from)
+	q.motion = to - from
+	q.collision_mask = WORLD_LAYER
+	q.exclude = [get_rid(), (v as CollisionObject3D).get_rid()]
+	var r := get_world_3d().direct_space_state.cast_motion(q)
+	return r.size() < 1 or r[0] >= 1.0
+
+
+func _start_crit(v: PhysicsBody3D, kind: CritRules.Kind) -> void:
+	var a: ActionData = actions.get(CRITS[kind])
+	if a == null:
+		return
+	_start_action(a, Vector2.ZERO)
+	_crit_victim = v
+	_crit_kind = kind
+	_crit_from = global_position
+	_crit_from_yaw = loco.yaw
+	# A lunging clip (root motion) starts further out by what it travels from
+	# the end of the sync to the hit, so it arrives at the offset.
+	var lead := (runner.travel_at(a.effect_at) - runner.travel_at(crit.sync_time)).length() \
+			* runner.motion_scale()
+	var spot := CritRules.sync_spot(kind, v.global_position, v.global_basis.z,
+		(crit.riposte_offset if kind == CritRules.Kind.RIPOSTE else crit.backstab_offset) + lead)
+	_crit_to = spot[0]
+	_crit_to.y = global_position.y
+	_crit_to_yaw = spot[1]
+	add_collision_exception_with(v)
+	v.call(&"crit_start", kind, self)
+	combat_log.note("%s on %s (%.2f m)" % [a.id, v.name, _flat_to(v.global_position).length()])
+
+
+## Sync slide toward the spot during the first crit.sync_time s (root motion
+## takes over after).
+func _step_crit_sync() -> void:
+	var k := clampf(runner.t / maxf(crit.sync_time, 0.001), 0.0, 1.0)
+	k = k * k * (3.0 - 2.0 * k)
+	var p := _crit_from.lerp(_crit_to, k)
+	global_position = Vector3(p.x, global_position.y, p.z)
+	loco.yaw = lerp_angle(_crit_from_yaw, _crit_to_yaw, k)
+	rotation.y = loco.yaw
+
+
+func _crit_land(a: ActionData) -> void:
+	var v := _crit_victim
+	if v == null or not is_instance_valid(v):
+		return
+	var ev := HitEvent.new()
+	ev.attacker = self
+	ev.victim = v
+	ev.action = a
+	ev.damage = a.damage
+	ev.tier = a.tier
+	ev.position = v.call(&"lock_point")
+	var to := _flat_to(v.global_position)
+	ev.direction = to.normalized() if to.length() > 0.01 else loco.forward()
+	v.call(&"crit_hit", ev)
+	crits += 1
+	combat_log.note("%s landed: %.0f damage" % [a.id, ev.damage])
+	hit_landed.emit(ev)
+
+
+func _crit_release() -> void:
+	if _crit_victim != null and is_instance_valid(_crit_victim):
+		remove_collision_exception_with(_crit_victim)
+	_crit_victim = null
+	_crit_kind = CritRules.Kind.NONE
+
+
+## F1 line: the critical check against the lock target (or the nearest
+## lockable within 4 m), with the thresholds.
+func crit_readout() -> String:
+	if crit == null:
+		return "crit: -"
+	var v: Node3D = lock_target
+	if v == null:
+		var best := 4.0
+		for n in get_tree().get_nodes_in_group(&"lockable"):
+			if n != self and n.has_method(&"crit_start") and _flat_to(n.global_position).length() < best:
+				best = _flat_to(n.global_position).length()
+				v = n
+	if v == null or not v.has_method(&"crit_start"):
+		return "crit: -"
+	var m := CritRules.measure(global_position, loco.forward(), v.global_position, v.global_basis.z)
+	var kind := crit_kind_for(v)
+	var verdict := "-" if kind == CritRules.Kind.NONE else String(CRITS[kind]).to_upper()
+	if kind != CritRules.Kind.NONE and not _crit_los(v):
+		verdict = "blocked (line of sight)"
+	return "crit %s: open %.1f s  dist %.2f (R ≤%.1f B ≤%.1f)  front %.0f° (R ≤%.0f)  back %.0f° (B ≤%.0f)  facing %.0f° (≤%.0f)  → %s" % [
+		v.name, v.get(&"crit_open"), m.dist, crit.riposte_range, crit.backstab_range, m.front,
+		crit.riposte_front_angle, 180.0 - m.front, crit.backstab_back_angle, m.facing, crit.facing_angle, verdict]
+
+
 func _log_press(text: String) -> void:
 	press_log = text
 	press_log_ms = Time.get_ticks_msec()
 
 
 func _start_action(action: ActionData, dir: Vector2) -> void:
+	_crit_release()
 	_escape = false
 	_effect_done = false
 	_gc_until = -1.0
@@ -596,6 +752,9 @@ func _step_action(move_dir: Vector2, delta: float) -> Vector3:
 		slots.set_action_speed(a.speed * scale)
 	var t0 := runner.t
 	var rm := runner.step(delta * scale) * warp
+	if _crit_victim != null and t0 < crit.sync_time:
+		_step_crit_sync()
+		rm = Vector3.ZERO
 	if charging and t0 < a.charge_end and runner.t >= a.charge_end:
 		_commit_charge(a)
 	if a.effect_at > 0.0 and not _effect_done and runner.t >= a.effect_at:
@@ -650,6 +809,7 @@ func _stop_at_enemies(hv: Vector3, delta: float) -> Vector3:
 
 
 func _end_action(fade: float) -> void:
+	_crit_release()
 	_close_sweep()
 	_escape = false
 	runner.stop()
@@ -679,6 +839,9 @@ func _update_sweep() -> void:
 		ev.damage = runner.action.damage
 		ev.tier = runner.action.tier
 		ev.stance = runner.action.stance_damage
+		var actor := (h.hurtbox as Hurtbox).actor
+		if crit != null and actor != null and actor.has_method(&"is_crit_open") and actor.call(&"is_crit_open"):
+			ev.damage *= crit.open_bonus
 		ev.position = h.position
 		var to: Vector3 = (h.hurtbox as Node3D).global_position - global_position
 		to.y = 0.0
@@ -804,7 +967,9 @@ func _log_defense(text: String) -> void:
 
 
 func _apply_effect(a: ActionData) -> void:
-	if a.id == &"heal" and flasks > 0:
+	if a.id in CRITS.values():
+		_crit_land(a)
+	elif a.id == &"heal" and flasks > 0:
 		flasks -= 1
 		hp = minf(hp + tuning.flask_heal, tuning.hp_max)
 

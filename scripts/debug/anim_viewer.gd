@@ -2,9 +2,15 @@
 ## optionally applying root motion so you can see travel distance.
 ##
 ## Pad: D-pad up/down = clip, A = replay, LB/RB = speed -/+, Y = root motion on/off,
-##      B = reset position, right stick = orbit, triggers = zoom.
-## Keys: Up/Down, Enter, [ / ], M, Backspace; mouse drag = orbit, wheel = zoom.
+##      B = reset position, right stick = orbit, triggers = zoom, Start = pause,
+##      D-pad left/right = step 1/30 s (pauses).
+## Keys: Up/Down, Enter, [ / ], M, Backspace, Space = pause, Left/Right = step,
+##      / = search (type part of a name, e.g. "sword" or "death"; Enter / Esc
+##      closes, empty = all clips), 1-4 = camera full / front / side / hand;
+##      mouse drag = orbit, wheel = zoom. The list on the right shows the clips
+##      around the current one.
 ##
+## Start filtered:  godot --path . res://scenes/debug/anim_viewer.tscn -- --filter=sword
 ## Headless smoke:  godot --headless --path . res://scenes/debug/anim_viewer.tscn -- --smoke
 ## Screenshots:     godot --path . res://scenes/debug/anim_viewer.tscn -- \
 ##                    --shots=ual2/Sword_Regular_A@0.3,ual1/Roll@50%,ual1/Idle@0 --out=/abs/dir [--cam=hand]
@@ -34,6 +40,12 @@ var _player: AnimationPlayer
 var _camera: Camera3D
 var _label: Label
 var _clips: PackedStringArray = []
+## Every clip; _clips is the filtered view.
+var _all_clips: PackedStringArray = []
+var _filter := ""
+var _search: LineEdit
+var _list: Label
+var _paused := false
 var _index := 0
 var _speed := 1.0
 var _apply_root_motion := true
@@ -71,6 +83,9 @@ func _ready() -> void:
 			_compute_grip(a.trim_prefix("--grip="))
 			return
 	_play(0)
+	for a in args:
+		if a.begins_with("--filter="):
+			_apply_filter(a.trim_prefix("--filter="))
 
 
 func _collect_clips() -> void:
@@ -82,6 +97,23 @@ func _collect_clips() -> void:
 			var full := "%s/%s" % [lib, n]
 			if not full in _clips:
 				_clips.append(full)
+	_all_clips = _clips.duplicate()
+
+
+## Narrows the list to clips whose name contains `text` (case-insensitive),
+## keeping the current clip if it still matches.
+func _apply_filter(text: String) -> void:
+	var current := _clips[_index] if not _clips.is_empty() else ""
+	_filter = text.strip_edges()
+	var out := PackedStringArray()
+	for c in _all_clips:
+		if _filter == "" or c.containsn(_filter):
+			out.append(c)
+	if out.is_empty():
+		return  # keep the last non-empty list
+	_clips = out
+	var i := _clips.find(current)
+	_play(i if i >= 0 else 0)
 
 
 func _play(i: int) -> void:
@@ -94,14 +126,16 @@ func _play(i: int) -> void:
 
 func _process(delta: float) -> void:
 	_handle_pad(delta)
-	_player.advance(delta * _speed)
-	if _apply_root_motion:
+	if not _paused:
+		_player.advance(delta * _speed)
+	if _apply_root_motion and not _paused:
 		var d := _player.get_root_motion_position()
 		_model.position += _model.quaternion * d
 		_model.quaternion *= _player.get_root_motion_rotation()
 	# Loop non-looping clips so they can be watched repeatedly.
 	var anim := _player.get_animation(_clips[_index])
-	if not _player.is_playing() or (anim.loop_mode == Animation.LOOP_NONE and _player.current_animation_position >= anim.length):
+	if not _paused and (not _player.is_playing() or (anim.loop_mode == Animation.LOOP_NONE
+			and _player.current_animation_position >= anim.length)):
 		_play(_index)
 	if _follow:
 		_target = Vector3(_model.position.x, 1.0, _model.position.z)
@@ -130,6 +164,23 @@ func _unhandled_input(event: InputEvent) -> void:
 		_yaw -= event.relative.x * 0.3
 		_pitch = clampf(_pitch - event.relative.y * 0.3, -60.0, 30.0)
 
+	if event is InputEventKey and event.pressed and not event.echo and _search.visible:
+		return
+	if event is InputEventKey and event.pressed and not event.echo:
+		var cams := {KEY_1: "full", KEY_2: "front", KEY_3: "side", KEY_4: "hand"}
+		if event.physical_keycode in cams:
+			var c: Dictionary = CAM_PRESETS[cams[event.physical_keycode]]
+			_yaw = c.yaw
+			_pitch = c.pitch
+			_dist = c.dist
+			return
+		if event.physical_keycode == KEY_SLASH:
+			_search.visible = true
+			_search.text = _filter
+			_search.grab_focus()
+			_search.caret_column = _search.text.length()
+			get_viewport().set_input_as_handled()
+			return
 	var pressed := func(key: Key, btn: JoyButton) -> bool:
 		return (event is InputEventKey and event.pressed and not event.echo and event.physical_keycode == key) \
 			or (event is InputEventJoypadButton and event.pressed and event.button_index == btn)
@@ -141,6 +192,16 @@ func _unhandled_input(event: InputEvent) -> void:
 	elif pressed.call(KEY_M, JOY_BUTTON_Y): _apply_root_motion = not _apply_root_motion
 	elif pressed.call(KEY_BACKSPACE, JOY_BUTTON_B): _model.position = Vector3.ZERO
 	elif pressed.call(KEY_F, JOY_BUTTON_X): _follow = not _follow
+	elif pressed.call(KEY_SPACE, JOY_BUTTON_START): _paused = not _paused
+	elif pressed.call(KEY_RIGHT, JOY_BUTTON_DPAD_RIGHT): _step(1.0 / 30.0)
+	elif pressed.call(KEY_LEFT, JOY_BUTTON_DPAD_LEFT): _step(-1.0 / 30.0)
+
+
+## Pauses and moves the clip time by `dt` (no root motion).
+func _step(dt: float) -> void:
+	_paused = true
+	var anim := _player.get_animation(_clips[_index])
+	_player.seek(clampf(_player.current_animation_position + dt, 0.0, anim.length), true)
 
 
 func _update_camera() -> void:
@@ -150,11 +211,20 @@ func _update_camera() -> void:
 
 
 func _update_label(anim: Animation) -> void:
-	_label.text = "%s   (%d/%d)\nt %.2f / %.2fs   speed %.1fx   loop %s   root motion %s   pos (%.2f, %.2f)\n%s" % [
-		_clips[_index], _index + 1, _clips.size(), _player.current_animation_position, anim.length,
+	_label.text = "%s   (%d/%d%s)\nt %.2f / %.2fs%s   speed %.1fx   loop %s   root motion %s   pos (%.2f, %.2f)\n%s\n%s" % [
+		_clips[_index], _index + 1, _clips.size(), "  search \"%s\"" % _filter if _filter != "" else "",
+		_player.current_animation_position, anim.length, "  PAUSED" if _paused else "",
 		_speed, anim.loop_mode != Animation.LOOP_NONE, "ON" if _apply_root_motion else "off",
 		_model.position.x, _model.position.z,
-		"Up/Down or D-pad: clip | Enter/A: replay | [ ] or LB/RB: speed | M/Y: root motion | Backspace/B: reset | F/X: follow"]
+		"Up/Down: clip | /: search | Space: pause | Left/Right: step 1/30 s | Enter: replay | [ ]: speed",
+		"1-4: camera full / front / side / hand | M: root motion | Backspace: reset | F: follow | drag: orbit"]
+	var lines := PackedStringArray()
+	for k in range(-8, 9):
+		var i := _index + k
+		if i < 0 or i >= _clips.size():
+			continue
+		lines.append(("▶ " if k == 0 else "   ") + _clips[i])
+	_list.text = "\n".join(lines)
 
 
 func _build_world() -> void:
@@ -198,6 +268,26 @@ func _build_world() -> void:
 	_label.add_theme_color_override("font_outline_color", Color.BLACK)
 	_label.add_theme_constant_override("outline_size", 6)
 	ui.add_child(_label)
+	_list = Label.new()
+	_list.set_anchors_and_offsets_preset(Control.PRESET_TOP_RIGHT)
+	_list.grow_horizontal = Control.GROW_DIRECTION_BEGIN
+	_list.position = Vector2(-16, 140)
+	_list.add_theme_font_size_override("font_size", 22)
+	_list.add_theme_color_override("font_outline_color", Color.BLACK)
+	_list.add_theme_constant_override("outline_size", 5)
+	ui.add_child(_list)
+	_search = LineEdit.new()
+	_search.placeholder_text = "search clips (Enter / Esc to close)"
+	_search.position = Vector2(16, 150)
+	_search.custom_minimum_size = Vector2(460, 0)
+	_search.add_theme_font_size_override("font_size", 26)
+	_search.visible = false
+	_search.text_changed.connect(_apply_filter)
+	_search.text_submitted.connect(func(_t: String) -> void: _close_search())
+	_search.gui_input.connect(func(e: InputEvent) -> void:
+		if e is InputEventKey and e.pressed and e.physical_keycode == KEY_ESCAPE:
+			_close_search())
+	ui.add_child(_search)
 	add_child(ui)
 
 
@@ -411,3 +501,8 @@ func _screenshots(args: PackedStringArray) -> void:
 		get_viewport().get_texture().get_image().save_png(path)
 		print("SHOT ", path)
 	get_tree().quit(0)
+
+
+func _close_search() -> void:
+	_search.release_focus()
+	_search.visible = false
