@@ -40,19 +40,19 @@ var _leather: StandardMaterial3D
 
 
 func _initialize() -> void:
-	_steel = _mat("Steel", Color(0.78, 0.79, 0.8), 0.85, 0.3)
-	_dark = _mat("Fittings", Color(0.55, 0.53, 0.5), 0.8, 0.4)
-	_leather = _mat("Leather", Color(0.3, 0.17, 0.095), 0.0, 0.72)
+	_steel = MeshKit.mat("Steel", Color(0.78, 0.79, 0.8), 0.85, 0.3)
+	_dark = MeshKit.mat("Fittings", Color(0.55, 0.53, 0.5), 0.8, 0.4)
+	_leather = MeshKit.mat("Leather", Color(0.3, 0.17, 0.095), 0.0, 0.72)
 	var mesh := ArrayMesh.new()
-	_commit(mesh, _blade(), _steel)
+	MeshKit.commit(mesh, _blade(), _steel)
 	var fit := SurfaceTool.new()
 	fit.begin(Mesh.PRIMITIVE_TRIANGLES)
 	_guard(fit)
 	_ring(fit, GUARD_TOP, GUARD_TOP + 0.006, 0.0172, 0.0122)
 	_ring(fit, GRIP_END - 0.006, GRIP_END, 0.0160, 0.0112)
 	_pommel(fit)
-	_commit(mesh, fit, _dark)
-	_commit(mesh, _grip(), _leather)
+	MeshKit.commit(mesh, fit, _dark)
+	MeshKit.commit(mesh, _grip(), _leather)
 
 	var root := Node3D.new()
 	root.name = "arming_sword"
@@ -70,14 +70,9 @@ func _initialize() -> void:
 		mi.add_child(m)
 		m.owner = root
 	get_root().add_child(root)
-	var doc := GLTFDocument.new()
-	var state := GLTFState.new()
-	var err := doc.append_from_scene(root, state)
-	if err == OK:
-		DirAccess.make_dir_recursive_absolute(ProjectSettings.globalize_path(OUT.get_base_dir()))
-		err = doc.write_to_filesystem(state, ProjectSettings.globalize_path(OUT))
+	var err := MeshKit.export_glb(root, OUT)
 	print("make_sword: %s %s (%d triangles)" % [OUT, "OK" if err == OK else "error %d" % err,
-		_triangles(mesh)])
+		MeshKit.triangles(mesh)])
 	quit(0 if err == OK else 1)
 
 
@@ -158,10 +153,10 @@ func _guard(st: SurfaceTool) -> void:
 			rings.append(_octagon_x(x, zc + dip, hz[i], hy[i]))
 		for i in range(1, rings.size()):
 			if side > 0.0:
-				_quads(st, rings[i - 1], rings[i], true)
+				MeshKit.quads(st, rings[i - 1], rings[i], true)
 			else:
-				_quads(st, rings[i], rings[i - 1], true)
-		_cap(st, rings[-1], Vector3(side, 0, 0), true)
+				MeshKit.quads(st, rings[i], rings[i - 1], true)
+		MeshKit.cap(st, rings[-1], Vector3(side, 0, 0), true)
 
 
 func _octagon_x(x: float, zc: float, hz: float, hy: float) -> PackedVector3Array:
@@ -175,13 +170,13 @@ func _octagon_x(x: float, zc: float, hz: float, hy: float) -> PackedVector3Array
 
 ## A metal band around the grip between z0 and z1 (elliptical, rx by ry).
 func _ring(st: SurfaceTool, z0: float, z1: float, rx: float, ry: float) -> void:
-	var a := _ellipse(z0, rx * 0.97, ry * 0.97)
-	var b := _ellipse(lerpf(z0, z1, 0.25), rx, ry)
-	var c := _ellipse(lerpf(z0, z1, 0.75), rx, ry)
-	var d := _ellipse(z1, rx * 0.97, ry * 0.97)
-	_quads(st, a, b, false, true)
-	_quads(st, b, c, false, true)
-	_quads(st, c, d, false, true)
+	var a := MeshKit.ellipse(z0, rx * 0.97, ry * 0.97)
+	var b := MeshKit.ellipse(lerpf(z0, z1, 0.25), rx, ry)
+	var c := MeshKit.ellipse(lerpf(z0, z1, 0.75), rx, ry)
+	var d := MeshKit.ellipse(z1, rx * 0.97, ry * 0.97)
+	MeshKit.quads(st, a, b, false, true)
+	MeshKit.quads(st, b, c, false, true)
+	MeshKit.quads(st, c, d, false, true)
 
 
 ## Wheel pommel: a disc around the Y axis with a raised centre boss and
@@ -204,16 +199,16 @@ func _pommel(st: SurfaceTool) -> void:
 			row.append(center + Vector3(cos(a) * p.x, p.y, sin(a) * p.x))
 		rows.append(row)
 	for i in range(1, rows.size()):
-		_quads(st, rows[i - 1], rows[i], false, true, i <= 3 or i >= rows.size() - 3, center)
+		MeshKit.quads(st, rows[i - 1], rows[i], false, true, i <= 3 or i >= rows.size() - 3, center)
 	# Neck: from the grip's end to the wheel's rim.
-	var n0 := _ellipse(GRIP_END - 0.001, 0.0118, 0.0095)
-	var n1 := _ellipse(POMMEL_CENTER - r + 0.004, 0.0098, 0.0098)
-	_quads(st, n0, n1, false, true)
+	var n0 := MeshKit.ellipse(GRIP_END - 0.001, 0.0118, 0.0095)
+	var n1 := MeshKit.ellipse(POMMEL_CENTER - r + 0.004, 0.0098, 0.0098)
+	MeshKit.quads(st, n0, n1, false, true)
 	# Tang button on top of the wheel.
-	var b0 := _ellipse(POMMEL_CENTER + r - 0.002, 0.0062, 0.0062)
-	var b1 := _ellipse(POMMEL_CENTER + r + 0.0035, 0.0052, 0.0052)
-	_quads(st, b0, b1, false, true)
-	_cap(st, b1, Vector3(0, 0, 1), false)
+	var b0 := MeshKit.ellipse(POMMEL_CENTER + r - 0.002, 0.0062, 0.0062)
+	var b1 := MeshKit.ellipse(POMMEL_CENTER + r + 0.0035, 0.0052, 0.0052)
+	MeshKit.quads(st, b0, b1, false, true)
+	MeshKit.cap(st, b1, Vector3(0, 0, 1), false)
 
 
 # --- grip ---------------------------------------------------------------------------
@@ -243,19 +238,11 @@ func _grip() -> SurfaceTool:
 			row.append(Vector3(cos(a) * rx, sin(a) * ry, z))
 		rows.append(row)
 	for i in range(1, rows.size()):
-		_quads(st, rows[i - 1], rows[i], false, true)
+		MeshKit.quads(st, rows[i - 1], rows[i], false, true)
 	return st
 
 
 # --- helpers ------------------------------------------------------------------------
-
-func _ellipse(z: float, rx: float, ry: float, seg := 28) -> PackedVector3Array:
-	var out := PackedVector3Array()
-	for k in seg:
-		var a := TAU * k / seg
-		out.append(Vector3(cos(a) * rx, sin(a) * ry, z))
-	return out
-
 
 ## Lofts two closed 2D sections (x, y) at z0 and z1, flat shaded.
 func _loft(st: SurfaceTool, a: PackedVector2Array, z0: float, b: PackedVector2Array, z1: float,
@@ -266,110 +253,11 @@ func _loft(st: SurfaceTool, a: PackedVector2Array, z0: float, b: PackedVector2Ar
 		ra.append(Vector3(p.x, p.y, z0))
 	for p in b:
 		rb.append(Vector3(p.x, p.y, z1))
-	_quads(st, ra, rb, false, smooth)
-
-
-## Quads between two closed rings of the same size. Each face's normal is
-## made to point away from the rings' centre line (outward).
-func _quads(st: SurfaceTool, a: PackedVector3Array, b: PackedVector3Array, _along_x: bool,
-		smooth := false, flat_override := false, from: Variant = null) -> void:
-	var n := a.size()
-	var ca := _centroid(a)
-	var cb := _centroid(b)
-	for i in n:
-		var j := (i + 1) % n
-		var p := [a[i], a[j], b[j], b[i]]
-		var mid: Vector3 = (p[0] + p[1] + p[2] + p[3]) * 0.25
-		# Outward: from the rings' centre line, or from `from` (a solid's centre,
-		# for faces that turn to face along the axis, like a disc's flats).
-		var axis_pt: Vector3 = (ca + cb) * 0.5 if from == null else from
-		var out := mid - axis_pt
-		if smooth and not flat_override:
-			_tri_n(st, [p[0], p[1], p[2]], [_ring_normal(a, ca, i), _ring_normal(a, ca, j), _ring_normal(b, cb, j)], out)
-			_tri_n(st, [p[0], p[2], p[3]], [_ring_normal(a, ca, i), _ring_normal(b, cb, j), _ring_normal(b, cb, i)], out)
-		else:
-			_tri(st, p[0], p[1], p[2], out)
-			_tri(st, p[0], p[2], p[3], out)
-
-
-## A smooth vertex normal on a ring: away from the ring's centre, in the
-## ring's plane, from the neighbouring points (so ellipses shade right).
-func _ring_normal(r: PackedVector3Array, c: Vector3, i: int) -> Vector3:
-	var n := r.size()
-	var t: Vector3 = r[(i + 1) % n] - r[(i - 1 + n) % n]
-	var radial: Vector3 = r[i] - c
-	var plane_n := t.cross(radial).normalized()
-	var nrm := t.cross(plane_n).normalized()
-	if nrm.dot(radial) < 0.0:
-		nrm = -nrm
-	return nrm
-
-
-func _centroid(r: PackedVector3Array) -> Vector3:
-	var c := Vector3.ZERO
-	for p in r:
-		c += p
-	return c / r.size()
-
-
-func _cap(st: SurfaceTool, r: PackedVector3Array, out: Vector3, _flat: bool) -> void:
-	var c := _centroid(r)
-	for i in r.size():
-		_tri(st, c, r[i], r[(i + 1) % r.size()], out)
+	MeshKit.quads(st, ra, rb, false, smooth)
 
 
 func _fan(st: SurfaceTool, sec: PackedVector2Array, z: float, out: Vector3) -> void:
 	var r := PackedVector3Array()
 	for p in sec:
 		r.append(Vector3(p.x, p.y, z))
-	_cap(st, r, out, true)
-
-
-## A flat triangle facing `out` (Godot's front faces wind clockwise).
-func _tri(st: SurfaceTool, a: Vector3, b: Vector3, c: Vector3, out: Vector3) -> void:
-	var n := (c - a).cross(b - a)
-	if n.length_squared() < 1e-14:
-		return
-	if n.dot(out) < 0.0:
-		var t := b
-		b = c
-		c = t
-		n = -n
-	n = n.normalized()
-	for v in [a, b, c]:
-		st.set_normal(n)
-		st.add_vertex(v)
-
-
-func _tri_n(st: SurfaceTool, v: Array, nrm: Array, out: Vector3) -> void:
-	var n: Vector3 = (v[2] - v[0]).cross(v[1] - v[0])
-	if n.length_squared() < 1e-14:
-		return
-	var order := [0, 1, 2] if n.dot(out) >= 0.0 else [0, 2, 1]
-	for k in order:
-		st.set_normal(nrm[k])
-		st.add_vertex(v[k])
-
-
-func _commit(mesh: ArrayMesh, st: SurfaceTool, mat: StandardMaterial3D) -> void:
-	st.index()
-	st.set_material(mat)
-	st.commit(mesh)
-	mesh.surface_set_name(mesh.get_surface_count() - 1, mat.resource_name)
-
-
-func _mat(id: String, col: Color, metal: float, rough: float) -> StandardMaterial3D:
-	var m := StandardMaterial3D.new()
-	m.resource_name = id
-	m.albedo_color = col
-	m.metallic = metal
-	m.roughness = rough
-	return m
-
-
-func _triangles(mesh: ArrayMesh) -> int:
-	var n := 0
-	for s in mesh.get_surface_count():
-		var idx: PackedInt32Array = mesh.surface_get_arrays(s)[Mesh.ARRAY_INDEX]
-		n += idx.size() / 3
-	return n
+	MeshKit.cap(st, r, out, true)
