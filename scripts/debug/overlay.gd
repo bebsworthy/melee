@@ -17,7 +17,8 @@ var hollow: Hollow
 var help := false
 const HELP := [
 	"RB/LMB light   RT/F/Shift+LMB heavy   B/Space roll (tap) / sprint (hold)   R3/Q/MMB lock   flick / wheel: switch",
-	"LB/RMB guard (tap just before a hit: deflect; RT/F right after a block: counter)   hold RT/F: charge heavy   X/R heal",
+	"LB/RMB guard (tap just before a hit: deflect, parry with the shield; RT/F right after a block: counter)   hold RT/F: charge heavy   X/R heal",
+	"LT/E/Shift+RMB: shield bash (shield in hand)",
 	"RB/LMB on a staggered target in front: riposte; behind an enemy: backstab   D-pad ◀ / Left: shield stow / draw",
 	"F1/View overlay   F2 slow-mo   F3 pause   . step   F4/Menu tuning   F5 dummy attacks   F6 hollow: force next act   F7 inputs   Esc: release mouse   Alt: walk",
 ]

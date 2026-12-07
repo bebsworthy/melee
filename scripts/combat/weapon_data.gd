@@ -26,6 +26,15 @@ enum Hand { RIGHT, LEFT }
 @export var back_bone := &"spine_03"
 @export var back := Transform3D.IDENTITY
 
+@export_group("Combat")
+## A shield's guard (Phase 15): absorb, stability, parry, weight, sounds;
+## replaces the stance's while it is in the hand. Null for weapons that
+## don't guard on their own.
+@export var guard: GuardData
+## The action the skill button (L2 / E) starts while this is in the hand
+## (the left hand's first: the shield bash); empty = none.
+@export var skill := &""
+
 
 func hand_bone() -> StringName:
 	if bone != &"":

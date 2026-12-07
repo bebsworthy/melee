@@ -57,10 +57,10 @@ const FALLBACK := &"sword"
 @export_range(30.0, 360.0, 5.0) var guard_arc := 140.0
 ## Stamina regen multiplier while guarding.
 @export_range(0.0, 1.0, 0.05) var guard_regen_scale := 0.2
-## Share of a blocked hit's damage the guard stops (the rest is chip damage).
-@export_range(0.0, 1.0, 0.05) var block_absorb := 0.7
-## Push back on a block (m/s, braked at the flinch rate).
-@export_range(0.0, 6.0, 0.1) var block_push := 1.6
+## The guard of a hand with no shield (null: `GuardData`'s defaults, a
+## sword's). A held shield's own `WeaponData.guard` replaces it
+## (`GuardData.held`).
+@export var guard: GuardData
 
 static var _cache := {}
 

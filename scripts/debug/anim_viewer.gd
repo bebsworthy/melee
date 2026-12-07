@@ -93,7 +93,7 @@ func _ready() -> void:
 			_screenshots(args)
 			return
 		if a.begins_with("--sweep="):
-			_sweep(a.trim_prefix("--sweep=").split(","))
+			_sweep(a.trim_prefix("--sweep=").split(","), _arg_value(args, "--sweep-bone=", ""))
 			return
 		if a.begins_with("--grip="):
 			_compute_grip(a.trim_prefix("--grip="))
@@ -476,8 +476,25 @@ func _aim_fist_camera(cam: String) -> void:
 
 
 ## Prints blade tip and mid-blade speed over each clip (root motion not applied).
-func _sweep(clips: PackedStringArray) -> void:
+## `bone` (--sweep-bone=hand_l): that bone's speed relative to the root bone
+## instead of the blade tip's (the shield bash).
+## `--name=value` from `args`, else `default`.
+static func _arg_value(args: PackedStringArray, prefix: String, default: String) -> String:
+	for a in args:
+		if a.begins_with(prefix):
+			return a.trim_prefix(prefix)
+	return default
+
+
+func _sweep(clips: PackedStringArray, bone := "") -> void:
 	set_process(false)
+	var sk := _model.skeleton
+	var bi := sk.find_bone(bone) if bone != "" else -1
+	var ri := sk.find_bone(&"root")
+	var probe := func() -> Vector3:
+		if bi < 0:
+			return _model.blade_segment()[1]
+		return sk.get_bone_global_pose(bi).origin - (sk.get_bone_global_pose(ri).origin if ri >= 0 else Vector3.ZERO)
 	const STEP := 1.0 / 60.0
 	for clip in clips:
 		if not _player.has_animation(clip):
@@ -488,7 +505,7 @@ func _sweep(clips: PackedStringArray) -> void:
 		_player.seek(0.0, true)
 		await get_tree().process_frame
 		await get_tree().process_frame
-		var prev := _model.blade_segment()
+		var prev: Vector3 = probe.call()
 		var line := PackedStringArray()
 		var peak := [0.0, 0.0]
 		var t := 0.0
@@ -498,12 +515,13 @@ func _sweep(clips: PackedStringArray) -> void:
 			t += STEP
 			i += 1
 			await get_tree().process_frame
-			var seg := _model.blade_segment()
-			var v := seg[1].distance_to(prev[1]) / STEP
+			var seg: Vector3 = probe.call()
+			var v := seg.distance_to(prev) / STEP
 			if v > peak[0]:
 				peak = [v, t]
 			if i % 2 == 0:
-				line.append("%.2f:%.1f" % [t, v])
+				# With a bone: also its forward reach (z, m) from the root.
+				line.append("%.2f:%.1f" % [t, v] + ("/%.2f" % seg.z if bi >= 0 else ""))
 			prev = seg
 		print("SWEEP %s len=%.2f peak=%.1f@%.2f | %s" % [clip, anim.length, peak[0], peak[1], " ".join(line)])
 	get_tree().quit(0)

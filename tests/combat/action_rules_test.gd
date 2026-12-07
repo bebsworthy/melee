@@ -131,3 +131,11 @@ func test_swaps_wait_for_the_action_to_end() -> void:
 	assert_str(String(ActionRules.pick(&"swap_left", null, 0.0))).is_equal("swap_left")
 	assert_str(String(ActionRules.pick(&"swap_right", light, 0.2))).is_equal("")
 	assert_str(String(ActionRules.pick(&"swap_left", light, light.duration, true))).is_equal("swap_left")
+
+
+func test_skill_only_when_free() -> void:
+	# The stance's skill (the shield bash) cancels nothing, like the heal.
+	var light := _attack(&"light_a", &"light_b", &"")
+	assert_str(ActionRules.pick(&"skill", null, 0.0)).is_equal("skill")
+	assert_str(ActionRules.pick(&"skill", light, 0.5)).is_equal("")
+	assert_str(ActionRules.pick(&"skill", light, 1.0, true)).is_equal("skill")

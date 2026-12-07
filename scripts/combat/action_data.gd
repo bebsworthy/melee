@@ -55,11 +55,22 @@ const WINDOW_NAMES := ["iframes", "cancel_roll", "cancel_move", "rotation_free",
 ## Locked on, the warp may stretch root motion (up to lock_warp_max) to reach
 ## the target. Off (running attacks): it can only shorten it.
 @export var warp_can_stretch := true
+## Locked on, the striking distance the warp aims for (m, centre to centre);
+## 0 = PlayerTuning.lock_attack_spacing (the sword's). The shield bash reaches
+## less far.
+@export_range(0.0, 3.0, 0.05) var lock_spacing := 0.0
+## Locked on, the warp scales the root travel up to this action time (s);
+## 0 = hitbox_start. For attacks that travel through their hit window (the
+## shield bash connects during its dash).
+@export_range(0.0, 3.0, 0.01) var warp_until := 0.0
 
 @export_group("Stamina")
 @export_range(0.0, 100.0, 1.0) var stamina_cost := 0.0
 ## No stamina regen while the action runs.
 @export var regen_block := true
+## The cost is the body moving (roll, backstep): × the held guard's
+## `move_cost_scale` (`GuardData`, Phase 15: the shield is heavy).
+@export var weight_cost := false
 
 @export_group("Attack")
 ## Combo links: the action a light / heavy press goes to while CHAIN is open
@@ -76,6 +87,15 @@ const WINDOW_NAMES := ["iframes", "cancel_roll", "cancel_move", "rotation_free",
 @export_range(0.0, 150.0, 1.0) var block_stamina := 0.0
 ## Stance (poise) damage dealt; a target's stance breaks at 0 (Phase 8).
 @export_range(0.0, 100.0, 1.0) var stance_damage := 0.0
+## A block of this attack costs the blocker × this stamina (the shield
+## bash: 2, it bullies the guard).
+@export_range(0.5, 4.0, 0.1) var guard_pressure := 1.0
+## The hit line is the shield's face, not the weapon (the shield bash).
+@export var strike_shield := false
+## A hit staggers the target for this long (s), whatever its poise or
+## hyperarmor (the shield bash: an opener for a follow-up light). 0 = the
+## normal reaction.
+@export_range(0.0, 2.0, 0.05) var stagger := 0.0
 ## Knocks a standing enemy down (charged heavy). Other heavies stagger it,
 ## so it stays on its feet and keeps taking stance damage.
 @export var knockdown := false

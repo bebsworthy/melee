@@ -22,12 +22,12 @@ const UNREAD_MS := 120
 const BUTTONS := {
 	&"attack_light": &"light", &"attack_heavy": &"heavy", &"roll_sprint": &"roll",
 	&"guard": &"guard", &"heal": &"heal", &"swap_left": &"swap_left",
-	&"swap_right": &"swap_right", &"lock_on": &"lock",
+	&"swap_right": &"swap_right", &"lock_on": &"lock", &"skill": &"skill",
 }
 ## Glyphs when the press didn't come from a device (scripted runs).
 const NAMES := {
 	&"light": "light", &"heavy": "heavy", &"roll": "roll", &"guard": "guard", &"heal": "heal",
-	&"swap_left": "◀", &"swap_right": "▶", &"lock": "lock",
+	&"swap_left": "◀", &"swap_right": "▶", &"lock": "lock", &"skill": "skill",
 }
 const JOY := {
 	JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y",
@@ -137,7 +137,7 @@ static func glyph(e: InputEvent) -> String:
 	if e is InputEventMouseButton:
 		match e.button_index:
 			MOUSE_BUTTON_LEFT: return ("Shift+" if e.shift_pressed else "") + "LMB"
-			MOUSE_BUTTON_RIGHT: return "RMB"
+			MOUSE_BUTTON_RIGHT: return ("Shift+" if e.shift_pressed else "") + "RMB"
 			MOUSE_BUTTON_MIDDLE: return "MMB"
 		return "M%d" % e.button_index
 	if e is InputEventKey:

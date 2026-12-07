@@ -22,11 +22,12 @@ func configure(t: PlayerTuning) -> void:
 	spam_reset = t.perfect_guard_spam_reset
 
 
-## A guard press at `now`.
-func press(now: float) -> void:
+## A guard press at `now`. `scale`: the stance's window scale (a shield's
+## parry: 0.75), applied after the spam floor.
+func press(now: float, scale := 1.0) -> void:
 	_spam = _spam + 1 if now - _pressed_at < spam_reset else 0
 	_pressed_at = now
-	window = maxf(base_window - spam_step * _spam, floor_window)
+	window = maxf(base_window - spam_step * _spam, floor_window) * scale
 
 
 func is_active(now: float) -> bool:

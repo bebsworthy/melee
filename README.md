@@ -11,7 +11,7 @@ It is a prototype: a greybox arena, a mannequin, training dummies and one enemy.
   - a light chain and a heavy, with a charged version;
   - running, rolling and backstep attacks;
   - hitstop and hit reactions.
-- **Loadouts and stances:** sword and shield, or the sword alone. The d-pad swaps the shield to your back and out again, and the stance follows: its own idle, guard and arm pose.
+- **Loadouts and stances:** sword and shield, or the sword alone. The d-pad swaps the shield to your back and out again, and the stance follows: its own idle, guard and arm pose. The shield blocks all damage and parries, but it is heavy: rolls cost more and stamina comes back slower while it is in your hand. It also bashes, to break guards.
 - **Defence:**
   - roll and backstep with i-frames, and stamina;
   - a guard, and a perfect guard (a deflect) that opens a guard counter;
@@ -40,7 +40,8 @@ The first run imports the assets, which takes a minute.
 | Light attack | RB | left mouse |
 | Heavy attack (hold to charge) | RT | F or Shift + left mouse |
 | Roll (tap) / sprint (hold) | B | Space |
-| Guard (tap just before a hit: deflect) | LB | right mouse |
+| Guard (tap just before a hit: deflect, or parry with the shield) | LB | right mouse |
+| Shield bash (shield in hand) | LT | E or Shift + right mouse |
 | Guard counter | RT right after a block or deflect | F |
 | Lock on / switch target | R3 / flick the right stick | Q or middle mouse / mouse wheel |
 | Heal | X | R |

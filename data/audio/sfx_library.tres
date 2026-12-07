@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="SfxLibrary" load_steps=90 format=3]
+[gd_resource type="Resource" script_class="SfxLibrary" load_steps=102 format=3]
 
 [ext_resource type="Script" path="res://scripts/fx/sfx_library.gd" id="0_lib"]
 [ext_resource type="Script" path="res://scripts/fx/sfx_event.gd" id="1_ev"]
@@ -31,49 +31,59 @@
 [ext_resource type="AudioStream" path="res://assets/audio/kenney/drawKnife1.wav" id="28"]
 [ext_resource type="AudioStream" path="res://assets/audio/kenney/drawKnife2.wav" id="29"]
 [ext_resource type="AudioStream" path="res://assets/audio/kenney/drawKnife3.wav" id="30"]
-[ext_resource type="AudioStream" path="res://assets/audio/kenney/impactMetal_heavy_000.wav" id="31"]
-[ext_resource type="AudioStream" path="res://assets/audio/kenney/impactMetal_heavy_001.wav" id="32"]
-[ext_resource type="AudioStream" path="res://assets/audio/kenney/impactMetal_heavy_002.wav" id="33"]
-[ext_resource type="AudioStream" path="res://assets/audio/kenney/impactMetal_heavy_003.wav" id="34"]
-[ext_resource type="AudioStream" path="res://assets/audio/kenney/impactMetal_heavy_004.wav" id="35"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/guard_break_boom_0.wav" id="36"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/guard_break_boom_1.wav" id="37"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/guard_break_boom_2.wav" id="38"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/guard_break_boom_3.wav" id="39"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/swing_0.wav" id="40"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/swing_1.wav" id="41"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/swing_2.wav" id="42"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/swing_3.wav" id="43"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/swing_4.wav" id="44"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/swing_5.wav" id="45"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/swing_heavy_0.wav" id="46"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/swing_heavy_1.wav" id="47"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/swing_heavy_2.wav" id="48"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/swing_heavy_3.wav" id="49"]
-[ext_resource type="AudioStream" path="res://assets/audio/kenney/footstep_concrete_000.wav" id="50"]
-[ext_resource type="AudioStream" path="res://assets/audio/kenney/footstep_concrete_001.wav" id="51"]
-[ext_resource type="AudioStream" path="res://assets/audio/kenney/footstep_concrete_002.wav" id="52"]
-[ext_resource type="AudioStream" path="res://assets/audio/kenney/footstep_concrete_003.wav" id="53"]
-[ext_resource type="AudioStream" path="res://assets/audio/kenney/footstep_concrete_004.wav" id="54"]
-[ext_resource type="AudioStream" path="res://assets/audio/kenney/cloth1.wav" id="55"]
-[ext_resource type="AudioStream" path="res://assets/audio/kenney/cloth2.wav" id="56"]
-[ext_resource type="AudioStream" path="res://assets/audio/kenney/cloth3.wav" id="57"]
-[ext_resource type="AudioStream" path="res://assets/audio/kenney/cloth4.wav" id="58"]
-[ext_resource type="AudioStream" path="res://assets/audio/kenney/clothBelt.wav" id="59"]
-[ext_resource type="AudioStream" path="res://assets/audio/kenney/clothBelt2.wav" id="60"]
-[ext_resource type="AudioStream" path="res://assets/audio/kenney/impactSoft_medium_000.wav" id="61"]
-[ext_resource type="AudioStream" path="res://assets/audio/kenney/impactSoft_medium_001.wav" id="62"]
-[ext_resource type="AudioStream" path="res://assets/audio/kenney/impactSoft_medium_002.wav" id="63"]
-[ext_resource type="AudioStream" path="res://assets/audio/kenney/impactSoft_medium_003.wav" id="64"]
-[ext_resource type="AudioStream" path="res://assets/audio/kenney/impactSoft_medium_004.wav" id="65"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/body_fall_0.wav" id="66"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/body_fall_1.wav" id="67"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/body_fall_2.wav" id="68"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/body_fall_3.wav" id="69"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/body_fall_4.wav" id="70"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/heal_0.wav" id="71"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/heal_1.wav" id="72"]
-[ext_resource type="AudioStream" path="res://assets/audio/sfx/heal_2.wav" id="73"]
+[ext_resource type="AudioStream" path="res://assets/audio/kenney/impactWood_heavy_000.wav" id="31"]
+[ext_resource type="AudioStream" path="res://assets/audio/kenney/impactWood_heavy_001.wav" id="32"]
+[ext_resource type="AudioStream" path="res://assets/audio/kenney/impactWood_heavy_002.wav" id="33"]
+[ext_resource type="AudioStream" path="res://assets/audio/kenney/impactWood_heavy_003.wav" id="34"]
+[ext_resource type="AudioStream" path="res://assets/audio/kenney/impactWood_heavy_004.wav" id="35"]
+[ext_resource type="AudioStream" path="res://assets/audio/kenney/impactPlate_heavy_000.wav" id="36"]
+[ext_resource type="AudioStream" path="res://assets/audio/kenney/impactPlate_heavy_001.wav" id="37"]
+[ext_resource type="AudioStream" path="res://assets/audio/kenney/impactPlate_heavy_002.wav" id="38"]
+[ext_resource type="AudioStream" path="res://assets/audio/kenney/impactPlate_heavy_003.wav" id="39"]
+[ext_resource type="AudioStream" path="res://assets/audio/kenney/impactPlate_heavy_004.wav" id="40"]
+[ext_resource type="AudioStream" path="res://assets/audio/kenney/impactMetal_heavy_000.wav" id="41"]
+[ext_resource type="AudioStream" path="res://assets/audio/kenney/impactMetal_heavy_001.wav" id="42"]
+[ext_resource type="AudioStream" path="res://assets/audio/kenney/impactMetal_heavy_002.wav" id="43"]
+[ext_resource type="AudioStream" path="res://assets/audio/kenney/impactMetal_heavy_003.wav" id="44"]
+[ext_resource type="AudioStream" path="res://assets/audio/kenney/impactMetal_heavy_004.wav" id="45"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/guard_break_boom_0.wav" id="46"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/guard_break_boom_1.wav" id="47"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/guard_break_boom_2.wav" id="48"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/guard_break_boom_3.wav" id="49"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/swing_0.wav" id="50"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/swing_1.wav" id="51"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/swing_2.wav" id="52"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/swing_3.wav" id="53"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/swing_4.wav" id="54"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/swing_5.wav" id="55"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/swing_heavy_0.wav" id="56"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/swing_heavy_1.wav" id="57"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/swing_heavy_2.wav" id="58"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/swing_heavy_3.wav" id="59"]
+[ext_resource type="AudioStream" path="res://assets/audio/kenney/footstep_concrete_000.wav" id="60"]
+[ext_resource type="AudioStream" path="res://assets/audio/kenney/footstep_concrete_001.wav" id="61"]
+[ext_resource type="AudioStream" path="res://assets/audio/kenney/footstep_concrete_002.wav" id="62"]
+[ext_resource type="AudioStream" path="res://assets/audio/kenney/footstep_concrete_003.wav" id="63"]
+[ext_resource type="AudioStream" path="res://assets/audio/kenney/footstep_concrete_004.wav" id="64"]
+[ext_resource type="AudioStream" path="res://assets/audio/kenney/cloth1.wav" id="65"]
+[ext_resource type="AudioStream" path="res://assets/audio/kenney/cloth2.wav" id="66"]
+[ext_resource type="AudioStream" path="res://assets/audio/kenney/cloth3.wav" id="67"]
+[ext_resource type="AudioStream" path="res://assets/audio/kenney/cloth4.wav" id="68"]
+[ext_resource type="AudioStream" path="res://assets/audio/kenney/clothBelt.wav" id="69"]
+[ext_resource type="AudioStream" path="res://assets/audio/kenney/clothBelt2.wav" id="70"]
+[ext_resource type="AudioStream" path="res://assets/audio/kenney/impactSoft_medium_000.wav" id="71"]
+[ext_resource type="AudioStream" path="res://assets/audio/kenney/impactSoft_medium_001.wav" id="72"]
+[ext_resource type="AudioStream" path="res://assets/audio/kenney/impactSoft_medium_002.wav" id="73"]
+[ext_resource type="AudioStream" path="res://assets/audio/kenney/impactSoft_medium_003.wav" id="74"]
+[ext_resource type="AudioStream" path="res://assets/audio/kenney/impactSoft_medium_004.wav" id="75"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/body_fall_0.wav" id="76"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/body_fall_1.wav" id="77"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/body_fall_2.wav" id="78"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/body_fall_3.wav" id="79"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/body_fall_4.wav" id="80"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/heal_0.wav" id="81"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/heal_1.wav" id="82"]
+[ext_resource type="AudioStream" path="res://assets/audio/sfx/heal_2.wav" id="83"]
 
 [sub_resource type="Resource" id="ev_hit_flesh"]
 script = ExtResource("1_ev")
@@ -147,10 +157,34 @@ max_voices = 2
 peak = 0.00
 layers = Array[StringName]([])
 
+[sub_resource type="Resource" id="ev_block_shield"]
+script = ExtResource("1_ev")
+id = &"block_shield"
+streams = Array[AudioStream]([ExtResource("31"), ExtResource("32"), ExtResource("33"), ExtResource("34"), ExtResource("35")])
+volume_db = -2.0
+random_pitch = 1.10
+bus = &"Combat"
+priority = 3
+max_voices = 3
+peak = 0.00
+layers = Array[StringName]([])
+
+[sub_resource type="Resource" id="ev_parry"]
+script = ExtResource("1_ev")
+id = &"parry"
+streams = Array[AudioStream]([ExtResource("36"), ExtResource("37"), ExtResource("38"), ExtResource("39"), ExtResource("40")])
+volume_db = -1.0
+random_pitch = 1.05
+bus = &"Combat"
+priority = 7
+max_voices = 2
+peak = 0.00
+layers = Array[StringName]([&"block_shield"])
+
 [sub_resource type="Resource" id="ev_guard_break"]
 script = ExtResource("1_ev")
 id = &"guard_break"
-streams = Array[AudioStream]([ExtResource("31"), ExtResource("32"), ExtResource("33"), ExtResource("34"), ExtResource("35")])
+streams = Array[AudioStream]([ExtResource("41"), ExtResource("42"), ExtResource("43"), ExtResource("44"), ExtResource("45")])
 volume_db = 0.0
 random_pitch = 1.10
 bus = &"Combat"
@@ -162,7 +196,7 @@ layers = Array[StringName]([&"guard_break_boom"])
 [sub_resource type="Resource" id="ev_guard_break_boom"]
 script = ExtResource("1_ev")
 id = &"guard_break_boom"
-streams = Array[AudioStream]([ExtResource("36"), ExtResource("37"), ExtResource("38"), ExtResource("39")])
+streams = Array[AudioStream]([ExtResource("46"), ExtResource("47"), ExtResource("48"), ExtResource("49")])
 volume_db = -3.0
 random_pitch = 1.10
 bus = &"Combat"
@@ -174,7 +208,7 @@ layers = Array[StringName]([])
 [sub_resource type="Resource" id="ev_swing"]
 script = ExtResource("1_ev")
 id = &"swing"
-streams = Array[AudioStream]([ExtResource("40"), ExtResource("41"), ExtResource("42"), ExtResource("43"), ExtResource("44"), ExtResource("45")])
+streams = Array[AudioStream]([ExtResource("50"), ExtResource("51"), ExtResource("52"), ExtResource("53"), ExtResource("54"), ExtResource("55")])
 volume_db = -12.0
 random_pitch = 1.10
 bus = &"Combat"
@@ -186,7 +220,7 @@ layers = Array[StringName]([])
 [sub_resource type="Resource" id="ev_swing_heavy"]
 script = ExtResource("1_ev")
 id = &"swing_heavy"
-streams = Array[AudioStream]([ExtResource("46"), ExtResource("47"), ExtResource("48"), ExtResource("49")])
+streams = Array[AudioStream]([ExtResource("56"), ExtResource("57"), ExtResource("58"), ExtResource("59")])
 volume_db = -9.0
 random_pitch = 1.10
 bus = &"Combat"
@@ -198,7 +232,7 @@ layers = Array[StringName]([])
 [sub_resource type="Resource" id="ev_footstep"]
 script = ExtResource("1_ev")
 id = &"footstep"
-streams = Array[AudioStream]([ExtResource("50"), ExtResource("51"), ExtResource("52"), ExtResource("53"), ExtResource("54")])
+streams = Array[AudioStream]([ExtResource("60"), ExtResource("61"), ExtResource("62"), ExtResource("63"), ExtResource("64")])
 volume_db = -18.0
 random_pitch = 1.10
 bus = &"Foley"
@@ -210,7 +244,7 @@ layers = Array[StringName]([])
 [sub_resource type="Resource" id="ev_roll"]
 script = ExtResource("1_ev")
 id = &"roll"
-streams = Array[AudioStream]([ExtResource("55"), ExtResource("56"), ExtResource("57"), ExtResource("58"), ExtResource("59"), ExtResource("60")])
+streams = Array[AudioStream]([ExtResource("65"), ExtResource("66"), ExtResource("67"), ExtResource("68"), ExtResource("69"), ExtResource("70")])
 volume_db = -10.0
 random_pitch = 1.10
 bus = &"Foley"
@@ -222,7 +256,7 @@ layers = Array[StringName]([&"roll_thud"])
 [sub_resource type="Resource" id="ev_roll_thud"]
 script = ExtResource("1_ev")
 id = &"roll_thud"
-streams = Array[AudioStream]([ExtResource("61"), ExtResource("62"), ExtResource("63"), ExtResource("64"), ExtResource("65")])
+streams = Array[AudioStream]([ExtResource("71"), ExtResource("72"), ExtResource("73"), ExtResource("74"), ExtResource("75")])
 volume_db = -14.0
 random_pitch = 1.10
 bus = &"Foley"
@@ -234,7 +268,7 @@ layers = Array[StringName]([])
 [sub_resource type="Resource" id="ev_body_fall"]
 script = ExtResource("1_ev")
 id = &"body_fall"
-streams = Array[AudioStream]([ExtResource("66"), ExtResource("67"), ExtResource("68"), ExtResource("69"), ExtResource("70")])
+streams = Array[AudioStream]([ExtResource("76"), ExtResource("77"), ExtResource("78"), ExtResource("79"), ExtResource("80")])
 volume_db = -6.0
 random_pitch = 1.10
 bus = &"Foley"
@@ -246,7 +280,7 @@ layers = Array[StringName]([])
 [sub_resource type="Resource" id="ev_heal"]
 script = ExtResource("1_ev")
 id = &"heal"
-streams = Array[AudioStream]([ExtResource("71"), ExtResource("72"), ExtResource("73")])
+streams = Array[AudioStream]([ExtResource("81"), ExtResource("82"), ExtResource("83")])
 volume_db = -9.0
 random_pitch = 1.05
 bus = &"Foley"
@@ -257,4 +291,4 @@ layers = Array[StringName]([])
 
 [resource]
 script = ExtResource("0_lib")
-events = Array[ExtResource("1_ev")]([SubResource("ev_hit_flesh"), SubResource("ev_hit_heavy"), SubResource("ev_hurt"), SubResource("ev_block"), SubResource("ev_deflect"), SubResource("ev_deflect_scrape"), SubResource("ev_guard_break"), SubResource("ev_guard_break_boom"), SubResource("ev_swing"), SubResource("ev_swing_heavy"), SubResource("ev_footstep"), SubResource("ev_roll"), SubResource("ev_roll_thud"), SubResource("ev_body_fall"), SubResource("ev_heal")])
+events = Array[ExtResource("1_ev")]([SubResource("ev_hit_flesh"), SubResource("ev_hit_heavy"), SubResource("ev_hurt"), SubResource("ev_block"), SubResource("ev_deflect"), SubResource("ev_deflect_scrape"), SubResource("ev_block_shield"), SubResource("ev_parry"), SubResource("ev_guard_break"), SubResource("ev_guard_break_boom"), SubResource("ev_swing"), SubResource("ev_swing_heavy"), SubResource("ev_footstep"), SubResource("ev_roll"), SubResource("ev_roll_thud"), SubResource("ev_body_fall"), SubResource("ev_heal")])

@@ -45,3 +45,16 @@ func test_close_ends_the_window() -> void:
 	g.press(0.0)
 	g.close()
 	assert_bool(g.is_active(0.05)).is_false()
+
+
+func test_parry_scale_tightens_the_window() -> void:
+	# Phase 15: a shield's parry window is the deflect's × 0.75, spam floor
+	# included.
+	var g := _guard()
+	g.press(0.0, 0.75)
+	assert_float(g.window).is_equal_approx(0.15, 1e-5)
+	assert_bool(g.is_active(0.14)).is_true()
+	assert_bool(g.is_active(0.16)).is_false()
+	for i in 6:
+		g.press(0.1 * (i + 1), 0.75)
+	assert_float(g.window).is_equal_approx(0.067 * 0.75, 1e-5)

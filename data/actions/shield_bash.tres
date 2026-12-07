@@ -1,0 +1,29 @@
+[gd_resource type="Resource" script_class="ActionData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/action_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"shield_bash"
+clip = &"ual2/Shield_Dash"
+blend_in = 0.08
+blend_out = 0.2
+duration = 1.0
+distance = 1.0
+stamina_cost = 20.0
+damage = 8.0
+block_stamina = 20.0
+stance_damage = 15.0
+guard_pressure = 2.0
+strike_shield = true
+stagger = 0.8
+lock_spacing = 0.8
+warp_until = 0.22
+rotation_free_end = 0.2
+hitbox_start = 0.08
+hitbox_end = 0.32
+chain_start = 0.5
+chain_end = 1.0
+cancel_roll_start = 0.5
+cancel_roll_end = 1.0
+arm_hold = 0.0

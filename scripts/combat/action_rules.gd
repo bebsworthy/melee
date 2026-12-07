@@ -1,7 +1,7 @@
 ## Which action a buffered press starts, given what is running. Pure (unit
 ## tested); the Player owns the state and the action table.
 ##
-## Presses: &"roll", &"backstep", &"light", &"heavy", &"heal".
+## Presses: &"roll", &"backstep", &"light", &"heavy", &"heal", &"skill".
 ## Rolls need the CANCEL_TO_ROLL window. Attacks:
 ## - in locomotion while sprinting: the running attacks (run_light / run_heavy);
 ## - in an ATTACK_CANCEL window: the action's context attack (roll →
@@ -12,7 +12,8 @@
 ## In locomotion (no action) or once an action has ended, anything goes, and
 ## an ended action's links still apply (a press in its last frames chains), as
 ## do its context attacks if its ATTACK_CANCEL window runs to the end.
-## Heal has no cancel: only from locomotion or once the action has ended.
+## Heal and the skill (the stance's: the shield bash) have no cancel: only
+## from locomotion or once the action has ended.
 ## Weapon swaps (&"swap_left", &"swap_right") likewise wait for the action
 ## to end; the Player turns them into stow / draw on the upper body.
 ## `counter` (the guard-counter window after a block or deflect, in
@@ -53,7 +54,7 @@ static func pick(press: StringName, current: ActionData, t: float, ended := fals
 				if current != null and not chain_broken:
 					link = current.next_light if light else current.next_heavy
 				return link if link != &"" else start
-		&"heal", &"swap_left", &"swap_right":
+		&"heal", &"skill", &"swap_left", &"swap_right":
 			if free:
 				return press
 	return &""

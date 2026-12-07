@@ -249,7 +249,12 @@ func take_hit(ev: HitEvent) -> void:
 
 
 func _block(ev: HitEvent) -> void:
-	guard_stamina -= ev.damage * guard_cost_scale
+	# Stance damage counts when it's the bigger number (the shield bash: 15
+	# stance on 8 damage, × its guard_pressure 2: one bash breaks the guard).
+	var pressure := ev.action.guard_pressure if ev.action != null else 1.0
+	guard_stamina -= maxf(ev.damage, ev.stance) * guard_cost_scale * pressure
+	ev.guard = GuardData.held(model, weapon_stance)
+	ev.on_shield = GuardData.is_shield(model)
 	hp = maxf(hp - ev.damage * (1.0 - guard_absorb), 0.0)
 	hits += 1
 	last_damage = ev.damage * (1.0 - guard_absorb)
@@ -300,6 +305,11 @@ func crit_start(kind: CritRules.Kind, by: PhysicsBody3D) -> void:
 
 func deflected(by: Node3D) -> void:
 	super.deflected(by)
+	ai.on_hit()
+
+
+func parried(by: Node3D) -> void:
+	super.parried(by)
 	ai.on_hit()
 
 

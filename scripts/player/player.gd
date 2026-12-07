@@ -170,6 +170,7 @@ var _escape := false
 var _effect_done := false
 var _guard_was := false
 var _heal_was := false
+var _skill_was := false
 var _dead_t := 0.0
 var _body_layer := 0
 var _spawn := Transform3D.IDENTITY
@@ -338,6 +339,8 @@ func _physics_process(delta: float) -> void:
 		_push(&"heavy", move_dir, presses.read(&"heavy", now))
 	if (inp.heal and not _heal_was) or _pressed_since(inp, &"heal"):
 		_push(&"heal", move_dir, presses.read(&"heal", now))
+	if (inp.skill and not _skill_was) or _pressed_since(inp, &"skill"):
+		_push(&"skill", move_dir, presses.read(&"skill", now))
 	for sw in SWAPS:
 		if (inp[sw] and not _swap_was.get(sw, false)) or _pressed_since(inp, sw):
 			_push(sw, move_dir, presses.read(sw, now))
@@ -345,6 +348,7 @@ func _physics_process(delta: float) -> void:
 	_light_was = inp.light
 	_heavy_was = inp.heavy
 	_heal_was = inp.heal
+	_skill_was = inp.skill
 	var guard_pressed: bool = (inp.guard and not _guard_was) or _pressed_since(inp, &"guard")
 	_guard_was = inp.guard
 	if guard_pressed:
@@ -361,7 +365,7 @@ func _physics_process(delta: float) -> void:
 		_sprint_locked = false
 	var want_sprint := state == State.LOCO and roll_button.holding and stick != Vector2.ZERO \
 			and not _sprint_locked
-	sprinting = want_sprint and stamina.drain(tuning.sprint_cost, delta)
+	sprinting = want_sprint and stamina.drain(tuning.sprint_cost * guard_data().move_cost_scale, delta)
 	if want_sprint and not sprinting:
 		_sprint_locked = true
 	if not _sprint_entry.is_empty():
@@ -390,7 +394,7 @@ func _physics_process(delta: float) -> void:
 				_guard_entry = {}
 				_guard_why = ""
 	if not sprinting and not (state == State.ACTION and runner.action.regen_block):
-		stamina.tick(delta, stance.guard_regen_scale if guarding else 1.0)
+		stamina.tick(delta, stance.guard_regen_scale if guarding else guard_data().stamina_regen_scale)
 	_since_sprint = 0.0 if sprinting else _since_sprint + delta
 
 	# Letting go of the stick at sprint speed skids to a stop instead of the
@@ -450,11 +454,12 @@ func _read_input() -> Dictionary:
 			"light": input_override.get("light", false), "heavy": input_override.get("heavy", false),
 			"lock": input_override.get("lock", false), "switch": input_override.get("switch", sw),
 			"guard": input_override.get("guard", false), "heal": input_override.get("heal", false),
+			"skill": input_override.get("skill", false),
 			"swap_left": input_override.get("swap_left", false),
 			"swap_right": input_override.get("swap_right", false)}
 	if not input_enabled:
 		return {"move": Vector2.ZERO, "walk": walk_toggled, "roll": false, "light": false,
-			"heavy": false, "lock": false, "switch": 0, "guard": false, "heal": false,
+			"heavy": false, "lock": false, "switch": 0, "guard": false, "heal": false, "skill": false,
 			"swap_left": false, "swap_right": false}
 	# Right-stick flick (locked only; otherwise the stick turns the camera).
 	var look_x := Stick.read_actions(&"look_left", &"look_right", &"look_up", &"look_down").x
@@ -474,6 +479,7 @@ func _read_input() -> Dictionary:
 		"switch": sw,
 		"guard": Input.is_action_pressed(&"guard", true),
 		"heal": Input.is_action_pressed(&"heal"),
+		"skill": Input.is_action_pressed(&"skill"),
 		"swap_left": Input.is_action_pressed(&"swap_left"),
 		"swap_right": Input.is_action_pressed(&"swap_right"),
 		# Pressed since the last tick, even if already released: a tap shorter
@@ -486,6 +492,7 @@ func _read_input() -> Dictionary:
 			&"lock": Input.is_action_just_pressed(&"lock_on"),
 			&"guard": Input.is_action_just_pressed(&"guard", true),
 			&"heal": Input.is_action_just_pressed(&"heal"),
+			&"skill": Input.is_action_just_pressed(&"skill"),
 			&"swap_left": Input.is_action_just_pressed(&"swap_left"),
 			&"swap_right": Input.is_action_just_pressed(&"swap_right"),
 		},
@@ -658,6 +665,13 @@ func _try_buffered(ended: ActionData = null) -> void:
 	else:
 		id = ActionRules.pick(buffer.action, ended, 0.0, true, ended == null and run_attack_ready(),
 			_chain_broken, guard_counter_open())
+	if id == &"skill":
+		var skill := skill_action()
+		if skill == &"" or not actions.has(skill):
+			_resolve_press(InputHistory.Outcome.REFUSED, "no skill")
+			buffer.consume()
+			return
+		id = skill
 	if id in SWAPS:
 		var hand := WeaponData.Hand.LEFT if id == &"swap_left" else WeaponData.Hand.RIGHT
 		if not loadout.can_cycle(hand):
@@ -890,7 +904,7 @@ func _start_action(action: ActionData, dir: Vector2) -> void:
 	charging = false
 	_charge_ok = action.charge_to != &"" and _heavy_was
 	if action.stamina_cost > 0.0:
-		stamina.spend(action.stamina_cost)
+		stamina.spend(action.stamina_cost * (guard_data().move_cost_scale if action.weight_cost else 1.0))
 	_chain_broken = is_attack(action) and stamina.value <= 0.0
 	# Locked on, attacks go at the target whatever the stick says.
 	if lock_target != null and is_attack(action) and _to_target() != Vector2.ZERO:
@@ -925,11 +939,13 @@ func _step_action(move_dir: Vector2, delta: float) -> Vector3:
 	# Warp: before the hitbox, scale the remaining root travel so the swing
 	# arrives at striking distance (only toward the target, never past it).
 	warp = 1.0
-	if locked_attack and runner.t < a.hitbox_start:
-		var rem := (runner.travel_at(a.hitbox_start) - runner.travel_at(runner.t)).length() \
+	var warp_end := a.warp_until if a.warp_until > 0.0 else a.hitbox_start
+	if locked_attack and runner.t < warp_end:
+		var rem := (runner.travel_at(warp_end) - runner.travel_at(runner.t)).length() \
 				* runner.motion_scale()
 		if rem > 0.02:
-			var need := _flat_to(lock_target.global_position).length() - tuning.lock_attack_spacing
+			var spacing := a.lock_spacing if a.lock_spacing > 0.0 else tuning.lock_attack_spacing
+			var need := _flat_to(lock_target.global_position).length() - spacing
 			warp = clampf(need / rem, 0.0, tuning.lock_warp_max if a.warp_can_stretch else 1.0)
 	# Charge: held through the CHARGE window, the action runs slow; reaching
 	# the window's end still held commits to the charged attack.
@@ -1017,7 +1033,7 @@ func _update_sweep() -> void:
 		return
 	if not sweep.active:
 		sweep.begin()
-	var line := model.weapon_line()
+	var line := model.shield_line() if runner.action.strike_shield else model.weapon_line()
 	combat_log.sample(self, line, runner.t)
 	var hits := sweep.sweep(get_world_3d().direct_space_state, line, [hurtbox.get_rid()])
 	for h in hits:
@@ -1066,7 +1082,7 @@ func _update_guard(held: bool, pressed: bool, delta: float) -> void:
 	if guarding and not was:
 		_guard_t = stance.guard_raise_from if guard_weight < 0.05 else _guard_t
 		if pressed:
-			perfect_guard.press(clock)
+			perfect_guard.press(clock, guard_data().window_scale)
 	if not guarding:
 		perfect_guard.close()
 	var goal := 1.0 if guarding else 0.0
@@ -1079,30 +1095,43 @@ func take_hit(ev: HitEvent) -> void:
 	if state == State.DEAD:
 		return
 	clear_buffer()
-	var block_cost := ev.action.block_stamina if ev.action != null else ev.damage
+	var block_cost := ev.action.block_stamina * ev.action.guard_pressure if ev.action != null else ev.damage
+	var g := guard_data()
+	block_cost *= 1.0 - g.stability
 	if guarding and _in_guard_arc(ev.direction):
+		ev.guard = g
+		ev.on_shield = GuardData.is_shield(model)
+		if ev.on_shield:
+			var face := model.shield_face()
+			if face != Vector3.INF:
+				ev.position = face
 		if perfect_guard.is_active(clock):
 			ev.result = HitEvent.Result.DEFLECTED
 			perfect_guard.close()
 			_guard_recoil(ev.direction, 0.5)
-			if ev.attacker != null and ev.attacker.has_method(&"deflected"):
-				ev.attacker.call(&"deflected", self)
-			_log_defense("DEFLECT")
+			# A shield parries: the attacker is thrown open (longer than a
+			# deflect's stagger). Victims without parried() take a deflect.
+			var hook := &"parried" if g.parry else &"deflected"
+			if ev.attacker != null and not ev.attacker.has_method(hook):
+				hook = &"deflected"
+			if ev.attacker != null and ev.attacker.has_method(hook):
+				ev.attacker.call(hook, self)
+			_log_defense("PARRY" if g.parry else "DEFLECT")
 			_gc_until = clock + tuning.guard_counter_window
 		elif stamina.absorb(block_cost):
 			ev.result = HitEvent.Result.BLOCKED
-			_damage(ev.damage * (1.0 - stance.block_absorb), ev)
+			_damage(ev.damage * (1.0 - g.absorb), ev)
 			if state != State.DEAD:
 				_guard_recoil(ev.direction, 1.0)
-				loco.set_velocity(ev.direction * stance.block_push)
+				loco.set_velocity(ev.direction * g.push)
 				_log_defense("BLOCK")
 				_gc_until = clock + tuning.guard_counter_window
 		else:
 			ev.result = HitEvent.Result.GUARD_BREAK
-			_damage(ev.damage * (1.0 - stance.block_absorb), ev)
+			_damage(ev.damage * (1.0 - g.absorb), ev)
 			if state != State.DEAD:
 				_react(actions.get(&"guard_break"), ev)
-				loco.set_velocity(ev.direction * stance.block_push)
+				loco.set_velocity(ev.direction * g.push)
 				_log_defense("GUARD BREAK")
 	else:
 		ev.result = HitEvent.Result.HIT
@@ -1117,6 +1146,21 @@ func take_hit(ev: HitEvent) -> void:
 			if not heavy:
 				loco.set_velocity(ev.direction * tuning.flinch_push)
 	hit_taken.emit(ev)
+
+
+## The guard in use: the held shield's, else the stance's (Phase 15).
+func guard_data() -> GuardData:
+	return GuardData.held(model, stance)
+
+
+## The skill button's action: the left hand's item's skill (the shield bash),
+## else the right hand's; &"" if neither has one.
+func skill_action() -> StringName:
+	if model.shield != null and model.left_weapon != null and model.left_weapon.skill != &"":
+		return model.left_weapon.skill
+	if model.sword != null and model.right_weapon != null:
+		return model.right_weapon.skill
+	return &""
 
 
 ## Hit from within the guard arc in front: `dir` is attacker → player.

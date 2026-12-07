@@ -92,6 +92,8 @@ signal hit_landed(ev: HitEvent)
 ## Stagger when its swing is deflected (plays for `deflected_time` s).
 @export var deflected_clip := &"ual2/Idle_Shield_Break"
 @export_range(0.2, 3.0, 0.05) var deflected_time := 1.0
+## Thrown open by a shield parry (Phase 15): the same clip, held longer.
+@export_range(0.2, 3.0, 0.05) var parried_time := 1.5
 @export_group("Stance")
 @export_range(1.0, 300.0, 1.0) var stance_max := 35.0
 @export_range(0.0, 100.0, 0.5) var stance_regen := 13.0
@@ -135,6 +137,10 @@ var actions := {}
 ## Swings started and deflects suffered (smoke / HUD).
 var swings := 0
 var deflects := 0
+## Of those, parries (a shield's perfect guard).
+var parries := 0
+## Staggers forced by an attack's `stagger` (the shield bash).
+var staggers := 0
 var _attack_i := 0
 var _attack_timer := 0.0
 var stance := 35.0
@@ -345,9 +351,11 @@ func take_hit(ev: HitEvent) -> void:
 	# A normal hit uses up a crit opening (the attacker added the open bonus).
 	crit_open = 0.0
 	var broke := _take_stance(ev.stance)
+	# A staggering hit (the shield bash) goes through poise and hyperarmor.
+	var stagger := ev.action.stagger if ev.action != null else 0.0
 	# Hyperarmor: damage and a jolt, the swing goes on (unless it kills or
 	# breaks the stance).
-	if _shrugs_off(ev, broke):
+	if stagger <= 0.0 and _shrugs_off(ev, broke):
 		jolt.kick(ev.direction, jolt_light)
 		hits += 1
 		last_damage = ev.damage
@@ -385,6 +393,9 @@ func take_hit(ev: HitEvent) -> void:
 		stance_breaks += 1
 		crit_open = stance_break_time
 		_play_steps([{"clip": stance_break_clip, "time": stance_break_time}], blend)
+	elif stagger > 0.0:
+		staggers += 1
+		_play_steps([{"clip": heavy_stagger, "time": stagger, "speed": heavy_stagger_speed}], blend)
 	elif ev.tier == ActionData.Tier.HEAVY and not (ev.action != null and ev.action.knockdown):
 		_play_steps([{"clip": heavy_stagger, "time": heavy_stagger_time,
 			"speed": heavy_stagger_speed}], blend)
@@ -423,11 +434,22 @@ func apply_hitstop(seconds: float) -> void:
 
 ## Its swing was deflected: the attack stops and it staggers.
 func deflected(_by: Node3D) -> void:
+	_thrown(deflected_time)
+
+
+## Its swing was parried by a shield (Phase 15): thrown open longer than by
+## a deflect, for a riposte.
+func parried(_by: Node3D) -> void:
+	parries += 1
+	_thrown(parried_time)
+
+
+func _thrown(time: float) -> void:
 	deflects += 1
 	_stop_attack(0.0)
 	jolt.kick(-global_basis.z, jolt_heavy)
-	_play_steps([{"clip": deflected_clip, "time": deflected_time}], 0.05)
-	crit_open = deflected_time
+	_play_steps([{"clip": deflected_clip, "time": time}], 0.05)
+	crit_open = time
 	_attack_timer = attack_interval
 
 

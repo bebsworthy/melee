@@ -14,3 +14,4 @@ guard_raise_from = 0.12
 guard_recoil_time = 0.5
 grip_clip = &"ual2/Idle_Shield"
 tuck_clip = &"ual2/Idle_Shield"
+guard_arc = 160.0

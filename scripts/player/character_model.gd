@@ -27,6 +27,10 @@ const ROOT_MOTION_TRACK := ^"Armature/Skeleton3D:root"
 ## Held at start (null: empty hand).
 @export var right_weapon: WeaponData = preload("res://data/weapons/arming_sword.tres")
 @export var left_weapon: WeaponData
+## The shield's hit line in face space (x across, y up; tools/make_shield.gd:
+## 0.56 m wide, top 0.30, point at −0.42).
+const SHIELD_LINE: Array[Vector2] = [Vector2(-0.25, 0.25), Vector2(0.25, 0.25), Vector2(0.25, -0.05),
+	Vector2(-0.25, -0.05), Vector2(0.0, -0.38)]
 ## The right-hand weapon's model (null without one) and the left hand's.
 var sword: Node3D
 var shield: Node3D
@@ -153,6 +157,32 @@ func weapon_line(blade_samples := 4) -> PackedVector3Array:
 	for k in blade_samples:
 		out.append(grip.lerp(tip, float(k) / (blade_samples - 1)))
 	return out
+
+
+## Hit line of the shield (the shield bash) in world space: a zigzag over
+## its face, 2 cm out, so the sweep covers the whole board.
+func shield_line() -> PackedVector3Array:
+	var out := PackedVector3Array()
+	var f := _shield_socket(&"Socket_Face")
+	if f == null:
+		return out
+	var t := f.global_transform
+	for p in SHIELD_LINE:
+		out.append(t * Vector3(p.x, p.y, 0.02))
+	return out
+
+
+## The shield face's centre (world), or Vector3.INF without a shield in hand.
+func shield_face() -> Vector3:
+	var f := _shield_socket(&"Socket_Face")
+	return f.global_position if f != null else Vector3.INF
+
+
+func _shield_socket(socket: StringName) -> Node3D:
+	if shield == null or left_weapon == null:
+		return null
+	var m := shield.get_node_or_null(left_weapon.node)
+	return m.get_node_or_null(NodePath(socket)) as Node3D if m != null else null
 
 
 ## Blade edge line in world space (for hit sweeps and debug drawing).

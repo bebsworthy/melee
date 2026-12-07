@@ -57,11 +57,63 @@ func test_stance_pick_falls_back_by_right_type() -> void:
 	assert_str(String(StanceData.pick(&"polearm", &"").id)).is_equal("sword")
 
 
-func test_stance_guard_values_match_phase_6() -> void:
-	# Phase 14 moves the values; Phase 15 changes the shield's.
-	for id in ["sword", "sword_shield"]:
-		var s := StanceData.load_id(id)
-		assert_float(s.guard_arc).is_equal(140.0)
-		assert_float(s.block_absorb).is_equal_approx(0.7, 0.001)
-		assert_float(s.block_push).is_equal_approx(1.6, 0.001)
-		assert_float(s.guard_regen_scale).is_equal_approx(0.2, 0.001)
+func test_sword_guard_keeps_phase_6_values() -> void:
+	# No shield: the stance's guard, here GuardData's defaults.
+	var s := StanceData.load_id("sword")
+	assert_float(s.guard_arc).is_equal(140.0)
+	assert_float(s.guard_regen_scale).is_equal_approx(0.2, 0.001)
+	var g := GuardData.held(null, s)
+	assert_float(g.absorb).is_equal_approx(0.7, 0.001)
+	assert_float(g.push).is_equal_approx(1.6, 0.001)
+	assert_float(g.stability).is_equal(0.0)
+	assert_float(g.stamina_regen_scale).is_equal(1.0)
+	assert_float(g.move_cost_scale).is_equal(1.0)
+	assert_float(g.window_scale).is_equal(1.0)
+	assert_bool(g.parry).is_false()
+	assert_str(String(g.block_sfx)).is_equal("block")
+	assert_str(String((load("res://data/weapons/arming_sword.tres") as WeaponData).skill)).is_empty()
+
+
+func test_heater_shield_guard_phase_15_values() -> void:
+	# docs/design/07-m3-spec.md §3: the shield's own numbers (each shield can
+	# have its own), safer blocks and a parry, paid in stamina and mobility.
+	var w := load("res://data/weapons/heater_shield.tres") as WeaponData
+	var g := w.guard
+	assert_object(g).is_not_null()
+	assert_float(g.absorb).is_equal_approx(1.0, 0.001)
+	assert_float(g.push).is_equal_approx(1.2, 0.001)
+	assert_float(g.stability).is_equal_approx(0.45, 0.001)
+	assert_float(g.stamina_regen_scale).is_equal_approx(0.85, 0.001)
+	assert_float(g.move_cost_scale).is_equal_approx(1.15, 0.001)
+	assert_float(g.window_scale).is_equal_approx(0.75, 0.001)
+	assert_bool(g.parry).is_true()
+	assert_str(String(g.block_sfx)).is_equal("block_shield")
+	assert_str(String(g.perfect_sfx)).is_equal("parry")
+	assert_str(String(w.skill)).is_equal("shield_bash")
+	# The pose's numbers stay on the stance.
+	var s := StanceData.load_id("sword_shield")
+	assert_float(s.guard_arc).is_equal(160.0)
+	assert_float(s.guard_regen_scale).is_equal_approx(0.2, 0.001)
+
+
+func test_shield_bash_action() -> void:
+	var a := load("res://data/actions/shield_bash.tres") as ActionData
+	assert_float(a.damage).is_equal(8.0)
+	assert_float(a.stance_damage).is_equal(15.0)
+	assert_float(a.stamina_cost).is_equal(20.0)
+	assert_float(a.guard_pressure).is_equal(2.0)
+	assert_bool(a.strike_shield).is_true()
+	assert_bool(a.hitbox_end > a.hitbox_start).is_true()
+	# Playtest 13: an opener. It staggers past the follow-up light's hit
+	# (chain from 0.7 s + light_a's 0.15 s), and locked on it closes to
+	# shield range, not the sword's.
+	var light := load("res://data/actions/light_a.tres") as ActionData
+	assert_float(a.stagger).is_greater(a.chain_start + light.hitbox_start - a.hitbox_start)
+	assert_float(a.lock_spacing).is_less(1.0)
+	assert_float(a.chain_start).is_greater(a.hitbox_end)
+
+
+func test_roll_and_backstep_cost_weight() -> void:
+	for id in ["roll", "backstep"]:
+		assert_bool((load("res://data/actions/%s.tres" % id) as ActionData).weight_cost).is_true()
+	assert_bool((load("res://data/actions/light_a.tres") as ActionData).weight_cost).is_false()

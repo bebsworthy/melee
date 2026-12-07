@@ -74,6 +74,16 @@ func test_shift_lmb_is_only_the_heavy() -> void:
 	assert_str(h.entries[0].glyph).is_equal("Shift+LMB")
 
 
+func test_shift_rmb_is_only_the_skill() -> void:
+	var h := InputHistory.new(false)
+	h.event(_mouse(MOUSE_BUTTON_RIGHT, true, true), 1000)
+	assert_int(h.entries.size()).is_equal(1)
+	assert_str(String(h.entries[0].button)).is_equal("skill")
+	assert_str(h.entries[0].glyph).is_equal("Shift+RMB")
+	h.event(_pad(JOY_BUTTON_LEFT_SHOULDER, true), 1100)
+	assert_str(String(h.entries[1].button)).is_equal("guard")
+
+
 func test_a_scripted_read_makes_its_own_entry() -> void:
 	var h := InputHistory.new(false)
 	var e := h.read(&"swap_left", 500)

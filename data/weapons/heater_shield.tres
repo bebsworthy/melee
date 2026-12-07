@@ -1,7 +1,20 @@
-[gd_resource type="Resource" script_class="WeaponData" load_steps=3 format=3]
+[gd_resource type="Resource" script_class="WeaponData" load_steps=5 format=3]
 
 [ext_resource type="Script" path="res://scripts/combat/weapon_data.gd" id="1_script"]
 [ext_resource type="PackedScene" path="res://assets/weapons/heater_shield.glb" id="2_scene"]
+[ext_resource type="Script" path="res://scripts/combat/guard_data.gd" id="3_guard"]
+
+[sub_resource type="Resource" id="Guard_heater"]
+script = ExtResource("3_guard")
+absorb = 1.0
+stability = 0.45
+push = 1.2
+parry = true
+window_scale = 0.75
+stamina_regen_scale = 0.85
+move_cost_scale = 1.15
+block_sfx = &"block_shield"
+perfect_sfx = &"parry"
 
 [resource]
 script = ExtResource("1_script")
@@ -13,3 +26,5 @@ node = NodePath("Shield")
 bone = &"lowerarm_l"
 grip = Transform3D(0, 0.060653653, -0.99815893, -1, 0, 0, 0, 0.99815893, 0.060653653, -0.07685824, 0.26264054, 0.0046703313)
 back = Transform3D(-0.9848077, 0.17364818, 0, 0.17355707, 0.984291, 0.03239062, 0.0056245723, 0.031898532, -0.9994753, 0, -0.08804226, -0.21006185)
+guard = SubResource("Guard_heater")
+skill = &"shield_bash"

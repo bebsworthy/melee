@@ -48,12 +48,15 @@ func attack_started(player: Node3D, action: ActionData) -> void:
 
 
 ## One hitbox tick: tracks the weapon line's closest approach (arm + blade
-## polyline, see CharacterModel.weapon_line) to every hurtbox.
+## polyline, see CharacterModel.weapon_line; the shield's face for the bash:
+## "hand" is its second point, "tip" its last) to every other hurtbox.
 func sample(player: Node3D, blade: PackedVector3Array, t: float) -> void:
 	if _attack.is_empty():
 		return
 	_attack.samples += 1
 	for hb in _hurtboxes(player):
+		if hb.actor == player:  # its own capsule (the shield bash's line starts inside it)
+			continue
 		var d := _blade_to_capsule(blade, hb)
 		if d < _attack.closest:
 			_attack.closest = d

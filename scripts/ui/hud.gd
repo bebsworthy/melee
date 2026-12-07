@@ -1,5 +1,5 @@
 ## Always-on HUD: HP and stamina bars and flasks (bottom left), a callout for
-## defense outcomes (DEFLECT / BLOCK / GUARD BREAK) and death, and the
+## defense outcomes (DEFLECT / PARRY / BLOCK / GUARD BREAK) and death, and the
 ## attacking dummy's state (bottom right).
 class_name Hud
 extends CanvasLayer
@@ -62,7 +62,7 @@ func _on_draw() -> void:
 		if player.defense_log != "" and age < CALLOUT_TIME and player.defense_log != "YOU DIED":
 			callout = player.defense_log
 			alpha = 1.0 - age / CALLOUT_TIME
-			color = {"DEFLECT": Color(1, 0.95, 0.5), "BLOCK": Color(0.75, 0.85, 1),
+			color = {"DEFLECT": Color(1, 0.95, 0.5), "PARRY": Color(1, 0.95, 0.5), "BLOCK": Color(0.75, 0.85, 1),
 				"GUARD BREAK": Color(1, 0.5, 0.3), "STANCE BREAK": Color(1, 0.8, 0.35)}.get(callout, Color.WHITE)
 	if callout != "":
 		color.a = alpha

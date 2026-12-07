@@ -20,3 +20,9 @@ var result := Result.HIT
 var stance := 0.0
 ## The victim's stance broke on this hit (set in take_hit).
 var stance_break := false
+## The guard that met it (set in take_hit when blocked, deflected or broken;
+## null on a hit): its sounds (`block_sfx`, `perfect_sfx`) and whether the
+## perfect guard was a parry.
+var guard: GuardData
+## That guard was a held shield: the sparks come from its face.
+var on_shield := false

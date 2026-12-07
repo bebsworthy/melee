@@ -41,6 +41,7 @@ The repository is public, but a fresh clone can't load the character: `character
 | `WeaponData` | as above |
 | `Loadout` (on the actor) | right slots: `[sword]`; left slots: `[shield, empty]`; the index equipped in each |
 | `StanceData` (`data/stances/*.tres`) | the clips and values below; chosen by `(right.type, left.type)` from a table, e.g. `(sword, shield)` → `sword_shield`, `(sword, empty)` → `sword` |
+| `GuardData` (Phase 15) | how a guard blocks and what holding it costs: absorb, stability, push, parry and its window, weight (regen, move cost), sounds. Each shield has its own (`WeaponData.guard`), so shields of one type can differ; the stance has the one for a hand with no shield |
 
 `StanceData` fields:
 
@@ -50,8 +51,7 @@ The repository is public, but a fresh clone can't load the character: `character
   - Without one, there is no layer and the free arm swings with the run.
 - **Guard:**
   - clip, hold time, recoil time and raise speed (today's `guard_*` values move here);
-  - absorb, stability, arc and block push;
-  - the perfect-guard kind (§3);
+  - the arc and the regen while guarding (absorb, stability, push and the perfect-guard kind moved to `GuardData` in Phase 15, §3);
   - the guard-break clip.
 - **Actions:** the ids for light 1, heavy 1, the context attacks and `skill` (L2 / E). They are the same for both sword stances now. A stance for another weapon swaps the whole set.
 - **Sprint clip:** optional (`ual2/Sprint_Shield_Loop` with a shield).
@@ -81,7 +81,7 @@ The player reads all of these from the current stance, not from `PlayerTuning`. 
 
 ## 3. The shield in combat (Phase 15)
 
-The block model stays the same. Only the stance's numbers change, and the perfect guard gets a shield version. The shield buys safe blocks and a parry; it pays in stamina and mobility while it is in the hand (it is heavy), so going without it is a real trade: cheaper to move, riskier to block.
+The block model stays the same. Only the guard's numbers change, and the perfect guard gets a shield version. The numbers belong to the shield (`GuardData` on its `WeaponData`), so each shield can have its own: a buckler might be light, unstable and quick to parry; a tower shield heavy and stable. The table's `sword_shield` column is the heater shield; the `sword` column is the stance's guard with no shield. The shield buys safe blocks and a parry; it pays in stamina and mobility while it is in the hand (it is heavy), so going without it is a real trade: cheaper to move, riskier to block.
 
 | Value | `sword` stance | `sword_shield` | Souls reference |
 |---|---|---|---|

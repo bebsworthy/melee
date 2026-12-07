@@ -23,6 +23,8 @@ const EVENTS := {
 	&"block": [0, -4.0, 1.1, &"Combat", 3, 3, 0.0],
 	&"deflect": [0, 0.0, 1.05, &"Combat", 7, 2, 0.0],
 	&"deflect_scrape": [0, -6.0, 1.08, &"Combat", 7, 2, 0.0],
+	&"block_shield": [0, -2.0, 1.1, &"Combat", 3, 3, 0.0],
+	&"parry": [0, -1.0, 1.05, &"Combat", 7, 2, 0.0],
 	&"guard_break": [0, 0.0, 1.1, &"Combat", 6, 2, 0.0],
 	&"guard_break_boom": [4, -3.0, 1.1, &"Combat", 6, 2, 0.0],
 	&"swing": [6, -12.0, 1.1, &"Combat", 1, 3, WHOOSH_PEAK],
@@ -40,6 +42,9 @@ const RECORDED := {
 	&"block": ["impactMetal_medium_000", "impactMetal_medium_001", "impactMetal_medium_002", "impactMetal_medium_003", "impactMetal_medium_004"],
 	&"deflect": ["impactMetal_light_000", "impactMetal_light_001", "impactMetal_light_002", "impactMetal_light_003", "impactMetal_light_004"],
 	&"deflect_scrape": ["drawKnife1", "drawKnife2", "drawKnife3"],
+	# The shield (Phase 15): a wooden board with a steel rim.
+	&"block_shield": ["impactWood_heavy_000", "impactWood_heavy_001", "impactWood_heavy_002", "impactWood_heavy_003", "impactWood_heavy_004"],
+	&"parry": ["impactPlate_heavy_000", "impactPlate_heavy_001", "impactPlate_heavy_002", "impactPlate_heavy_003", "impactPlate_heavy_004"],
 	&"guard_break": ["impactMetal_heavy_000", "impactMetal_heavy_001", "impactMetal_heavy_002", "impactMetal_heavy_003", "impactMetal_heavy_004"],
 	&"footstep": ["footstep_concrete_000", "footstep_concrete_001", "footstep_concrete_002", "footstep_concrete_003", "footstep_concrete_004"],
 	&"roll": ["cloth1", "cloth2", "cloth3", "cloth4", "clothBelt", "clothBelt2"],
@@ -48,10 +53,11 @@ const RECORDED := {
 
 ## Events played with another (SfxEvent.layers): the blade scraping off under
 ## a deflect, a boom and rattle under the guard break's clang, a body thud
-## under the roll's cloth.
+## under the roll's cloth, the board's thud under a parry's rim ring.
 const LAYERS := {
 	&"roll": [&"roll_thud"],
 	&"deflect": [&"deflect_scrape"],
+	&"parry": [&"block_shield"],
 	&"guard_break": [&"guard_break_boom"],
 }
 

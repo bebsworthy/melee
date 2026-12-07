@@ -1,7 +1,9 @@
 ## Turns a HitEvent into feel: hitstop on attacker and victim (per actor, not
 ## global), camera shake and pad rumble (FeedbackTuning, by tier; blocks,
 ## deflects and guard breaks have their own), and one sound (Sfx) and one
-## effect (Vfx) coded by outcome, on the hit-detection tick.
+## effect (Vfx) coded by outcome, on the hit-detection tick. Blocks and
+## perfect guards play the guard's own sounds (`HitEvent.guard`: a shield's
+## wood and rim).
 class_name HitFeedback
 extends Node3D
 
@@ -49,11 +51,11 @@ func _outcome(ev: HitEvent, heavy: bool) -> void:
 	var at := ev.position
 	match ev.result:
 		HitEvent.Result.BLOCKED:
-			Sfx.emit(&"block", at)
+			Sfx.emit(ev.guard.block_sfx if ev.guard != null else &"block", at)
 			if vfx != null:
 				vfx.block(at, ev.direction)
 		HitEvent.Result.DEFLECTED:
-			Sfx.emit(&"deflect", at)
+			Sfx.emit(ev.guard.perfect_sfx if ev.guard != null else &"deflect", at)
 			if vfx != null:
 				vfx.deflect(at, ev.direction)
 		HitEvent.Result.GUARD_BREAK:

@@ -245,6 +245,7 @@ func _smoke() -> void:
 	var fx := await _smoke_fx(fails)
 	var ik := await _smoke_ik(fails)
 	var stance := await _smoke_stance(fails)
+	var shield := await _smoke_shield(fails)
 	var inputs := await _smoke_inputs(fails)
 
 	# Walk (slowest tier, least momentum) up the stairs and the ramp: the top
@@ -258,7 +259,7 @@ func _smoke() -> void:
 
 	if fails.is_empty():
 		print("SMOKE_OK arena run=%.2f sprint=%.2f skid=%.2f lean=%.2f stamina_after_sprint=%.0f arm=%.2f %s %s stairs_y=%.2f ramp_y=%.2f" % [
-			run, sprint, skid_speed, lean, drained, arm, roll, combat + " " + context + " " + lock + " " + defense + " " + charge + " " + crit + " " + hol + " " + fx + " " + ik + " " + stance + " " + inputs,
+			run, sprint, skid_speed, lean, drained, arm, roll, combat + " " + context + " " + lock + " " + defense + " " + charge + " " + crit + " " + hol + " " + fx + " " + ik + " " + stance + " " + shield + " " + inputs,
 			stairs_y, ramp_y])
 	else:
 		print("SMOKE_FAIL arena: " + "; ".join(fails))
@@ -281,8 +282,9 @@ func _smoke_actions(at: Vector3, fails: PackedStringArray) -> String:
 		fails.append("roll lasted %.2f s, want %.2f" % [r.time, ra.duration])
 	if not r.iframes_at_start or absf(r.iframe_time - ra.iframes_end) > 0.05:
 		fails.append("roll i-frames start %s, %.2f s, want 0..%.2f" % [r.iframes_at_start, r.iframe_time, ra.iframes_end])
-	if absf(r.stamina_spent - ra.stamina_cost) > 0.5:
-		fails.append("roll cost %.1f stamina, want %.0f" % [r.stamina_spent, ra.stamina_cost])
+	var roll_cost := ra.stamina_cost * player.guard_data().move_cost_scale  # the shield in hand: × 1.15
+	if absf(r.stamina_spent - roll_cost) > 0.5:
+		fails.append("roll cost %.1f stamina, want %.1f" % [r.stamina_spent, roll_cost])
 
 	await _reset(at)
 	var b := await _tap_and_track(Vector2.ZERO, &"backstep")
@@ -1222,11 +1224,12 @@ func _smoke_defense(fails: PackedStringArray) -> String:
 	hp0 = player.hp
 	var st0 := player.stamina.value
 	await _until(func() -> bool: return not results.is_empty(), 3.0)
-	var chip := light.damage * (1.0 - player.stance.block_absorb)
+	var chip := light.damage * (1.0 - player.guard_data().absorb)
+	var cost := light.block_stamina * (1.0 - player.guard_data().stability)
 	if results != [R.BLOCKED] or absf(player.hp - (hp0 - chip)) > 0.01 \
-			or absf(player.stamina.value - (st0 - light.block_stamina)) > 1.0:
+			or absf(player.stamina.value - (st0 - cost)) > 1.0:
 		fails.append("block: results %s hp %.1f (want %.1f) stamina %.1f (want ~%.1f)" % [
-			results, player.hp, hp0 - chip, player.stamina.value, st0 - light.block_stamina])
+			results, player.hp, hp0 - chip, player.stamina.value, st0 - cost])
 	await _shot("7b_block")
 	var guard_w := player.guard_weight
 	if guard_w < 0.99:
@@ -2181,6 +2184,168 @@ func _smoke_stance(fails: PackedStringArray) -> String:
 		await _until(func() -> bool: return not player.swapping(), 1.0)
 		await _wait(0.3)
 	return "stance " + " ".join(out)
+
+
+## The shield in combat (Phase 15): with it in hand a block takes no damage
+## and costs 55% stamina, sounds like the shield and sparks from its face; a
+## perfect guard parries (the dummy thrown open for parried_time); rolls cost
+## × 1.15 and regen runs × 0.85; the skill is the shield bash (8 damage, 15
+## stance). Stowed, the sword's numbers come back and the skill is refused.
+func _smoke_shield(fails: PackedStringArray) -> String:
+	var events: Array[HitEvent] = []
+	var on_hit := func(ev: HitEvent) -> void: events.append(ev)
+	player.hit_taken.connect(on_hit)
+	var front := dummy.global_basis.z
+	var at := dummy.global_position + front * 1.3
+	var face := atan2(-front.x, -front.z)
+	var interval := dummy.attack_interval
+	dummy.attack_interval = 0.4
+	var light: ActionData = player.actions[&"dummy_light"]
+	var out: Array[String] = []
+	for shielded in [true, false]:
+		if (player.stance.id == &"sword_shield") != shielded:
+			await _reset(Vector3(0, 0, -15), PI)
+			await _press(&"swap_left")
+			await _until(func() -> bool: return not player.swapping(), 1.5)
+			await _wait(0.2)
+		var tag := "shield" if shielded else "sword"
+		var s := player.guard_data()
+		if s.parry != shielded or GuardData.is_shield(player.model) != shielded:
+			fails.append("%s: stance %s, parry %s" % [tag, player.stance.id, s.parry])
+		# Block: chip, stamina, sound, sparks at the shield.
+		dummy.attacks_enabled = true
+		await _defense_setup(at, face, [&"dummy_light"])
+		events.clear()
+		player.input_override = {"move": Vector2.ZERO, "guard": true}
+		var hp0 := player.hp
+		var st0 := player.stamina.value
+		var block_sfx := &"block_shield" if shielded else &"block"
+		var n0: int = Sfx.main.counts.get(block_sfx, 0)
+		await _until(func() -> bool: return not events.is_empty(), 3.0)
+		var chip := light.damage * (1.0 - s.absorb)
+		var cost := light.block_stamina * (1.0 - s.stability)
+		var ev: HitEvent = events[0] if not events.is_empty() else null
+		if ev == null or ev.result != HitEvent.Result.BLOCKED or ev.on_shield != shielded \
+				or absf(player.hp - (hp0 - chip)) > 0.01 or absf(player.stamina.value - (st0 - cost)) > 1.0:
+			fails.append("%s block: %s hp %.1f (want %.1f) stamina %.1f (want ~%.1f)" % [tag,
+				"none" if ev == null else "%s on_shield %s" % [HitEvent.Result.keys()[ev.result], ev.on_shield],
+				player.hp, hp0 - chip, player.stamina.value, st0 - cost])
+		if Sfx.main.counts.get(block_sfx, 0) != n0 + 1:
+			fails.append("%s block: no %s sound" % [tag, block_sfx])
+		if shielded and ev != null and ev.position.distance_to(player.model.shield_face()) > 0.15:
+			fails.append("shield block sparks %.2f m from the shield face" % ev.position.distance_to(
+				player.model.shield_face()))
+		if shielded:
+			await _shot("9a_shield_block")
+		out.append("%s_block=%.0f/%.1f" % [tag, chip, st0 - player.stamina.value])
+		player.input_override = {"move": Vector2.ZERO}
+		await _wait(0.6)
+		# Perfect guard: a parry with the shield, a deflect without.
+		await _defense_setup(at, face, [&"dummy_light"])
+		events.clear()
+		var parries0 := dummy.parries
+		await _until(func() -> bool: return dummy.is_attacking() \
+				and dummy.runner.t >= light.hitbox_start - 0.06, 3.0)
+		player.input_override = {"move": Vector2.ZERO, "guard": true}
+		await _until(func() -> bool: return not events.is_empty(), 1.0)
+		await get_tree().physics_frame
+		var open := dummy.crit_open
+		var want_open := dummy.parried_time if shielded else dummy.deflected_time
+		ev = events[0] if not events.is_empty() else null
+		if ev == null or ev.result != HitEvent.Result.DEFLECTED or ev.on_shield != shielded \
+				or dummy.parries - parries0 != (1 if shielded else 0) or absf(open - want_open) > 0.1 \
+				or player.defense_log != ("PARRY" if shielded else "DEFLECT"):
+			fails.append("%s perfect guard: %s, parries +%d, open %.2f (want %.2f), callout %s" % [tag,
+				"none" if ev == null else "%s on_shield %s" % [HitEvent.Result.keys()[ev.result], ev.on_shield],
+				dummy.parries - parries0, open, want_open, player.defense_log])
+		if shielded:
+			await _shot("9b_parry")
+		out.append("%s_open=%.2f" % [tag, open])
+		player.input_override = {"move": Vector2.ZERO}
+		dummy.attacks_enabled = false
+		await _until(func() -> bool: return dummy.crit_open <= 0.0, 3.0)
+		# Roll cost and regen.
+		await _defense_setup(at, face, [&"dummy_light"])
+		st0 = player.stamina.value
+		await _tap(Vector2(0, -1))
+		await _wait(0.1)
+		var roll_cost := st0 - player.stamina.value
+		var want_cost: float = player.action(&"roll").stamina_cost * (1.15 if shielded else 1.0)
+		if absf(roll_cost - want_cost) > 0.5:
+			fails.append("%s roll cost %.1f (want %.1f)" % [tag, roll_cost, want_cost])
+		player.input_override = {"move": Vector2.ZERO}
+		await _until(func() -> bool: return player.state == Player.State.LOCO, 2.0)
+		player.stamina.value = 20.0
+		player.stamina.tick(10.0, 0.0)  # past the regen delay, no regen
+		await _wait(0.5)
+		var rate := (player.stamina.value - 20.0) / 0.5
+		var want_rate := player.stamina.regen_rate * (0.85 if shielded else 1.0)
+		if absf(rate - want_rate) > 3.0:
+			fails.append("%s regen %.1f/s (want %.1f)" % [tag, rate, want_rate])
+		out.append("%s_roll=%.1f regen=%.0f" % [tag, roll_cost, rate])
+		# The skill: the shield bash, or refused without the shield.
+		await _defense_setup(at, face, [&"dummy_light"])
+		var landed: Array[HitEvent] = []
+		var on_land := func(e: HitEvent) -> void: landed.append(e)
+		player.hit_landed.connect(on_land)
+		var hp_d := dummy.hp
+		var stance_d := dummy.stance
+		await _press(&"skill")
+		var bashed := await _until(func() -> bool: return player.is_action(&"shield_bash"), 0.3)
+		if shielded:
+			await _until(func() -> bool: return not landed.is_empty(), 1.0)
+			if not bashed or landed.is_empty() or absf(hp_d - dummy.hp - 8.0) > 0.01 \
+					or absf(stance_d - dummy.stance - 15.0) > 0.5:
+				fails.append("shield bash: started %s, hits %d, dummy hp -%.1f stance -%.1f (want 8 / 15)" % [
+					bashed, landed.size(), hp_d - dummy.hp, stance_d - dummy.stance])
+			# It staggers the dummy; a light right after lands while it lasts.
+			var staggered := dummy.reaction == dummy.heavy_stagger
+			var bash_hp := hp_d - dummy.hp
+			var bash_stance := stance_d - dummy.stance
+			await _wait(0.05)
+			await _shot("9c_bash")
+			# Pressed as a player would: within the buffer (0.25 s) of the chain window.
+			var chain_at := player.action(&"shield_bash").chain_start - 0.1
+			await _until(func() -> bool: return not player.is_action(&"shield_bash") or player.runner.t >= chain_at, 1.0)
+			player.buffer.push(&"light", Vector2.ZERO)
+			var bash_t := Time.get_ticks_msec()
+			await _until(func() -> bool: return landed.size() >= 2, 1.0)
+			var follow_ms := Time.get_ticks_msec() - bash_t
+			var follow: StringName = landed[1].action.id if landed.size() >= 2 else &""
+			var left_ms := int((player.action(&"shield_bash").stagger - 0.05) * 1000.0)
+			if not staggered or follow != &"light_a" or follow_ms >= left_ms:
+				fails.append("bash follow-up: staggered %s, then %s (want light_a) after %d ms (stagger left %d)" % [
+					staggered, follow, follow_ms, left_ms])
+			out.append("bash=%.0f/%.0f follow=%dms" % [bash_hp, bash_stance, follow_ms])
+			# Locked on from 2 m: the warp brings the shield (not the sword) in range.
+			await _until(func() -> bool: return player.state == Player.State.LOCO, 2.0)
+			await _defense_setup(dummy.global_position + front * 2.0, face, [&"dummy_light"])
+			player._set_lock(dummy)
+			landed.clear()
+			await _press(&"skill")
+			await _until(func() -> bool: return not landed.is_empty(), 1.2)
+			var gap := player._flat_to(dummy.global_position).length()
+			player._set_lock(null)
+			if landed.is_empty():
+				fails.append("locked bash from 2 m missed (ended %.2f m away)" % gap)
+			out.append("locked_bash_gap=%.2f" % gap)
+		else:
+			var last: Dictionary = player.presses.entries[-1]
+			if bashed or last.button != &"skill" or last.outcome != InputHistory.Outcome.REFUSED:
+				fails.append("skill without the shield: bash %s, press %s %s" % [bashed, last.button,
+					InputHistory.Outcome.keys()[last.outcome]])
+		player.hit_landed.disconnect(on_land)
+		await _until(func() -> bool: return player.state == Player.State.LOCO, 2.0)
+		await _wait(0.3)
+	# Draw the shield again for what follows.
+	await _reset(Vector3(0, 0, -15), PI)
+	await _press(&"swap_left")
+	await _until(func() -> bool: return not player.swapping(), 1.5)
+	await _wait(0.2)
+	player.hit_taken.disconnect(on_hit)
+	dummy.attack_interval = interval
+	dummy.reset()
+	return "shield " + " ".join(out)
 
 
 ## Runs (or sprints) forward, presses `button` and holds guard; tracks the
