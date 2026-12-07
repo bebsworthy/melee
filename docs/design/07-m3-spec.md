@@ -81,7 +81,7 @@ The player reads all of these from the current stance, not from `PlayerTuning`. 
 
 ## 3. The shield in combat (Phase 15)
 
-The block model stays the same. Only the stance's numbers change, and the perfect guard gets a shield version.
+The block model stays the same. Only the stance's numbers change, and the perfect guard gets a shield version. The shield buys safe blocks and a parry; it pays in stamina and mobility while it is in the hand (it is heavy), so going without it is a real trade: cheaper to move, riskier to block.
 
 | Value | `sword` stance | `sword_shield` | Souls reference |
 |---|---|---|---|
@@ -89,10 +89,14 @@ The block model stays the same. Only the stance's numbers change, and the perfec
 | Stability (stamina cost of a block = `block_stamina` × (1 − stability)) | 0.0 (as now) | 0.45 | a shield's stability is roughly twice a sword's |
 | Guard arc | 140° | 160° | |
 | Block push (m/s) | 1.6 | 1.2 | |
-| Guard regen scale | 0.2 | 0.35 | |
+| Guard regen scale (stamina regen while guarding) | 0.2 | 0.2 | DS1: blocking cuts regen by about 80%, whatever blocks |
+| Stamina regen scale (out of guard, new) | 1.0 | 0.85 (45 → about 38/s) | DS3: over 70% equip load, regen 45 → 37/s |
+| Move cost scale (roll, backstep and sprint stamina, new) | 1.0 | 1.15 | weight makes moving dearer |
 | Perfect guard | **deflect** (as now: timed guard press, attacker staggers, guard counter opens) | **parry**: the same timed press with the window × 0.75; the attacker is thrown open (`crit_open`, riposte as now) | |
 | Guard break | `Idle_Shield_Break` (as now) | the same, plus the shield arm knocked wide | |
 
+- **The weight counts only in the hand.** Stamina regen scale and move cost scale are stance values, so they follow what is held: a shield worn on the back costs nothing, and stowing it mid-fight trades safety for stamina. (Souls counts equipped weight wherever it is carried, but there the choice is made in a menu, not mid-fight.)
+- **Earlier draft (2026-12-06):** guard regen ×0.35 for the shield. Dropped on review: it stacked a stamina bonus on top of better blocks, leaving no reason to go without the shield.
 - **Sounds and effects by what was hit.** A block on a shield plays `block_shield` (a wood or metal thud by shield material: Kenney impact recordings, chosen like the metal ones). A block on the sword plays `block` (the clang, as now). The sparks come from the shield's face, not the blade.
 - **Shield bash** is the sword-and-shield stance's `skill` (L2 / E). It uses `ual2/Shield_Dash` (1.0 m).
   - Damage is low (8). Stance damage is high (15: 1.5× a heavy's 10, and 30% of the hollow's 50), so bashes break guards.

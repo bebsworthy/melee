@@ -106,10 +106,21 @@ var loco_blend := LocoBlend.new()
 var state := State.LOCO
 var runner := ActionRunner.new()
 var buffer := InputBuffer.new()
-## Last buffered-press outcome ("roll fired after 0.12 s", "roll dropped: no
-## stamina") and when it happened (real ms), for the overlay.
+## Last buffered-press outcome ("RB light FIRED light_b +120ms") and when it
+## happened (real ms), for scripted-run messages.
 var press_log := ""
 var press_log_ms := 0
+## Every combat button press and its outcome (Phase 14b): the input bar and
+## logs/inputs.log.
+var presses: InputHistory
+## History entries of the press in the buffer, a sprint hold and a guard press
+## still waiting for their outcome.
+var _buf_entry := {}
+var _sprint_entry := {}
+var _sprint_why := ""
+var _guard_entry := {}
+var _hold_was := false
+var _guard_why := ""
 ## Seconds since the player last sprinted (for the skid grace window).
 var _since_sprint := INF
 ## The last attack emptied stamina: the next attack press starts the chain over.
@@ -200,6 +211,7 @@ var _idle_mix := 0.0
 func _ready() -> void:
 	actions = ActionData.load_dir(ACTIONS_DIR)
 	combat_log = CombatLog.new()
+	presses = InputHistory.new()
 	_spawn = global_transform
 	_body_layer = collision_layer
 	hp = tuning.hp_max
@@ -239,6 +251,11 @@ func _ready() -> void:
 	loco_blend.build(tuning, anim_tree, model.skeleton)
 	strafe_blend.build(tuning, anim_tree, model.skeleton)
 	tuning.changed.connect(_on_tuning_changed)
+
+
+func _input(event: InputEvent) -> void:
+	if input_override == null and presses != null:
+		presses.event(event, Time.get_ticks_msec())
 
 
 func _unhandled_input(event: InputEvent) -> void:
@@ -283,11 +300,14 @@ static func upper_body_tracks(sk: Skeleton3D, from: StringName) -> Array:
 
 func _physics_process(delta: float) -> void:
 	if state == State.DEAD:
+		presses.tick(Time.get_ticks_msec(), "dead")
 		_dead_t += delta
 		if _dead_t >= tuning.respawn_time:
 			respawn()
 		return
 	var inp := _read_input()
+	var now := Time.get_ticks_msec()
+	presses.tick(now, "input off" if not input_enabled else "not read")
 	stick_raw = inp.move
 	stick = Stick.radial(stick_raw, tuning.move_inner_deadzone, tuning.move_outer_deadzone)
 
@@ -301,27 +321,36 @@ func _physics_process(delta: float) -> void:
 		var buffered := buffer.action
 		buffer.tick(delta)
 		if buffered != &"" and not buffer.has():
-			_log_press("%s dropped after %.2f s: %s" % [buffered, tuning.buffer_max_age,
-				"no stamina" if not stamina.can_act() else "no cancel / chain window open"])
+			_resolve_press(InputHistory.Outcome.EXPIRED, _busy_reason())
 	# Directions are captured now, at the press, not when the buffer fires.
-	if roll_button.update(inp.roll, delta):
+	if roll_button.update(inp.roll, delta) or (_pressed_since(inp, &"roll") and not inp.roll):
 		roll_tapped.emit()
-		buffer.push(&"roll" if move_dir != Vector2.ZERO else &"backstep", move_dir)
-	if inp.light and not _light_was:
-		buffer.push(&"light", move_dir)
-	if inp.heavy and not _heavy_was:
-		buffer.push(&"heavy", move_dir)
-	if inp.heal and not _heal_was:
-		buffer.push(&"heal", move_dir)
+		_push(&"roll" if move_dir != Vector2.ZERO else &"backstep", move_dir, presses.read(&"roll", now))
+	if roll_button.holding and not _hold_was:
+		_sprint_entry = presses.read(&"roll", now)
+	elif not roll_button.holding and _hold_was:
+		presses.resolve(_sprint_entry, InputHistory.Outcome.REFUSED, "sprint: " + _sprint_why)
+		_sprint_entry = {}
+	_hold_was = roll_button.holding
+	if (inp.light and not _light_was) or _pressed_since(inp, &"light"):
+		_push(&"light", move_dir, presses.read(&"light", now))
+	if (inp.heavy and not _heavy_was) or _pressed_since(inp, &"heavy"):
+		_push(&"heavy", move_dir, presses.read(&"heavy", now))
+	if (inp.heal and not _heal_was) or _pressed_since(inp, &"heal"):
+		_push(&"heal", move_dir, presses.read(&"heal", now))
 	for sw in SWAPS:
-		if inp[sw] and not _swap_was.get(sw, false):
-			buffer.push(sw, move_dir)
+		if (inp[sw] and not _swap_was.get(sw, false)) or _pressed_since(inp, sw):
+			_push(sw, move_dir, presses.read(sw, now))
 		_swap_was[sw] = inp[sw]
 	_light_was = inp.light
 	_heavy_was = inp.heavy
 	_heal_was = inp.heal
-	var guard_pressed: bool = inp.guard and not _guard_was
+	var guard_pressed: bool = (inp.guard and not _guard_was) or _pressed_since(inp, &"guard")
 	_guard_was = inp.guard
+	if guard_pressed:
+		presses.resolve(_guard_entry, InputHistory.Outcome.REFUSED, "released")
+		_guard_entry = presses.read(&"guard", now)
+		_guard_why = ""
 	if frozen:
 		hitstop -= delta
 		jolt.paused = true
@@ -335,11 +364,31 @@ func _physics_process(delta: float) -> void:
 	sprinting = want_sprint and stamina.drain(tuning.sprint_cost, delta)
 	if want_sprint and not sprinting:
 		_sprint_locked = true
+	if not _sprint_entry.is_empty():
+		if sprinting:
+			presses.resolve(_sprint_entry, InputHistory.Outcome.FIRED, "sprint")
+			_sprint_entry = {}
+		else:
+			_sprint_why = _busy_reason() if state != State.LOCO else ("no stick" if stick == Vector2.ZERO
+				else "no stamina" if _sprint_locked else "swapping" if swapping() else "-")
 	var prev_yaw := loco.yaw
 	_try_buffered()
 	if upper.is_running():
 		_step_swap(delta)
 	_update_guard(inp.guard, guard_pressed, delta)
+	if not _guard_entry.is_empty():
+		if guarding:
+			presses.resolve(_guard_entry, InputHistory.Outcome.FIRED, "guard" if perfect_guard.is_active(clock)
+				else "guard (late: no parry)")
+			_guard_entry = {}
+		else:
+			if inp.guard or _guard_why == "":
+				_guard_why = _busy_reason() if state != State.LOCO else ("sprinting" if sprinting
+					else "swapping" if swapping() else "released at once")
+			if not inp.guard:
+				presses.resolve(_guard_entry, InputHistory.Outcome.REFUSED, _guard_why)
+				_guard_entry = {}
+				_guard_why = ""
 	if not sprinting and not (state == State.ACTION and runner.action.regen_block):
 		stamina.tick(delta, stance.guard_regen_scale if guarding else 1.0)
 	_since_sprint = 0.0 if sprinting else _since_sprint + delta
@@ -418,14 +467,28 @@ func _read_input() -> Dictionary:
 		"move": Stick.read_actions(&"move_left", &"move_right", &"move_forward", &"move_back"),
 		"walk": walk_toggled,
 		"roll": Input.is_action_pressed(&"roll_sprint"),
-		"light": Input.is_action_pressed(&"attack_light"),
+		# Exact: Shift+LMB is the heavy, not a light too (and Shift+RMB the skill).
+		"light": Input.is_action_pressed(&"attack_light", true),
 		"heavy": Input.is_action_pressed(&"attack_heavy"),
 		"lock": Input.is_action_pressed(&"lock_on"),
 		"switch": sw,
-		"guard": Input.is_action_pressed(&"guard"),
+		"guard": Input.is_action_pressed(&"guard", true),
 		"heal": Input.is_action_pressed(&"heal"),
 		"swap_left": Input.is_action_pressed(&"swap_left"),
 		"swap_right": Input.is_action_pressed(&"swap_right"),
+		# Pressed since the last tick, even if already released: a tap shorter
+		# than a tick (a frame hitch, a fast mash) is otherwise never seen
+		# (Playtest 12b: one RB in a light combo).
+		"taps": {
+			&"roll": Input.is_action_just_pressed(&"roll_sprint"),
+			&"light": Input.is_action_just_pressed(&"attack_light", true),
+			&"heavy": Input.is_action_just_pressed(&"attack_heavy"),
+			&"lock": Input.is_action_just_pressed(&"lock_on"),
+			&"guard": Input.is_action_just_pressed(&"guard", true),
+			&"heal": Input.is_action_just_pressed(&"heal"),
+			&"swap_left": Input.is_action_just_pressed(&"swap_left"),
+			&"swap_right": Input.is_action_just_pressed(&"swap_right"),
+		},
 	}
 
 
@@ -433,19 +496,23 @@ func _read_input() -> Dictionary:
 
 ## Toggle on press, switch on flick, release when the target dies or is out of range.
 func _update_lock(inp: Dictionary) -> void:
-	var pressed: bool = inp.lock and not _lock_was
+	var pressed: bool = (inp.lock and not _lock_was) or _pressed_since(inp, &"lock")
 	_lock_was = inp.lock
 	if lock_target != null and (not is_instance_valid(lock_target) or not lock_target.call(&"can_lock")
 			or _flat_to(lock_target.global_position).length() > tuning.lock_release_range):
 		_set_lock(null)
 	if pressed:
+		var e := presses.read(&"lock", Time.get_ticks_msec())
 		if lock_target != null:
 			_set_lock(null)
+			presses.resolve(e, InputHistory.Outcome.FIRED, "unlock")
 		else:
 			var t := _find_target()
 			if t == null and camera_rig != null:
 				camera_rig.recenter(loco.yaw)
 			_set_lock(t)
+			presses.resolve(e, InputHistory.Outcome.FIRED, "lock " + String(t.name) if t != null
+				else "no target: recenter")
 	var side: int = inp.switch
 	if lock_target != null and side != 0:
 		var c := _lock_candidates()
@@ -570,6 +637,8 @@ func is_dead() -> bool:
 
 ## Clears the buffered press (getting hit).
 func clear_buffer() -> void:
+	if buffer.has():
+		_resolve_press(InputHistory.Outcome.CLEARED, "hit")
 	buffer.clear()
 
 
@@ -591,29 +660,30 @@ func _try_buffered(ended: ActionData = null) -> void:
 			_chain_broken, guard_counter_open())
 	if id in SWAPS:
 		var hand := WeaponData.Hand.LEFT if id == &"swap_left" else WeaponData.Hand.RIGHT
-		buffer.consume()
 		if not loadout.can_cycle(hand):
-			_log_press("%s: nothing to swap to" % id)
+			_resolve_press(InputHistory.Outcome.REFUSED, "nothing to swap")
+			buffer.consume()
 			return
-		_log_press("%s fired" % id)
 		_start_swap(hand)
+		_resolve_press(InputHistory.Outcome.FIRED, String(upper.action.id) if upper.is_running() else String(id))
+		buffer.consume()
 		return
 	var next: ActionData = actions.get(id)
 	# A light that would swing now: a riposte or backstab if one is on.
 	if buffer.action == &"light" and is_attack(next):
 		var c := find_crit()
 		if not c.is_empty():
-			_log_press("%s fired after %.2f s" % [CRITS[c.kind], buffer.age])
+			_resolve_press(InputHistory.Outcome.FIRED, String(CRITS[c.kind]))
 			buffer.consume()
 			_start_crit(c.victim, c.kind)
 			return
 	if id == &"heal" and flasks <= 0:
-		_log_press("heal dropped: no flasks")
+		_resolve_press(InputHistory.Outcome.REFUSED, "no flasks")
 		buffer.consume()
 		return
 	if next == null or (id != &"heal" and not stamina.can_act()):
 		return  # stays buffered until it expires (stamina may come back)
-	_log_press("%s fired after %.2f s" % [buffer.action, buffer.age])
+	_resolve_press(InputHistory.Outcome.FIRED, String(id))
 	var press := buffer.consume()
 	_start_action(next, press.direction)
 
@@ -746,9 +816,10 @@ func _crit_release() -> void:
 
 ## F1 line: the critical check against the lock target (or the nearest
 ## lockable within 4 m), with the thresholds.
+## The overlay's critical line, "" while no critical is on or near.
 func crit_readout() -> String:
 	if crit == null:
-		return "crit: -"
+		return ""
 	var v: Node3D = lock_target
 	if v == null:
 		var best := 4.0
@@ -757,20 +828,57 @@ func crit_readout() -> String:
 				best = _flat_to(n.global_position).length()
 				v = n
 	if v == null or not v.has_method(&"crit_start"):
-		return "crit: -"
+		return ""
 	var m := CritRules.measure(global_position, loco.forward(), v.global_position, v.global_basis.z)
 	var kind := crit_kind_for(v)
 	var verdict := "-" if kind == CritRules.Kind.NONE else String(CRITS[kind]).to_upper()
 	if kind != CritRules.Kind.NONE and not _crit_los(v):
 		verdict = "blocked (line of sight)"
-	return "crit %s: open %.1f s  dist %.2f (R ≤%.1f B ≤%.1f)  front %.0f° (R ≤%.0f)  back %.0f° (B ≤%.0f)  facing %.0f° (≤%.0f)  → %s" % [
+	if kind == CritRules.Kind.NONE and float(v.get(&"crit_open")) <= 0.0:
+		return ""  # nothing on: the overlay drops the line
+	return "crit %s: open %3.1f s  dist %5.2f (R ≤%.1f B ≤%.1f)  front %3.0f° (R ≤%.0f)  back %3.0f° (B ≤%.0f)  facing %3.0f° (≤%.0f)  → %s" % [
 		v.name, v.get(&"crit_open"), m.dist, crit.riposte_range, crit.backstab_range, m.front,
 		crit.riposte_front_angle, 180.0 - m.front, crit.backstab_back_angle, m.facing, crit.facing_angle, verdict]
 
 
-func _log_press(text: String) -> void:
-	press_log = text
-	press_log_ms = Time.get_ticks_msec()
+## `button` was pressed since the last tick (scripted input has no taps).
+static func _pressed_since(inp: Dictionary, button: StringName) -> bool:
+	return inp.get("taps", {}).get(button, false)
+
+
+## Buffers `action` for history entry `e` (a press still in the buffer is
+## replaced: the buffer holds one).
+func _push(action: StringName, dir: Vector2, e: Dictionary) -> void:
+	if buffer.has():
+		_resolve_press(InputHistory.Outcome.REPLACED, "→ " + String(e.glyph))
+	buffer.push(action, dir)
+	_buf_entry = e
+
+
+## Resolves the buffered press's history entry; a fire that waited in the
+## buffer notes how long (game time).
+func _resolve_press(outcome: InputHistory.Outcome, detail: String) -> void:
+	if outcome == InputHistory.Outcome.FIRED and buffer.age > 0.02:
+		detail += " +%dms" % roundi(buffer.age * 1000.0)
+	presses.resolve(_buf_entry, outcome, detail)
+	if not _buf_entry.is_empty():
+		press_log = "%s %s %s %s" % [_buf_entry.glyph, _buf_entry.button,
+			InputHistory.Outcome.keys()[outcome], detail]
+		press_log_ms = Time.get_ticks_msec()
+	_buf_entry = {}
+
+
+## Why a press can't act now, for the input history.
+func _busy_reason() -> String:
+	if not stamina.can_act():
+		return "no stamina"
+	if state == State.ACTION:
+		return "in " + String(runner.action.id)
+	if swapping():
+		return "swapping"
+	if state == State.DEAD:
+		return "dead"
+	return "not allowed"
 
 
 func _start_action(action: ActionData, dir: Vector2) -> void:
@@ -1061,6 +1169,12 @@ func _die(dir: Vector3) -> void:
 		_end_action(0.0)
 	state = State.DEAD
 	_dead_t = 0.0
+	# Input isn't read while dead: a roll button held now would complete a
+	# tap (a roll) on the first tick after respawn (Playtest 12b).
+	roll_button.cancel()
+	presses.resolve(_sprint_entry, InputHistory.Outcome.CLEARED, "death")
+	_sprint_entry = {}
+	_hold_was = false
 	guarding = false
 	guard_weight = 0.0
 	slots.set_layer("guard", 0.0, 0.0)
@@ -1086,6 +1200,8 @@ func respawn() -> void:
 	flasks = tuning.flask_count
 	stamina.value = tuning.stamina_max
 	combo_hits = 0
+	if buffer.has():
+		_resolve_press(InputHistory.Outcome.CLEARED, "respawn")
 	buffer.clear()
 	_cancel_swap()
 	state = State.LOCO

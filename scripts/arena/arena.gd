@@ -22,6 +22,7 @@ extends Node3D
 @onready var hollow: Hollow = $Hollow
 
 var overlay: DebugOverlay
+var input_bar: InputBar
 var panel: TuningPanel
 var feedback: HitFeedback
 var hud: Hud
@@ -39,6 +40,9 @@ func _ready() -> void:
 	overlay.player = player
 	overlay.rig = rig
 	add_child(overlay)
+	input_bar = InputBar.new()
+	input_bar.player = player
+	add_child(input_bar)
 	panel = TuningPanel.new()
 	# Sound and effects (Phase 11): pooled players and bursts, and each
 	# character's own (trail, whoosh, footsteps, falls).
@@ -241,6 +245,7 @@ func _smoke() -> void:
 	var fx := await _smoke_fx(fails)
 	var ik := await _smoke_ik(fails)
 	var stance := await _smoke_stance(fails)
+	var inputs := await _smoke_inputs(fails)
 
 	# Walk (slowest tier, least momentum) up the stairs and the ramp: the top
 	# must be reachable without a lip blocking the capsule.
@@ -253,7 +258,7 @@ func _smoke() -> void:
 
 	if fails.is_empty():
 		print("SMOKE_OK arena run=%.2f sprint=%.2f skid=%.2f lean=%.2f stamina_after_sprint=%.0f arm=%.2f %s %s stairs_y=%.2f ramp_y=%.2f" % [
-			run, sprint, skid_speed, lean, drained, arm, roll, combat + " " + context + " " + lock + " " + defense + " " + charge + " " + crit + " " + hol + " " + fx + " " + ik + " " + stance,
+			run, sprint, skid_speed, lean, drained, arm, roll, combat + " " + context + " " + lock + " " + defense + " " + charge + " " + crit + " " + hol + " " + fx + " " + ik + " " + stance + " " + inputs,
 			stairs_y, ramp_y])
 	else:
 		print("SMOKE_FAIL arena: " + "; ".join(fails))
@@ -1342,7 +1347,13 @@ func _smoke_defense(fails: PackedStringArray) -> String:
 	var respawn := t.respawn_time
 	t.respawn_time = 1.5
 	player.hp = 1.0
+	# Roll held as the killing hit lands, released while dead: no roll on
+	# respawn (Playtest 12b: the unseen release completed a tap).
+	player.input_override = {"roll": true}
+	await get_tree().physics_frame
+	await get_tree().physics_frame
 	player.take_hit(_hit_event(heavy))
+	player.input_override = {}
 	# The physical head body (modified bone poses aren't readable from here).
 	var head := player.ragdoll.get_node("PB_Head") as Node3D
 	var head0 := head.global_position.y
@@ -1355,6 +1366,8 @@ func _smoke_defense(fails: PackedStringArray) -> String:
 			player.is_dead(), player.ragdoll.is_ragdoll(), head0, head1])
 	await _until(func() -> bool: return not player.is_dead(), 2.0)
 	await _wait(0.3)
+	if player.current_action() != null:
+		fails.append("respawn: started %s (a roll held at death?)" % player.current_action().id)
 	var back := not player.is_dead() and player.hp == t.hp_max and player.flasks == t.flask_count \
 			and player.global_position.distance_to(Vector3.ZERO) < 0.3 and not player.ragdoll.is_ragdoll()
 	if not back:
@@ -1570,6 +1583,7 @@ func _side_view(on: bool) -> void:
 	if DisplayServer.get_name() == "headless":
 		return
 	overlay.visible = not on
+	input_bar.visible = not on
 	if on:
 		rig.yaw = player.loco.yaw + PI * 0.5
 
@@ -1999,6 +2013,87 @@ func _smoke_ik(fails: PackedStringArray) -> String:
 	out.append("look_err=%.1f" % err)
 	return " ".join(out)
 
+
+
+# --- input history (Phase 14b) --------------------------------------------------------
+
+## Each outcome the input bar shows, from scripted presses: fired at once,
+## replaced by a later press, fired from the buffer (+ms), expired, cleared by
+## a hit, refused, and a guard press that never raised the guard.
+func _smoke_inputs(fails: PackedStringArray) -> String:
+	await _reset(Vector3(0, 0, -15), PI)
+	player.hp = player.tuning.hp_max
+	await _wait(0.3)
+	var n0 := player.presses.count
+	var loco := func() -> bool: return player.state == Player.State.LOCO
+	var at := func(t: float) -> Callable: return func() -> bool: return player.runner.t >= t
+	await _press(&"light")  # 1 fires at once
+	await _until(loco, 2.0)
+	await _press(&"light")  # 2
+	await _until(at.call(0.1), 1.0)
+	await _press(&"heavy")  # 3 replaced by 4
+	await _press(&"light")  # 4 fires light_b when the chain opens (0.33 s)
+	await _until(loco, 3.0)
+	await _wait(0.3)
+	await _tap(Vector2(0, -1))  # 5 (fires on the release, next tick)
+	await _wait(0.05)
+	player.input_override = {}
+	await _press(&"heal")  # 6 expires during the roll
+	await _until(loco, 2.0)
+	await _wait(0.3)
+	await _press(&"light")  # 7
+	await _until(at.call(0.1), 1.0)
+	await _press(&"heavy")  # 8 lost to a hit
+	player.take_hit(_hit_event(player.action(&"dummy_light")))
+	await _until(loco, 3.0)
+	await _wait(0.3)
+	await _press(&"swap_right")  # 9 nothing to swap
+	await _wait(0.1)
+	await _press(&"light")  # 10
+	await _until(at.call(0.1), 1.0)
+	await _press(&"guard")  # 11 released before light_a ends
+	await _until(loco, 2.0)
+	await _wait(0.1)
+	var O := InputHistory.Outcome
+	var want := [[&"light", O.FIRED, "light_a"], [&"light", O.FIRED, "light_a"],
+		[&"heavy", O.REPLACED, "→ light"], [&"light", O.FIRED, "light_b +"], [&"roll", O.FIRED, "roll"],
+		[&"heal", O.EXPIRED, "in roll"], [&"light", O.FIRED, "light_a"], [&"heavy", O.CLEARED, "hit"],
+		[&"swap_right", O.REFUSED, "nothing to swap"], [&"light", O.FIRED, "light_a"],
+		[&"guard", O.REFUSED, "in light_a"]]
+	var got := player.presses.entries.filter(func(e: Dictionary) -> bool: return e.n > n0)
+	var ok := 0
+	for i in want.size():
+		var e: Dictionary = got[i] if i < got.size() else {}
+		if not e.is_empty() and e.button == want[i][0] and e.outcome == want[i][1] \
+				and String(e.detail).begins_with(want[i][2]):
+			ok += 1
+		else:
+			fails.append("input %d: %s (want %s %s %s)" % [i + 1, "none" if e.is_empty() else "%s %s %s" % [
+				e.button, O.keys()[e.outcome], e.detail], want[i][0], O.keys()[want[i][1]], want[i][2]])
+	if got.size() != want.size():
+		fails.append("inputs: %d presses logged, want %d" % [got.size(), want.size()])
+	# A tap shorter than a tick: pressed and released in one event flush. The
+	# polled state never sees it down; the just-pressed read must.
+	player.input_override = null
+	await _wait(0.2)
+	var n1 := player.presses.count
+	for down in [true, false]:
+		var ev := InputEventAction.new()
+		ev.action = &"attack_light"
+		ev.pressed = down
+		Input.parse_input_event(ev)
+	var settled := func() -> bool: return player.presses.count > n1 and player.presses.entries[-1].outcome != O.PENDING
+	await _until(settled, 1.0)
+	var tap: Dictionary = player.presses.entries[-1] if player.presses.count > n1 else {}
+	if tap.is_empty() or tap.outcome != O.FIRED:
+		fails.append("sub-tick tap: %s (want light FIRED)" % ("no entry" if tap.is_empty() else "%s %s %s" % [
+			tap.button, O.keys()[tap.outcome], tap.detail]))
+	else:
+		ok += 1
+	player.input_override = {}
+	await _until(loco, 2.0)
+	player.hp = player.tuning.hp_max
+	return "inputs=%d/%d" % [ok, want.size() + 1]
 
 
 # --- loadouts and stances (Phase 14) -----------------------------------------------

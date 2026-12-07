@@ -305,10 +305,10 @@ func _measure() -> void:
 
 
 func readout() -> String:
-	var s := "IK feet %.2f  pelvis %+.2f" % [feet_weight, pelvis * feet_weight]
+	var s := "IK feet %4.2f  pelvis %+5.2f" % [feet_weight, pelvis * feet_weight]
 	for k in feet.size():
 		var f: Dictionary = feet[k]
-		s += "  %s %s%+.2f err %+.3f" % ["L" if k == 0 else "R", "planted " if f.planted else "",
+		s += "  %s %s%+5.2f err %+6.3f" % ["L" if k == 0 else "R", "planted " if f.planted else "        ",
 			f.delta, f.error]
-	s += "   look %.2f%s" % [look_weight, "  yaw err %.1f°" % look_error if look_error >= 0.0 else ""]
+	s += "   look %4.2f%s" % [look_weight, "  yaw err %5.1f°" % look_error if look_error >= 0.0 else ""]
 	return s

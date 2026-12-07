@@ -157,7 +157,7 @@ func _set_duck(on: bool) -> void:
 
 
 func readout() -> String:
-	return "SFX voices %d/%d  dropped %d" % [pool.count(), pool.size, dropped]
+	return "SFX voices %2d/%2d  dropped %d" % [pool.count(), pool.size, dropped]
 
 
 func _now() -> float:

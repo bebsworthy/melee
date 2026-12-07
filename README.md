@@ -49,12 +49,13 @@ The first run imports the assets, which takes a minute.
 | Riposte / backstab | RB on a staggered enemy in front / behind an enemy | left mouse |
 
 Debug keys:
-- F1 (or View): an overlay with the action timeline, input buffer, IK and AI state.
+- F1 (or View): an overlay with the action timeline, input buffer, IK and AI state. H shows the controls help.
 - F2: slow motion at 0.25×.
 - F3: pause, and "." to step one frame while paused.
 - F4 (or Menu): a tuning panel. "Save to data/" writes the values back.
 - F5: turns the right dummy's attacks on and off.
 - F6: forces the hollow's next act.
+- F7: the input bar (top right, on by default): your last 6 presses, grey when they fired, yellow while buffered, red when rejected, with the reason. A press with no chip never reached the game. Every press is also logged to `logs/inputs.log`.
 
 ## Tests
 

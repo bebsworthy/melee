@@ -465,7 +465,7 @@ func _weights_text() -> String:
 	var parts := PackedStringArray()
 	for j in d.acts.size():
 		if j < last_weights.size():
-			parts.append("%s %.0f" % [d.acts[j].id, last_weights[j]])
+			parts.append("%s %3.0f" % [d.acts[j].id, last_weights[j]])
 	return " ".join(parts)
 
 
@@ -476,19 +476,19 @@ func readout() -> PackedStringArray:
 		var s: String = GOAL_NAMES[g.kind]
 		if g.kind == Goal.ATTACK:
 			s += " " + String(g.id) + ("*" if g.get("started", false) else "")
-		gs.append("%s %.1fs" % [s, maxf(g.life, 0.0)])
+		gs.append("%s %4.1fs" % [s, maxf(g.life, 0.0)])
 	var cds := PackedStringArray()
 	for k in cooldowns:
-		cds.append("%s %.1f" % [k, cooldowns[k]])
+		cds.append("%s %4.1f" % [k, cooldowns[k]])
 	var dist := INF
 	if body.target != null and is_instance_valid(body.target):
 		dist = _flat(body.target.global_position - body.global_position).length()
 	return PackedStringArray([
-		"HOLLOW %s  aware %.2f%s  %.1f m (%s)  goals: %s   token %s   forced (F6): %s" % [state_name(),
+		"HOLLOW %s  aware %4.2f%s  %5.1f m (%s)  goals: %s   token %s   forced (F6): %s" % [state_name(),
 			awareness, (" (" + sensed + ")") if sensed != "" else "", dist,
 			HollowRules.BAND_NAMES[HollowRules.band(dist, d)], " > ".join(gs) if not gs.is_empty() else "-",
 			"yes" if AttackTokens.holds(body) else "-", forced if forced != &"" else "-"],
-		"  last think: %s  roll %.2f → %s   cooldowns: %s   %s" % [_weights_text(), last_roll, last_pick,
+		"  last think: %s  roll %4.2f → %s   cooldowns: %s   %s" % [_weights_text(), last_roll, last_pick,
 			", ".join(cds) if not cds.is_empty() else "-", body.debug_meters()],
 	])
 

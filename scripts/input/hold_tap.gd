@@ -9,10 +9,15 @@ var held := 0.0
 ## True while the button is down and has passed hold_time.
 var holding := false
 var _down := false
+## Set by cancel(): ignore the button until it is seen up.
+var _blocked := false
 
 
 ## Feed the button state once per tick. Returns true on the tick a tap completes.
 func update(pressed: bool, delta: float) -> bool:
+	if _blocked:
+		_blocked = pressed
+		return false
 	if pressed:
 		if _down:
 			held += delta
@@ -26,3 +31,13 @@ func update(pressed: bool, delta: float) -> bool:
 	held = 0.0
 	holding = false
 	return tapped
+
+
+## Forgets a press in progress (death: the release goes unseen while dead, and
+## would otherwise complete a tap, a roll, on respawn). A button still held
+## is ignored until it is let go.
+func cancel() -> void:
+	_down = false
+	held = 0.0
+	holding = false
+	_blocked = true

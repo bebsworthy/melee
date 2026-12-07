@@ -257,8 +257,15 @@ Specced in [07-m3-spec.md](07-m3-spec.md): a public clone that runs, loadouts an
   - **Debug.** F1: loadout, worn items, stance, arm weight, the swap's time. F4: both stances, `stow_left` / `draw_left`, `stance_blend`.
   - **Tests:** `loadout_test.gd` (cycling, worn items, stance pick and fallback, guard values), `clip_mirror_test.gd` (the mirrored left hand is the right hand reflected), a swap rule in `action_rules_test.gd`. Smoke: start in `sword_shield` with the shield in hand; a swap while running lasts 0.6 s, switches at 0.3 s, walks, never guards, and ends in `sword` with the shield worn (and back); a roll and a hit at 0.12 s cancel it; d-pad right does nothing.
 
+### Phase 14b — Debug HUD: a denser overlay and an input history
+- **Why:** the F1 text reached the bottom of the window, and some presses felt eaten with no way to tell a game rejection from the pad, the OS or a miss-press.
+- **Input history** (top right, F7 toggles, on by default; `InputHistory` on the player): the last 6 presses of the combat buttons, newest on the right, each a chip with the device's glyph (RB, B, LMB, Space…). Chips start from the raw input event, before the game reads it, so a press with no chip never reached the game (pad, OS, focus). Colour by outcome: grey fired (`+120ms` when it waited in the buffer, and what it became: `riposte`, `light_b`, `sprint`), yellow waiting in the buffer, red rejected with the reason: expired (what was running), replaced by a later press, cleared by a hit, refused (no stamina, no flasks, nothing to swap, no target), not read (the game never saw a press the device sent). Every press is also written to `logs/inputs.log` (scripted runs: `inputs_scripted.log`).
+- **Denser overlay:** the controls help moves behind H; lines for idle systems (charge, guard counter, crit, lock) only show when active; state, speed and stamina on one line; the hollow's AI lines fold to one while it is idle.
+- **Quick taps:** buttons are read as held (polled) or pressed since the last tick (`Input.is_action_just_pressed`), so a tap released between two ticks still counts (the first log caught one RB lost that way). Light and guard match their buttons without modifiers (Shift+LMB is only the heavy).
+- **Playtest 12b:** play with the bar on; when a press feels eaten, read its chip. First session: of 72 expired presses, 50 were "no stamina".
+
 ### Phase 15 — The shield in combat
-- Stance guard numbers (shield: absorb 1.0, stability 0.45, 160° arc); the perfect guard is a deflect with the sword and a parry (crit-open) with the shield; shield block sounds and sparks from the shield's face; shield bash on L2 / E.
+- Stance guard numbers (shield: absorb 1.0, stability 0.45, 160° arc) and the shield's cost while in hand (stamina regen ×0.85, roll / backstep / sprint stamina ×1.15, guard regen ×0.2 as the sword); the perfect guard is a deflect with the sword and a parry (crit-open) with the shield; shield block sounds and sparks from the shield's face; shield bash on L2 / E.
 - **Playtest 13:** "Is the shield worth carrying, and is going without it a real trade (faster, riskier)?"
 
 ### Phase 16 — The knight: an elite that parries
@@ -267,6 +274,10 @@ Specced in [07-m3-spec.md](07-m3-spec.md): a public clone that runs, loadouts an
 
 ### Later
 Jump and jump attack. Shield bash variants. Unarmed (boxing), dual swords, greatsword, polearm, war hammer: each a `WeaponData` + `StanceData` + actions on the M3 loadout model (big weapons need new animation).
+
+### Animation improvements log
+Issues seen in play, to fix in an animation pass (newest first):
+- **No heal animation with the shield** (2026-12-07, Playtest 12b). `heal` plays `ual2/Consume`, which drinks with the left hand; in `sword_shield` the stance's arm and grip layers hold the left arm (relaxed at the side, the fist on the shield grip), so nothing shows. Options: a stance-specific heal (`StanceData` actions), `ClipMirror` to drink with the right hand (the sword is in it), or `heal.arm_hold` 0 plus a grip release so the shield hand drinks (the board crosses the face).
 
 ## Open decisions (yours)
 1. ~~**Sword only, or sword + shield?**~~ Resolved 2026-12-06: both, switchable in game (M3, Phase 14). Changes the idle, guard and parry clips. Default: sword + shield (UAL2 has the shield clips). *Phase 6 went sword-only for now:* there is no shield model in the repo, so the guard is `Sword_Block` and the perfect guard is a sword deflect (Lies of P / Sekiro style). A shield can be added later with the shield clip set.

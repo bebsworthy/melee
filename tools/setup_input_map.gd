@@ -51,6 +51,8 @@ func _init() -> void:
 	_action("tuning_panel", BUTTON_DZ, [_key(KEY_F4), _btn(JOY_BUTTON_START)])
 	_action("debug_dummy_attack", BUTTON_DZ, [_key(KEY_F5)])
 	_action("debug_hollow_act", BUTTON_DZ, [_key(KEY_F6)])
+	_action("debug_inputs", BUTTON_DZ, [_key(KEY_F7)])
+	_action("debug_help", BUTTON_DZ, [_key(KEY_H)])
 	_action("release_mouse", BUTTON_DZ, [_key(KEY_ESCAPE)])
 
 	var err := ProjectSettings.save()

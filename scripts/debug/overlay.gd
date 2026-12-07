@@ -4,11 +4,23 @@
 class_name DebugOverlay
 extends CanvasLayer
 
-const FONT_SIZE := 22
+const FONT_SIZE := 18
+## Width of the stamina bar and the action timeline (px), clear of the input
+## bar (top right) in a 1600 px window.
+const BAR_W := 720.0
 
 var player: Player
 var rig: CameraRig
 var hollow: Hollow
+
+## Controls help lines (H toggles).
+var help := false
+const HELP := [
+	"RB/LMB light   RT/F/Shift+LMB heavy   B/Space roll (tap) / sprint (hold)   R3/Q/MMB lock   flick / wheel: switch",
+	"LB/RMB guard (tap just before a hit: deflect; RT/F right after a block: counter)   hold RT/F: charge heavy   X/R heal",
+	"RB/LMB on a staggered target in front: riposte; behind an enemy: backstab   D-pad ◀ / Left: shield stow / draw",
+	"F1/View overlay   F2 slow-mo   F3 pause   . step   F4/Menu tuning   F5 dummy attacks   F6 hollow: force next act   F7 inputs   Esc: release mouse   Alt: walk",
+]
 
 var _label: Label
 var _stamina_bar: StaminaBar
@@ -24,7 +36,16 @@ func _ready() -> void:
 	box.add_child(_stamina_bar)
 	_timeline = ActionTimeline.new()
 	box.add_child(_timeline)
+	# A fixed width: in the box they would stretch to the widest text line,
+	# which changes every frame (flicker), and run under the input bar.
+	for bar: Control in [_stamina_bar, _timeline]:
+		bar.custom_minimum_size.x = BAR_W
+		bar.size_flags_horizontal = Control.SIZE_SHRINK_BEGIN
 	_label = Label.new()
+	# Monospaced, with fixed-width numbers: lines don't jitter as values change.
+	var mono := SystemFont.new()
+	mono.font_names = PackedStringArray(["Menlo", "SF Mono", "Consolas", "DejaVu Sans Mono", "monospace"])
+	_label.add_theme_font_override("font", mono)
 	_label.add_theme_font_size_override("font_size", FONT_SIZE)
 	_label.add_theme_color_override("font_outline_color", Color.BLACK)
 	_label.add_theme_constant_override("outline_size", 6)
@@ -34,6 +55,8 @@ func _ready() -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"debug_overlay"):
 		visible = not visible
+	elif event.is_action_pressed(&"debug_help") and visible:
+		help = not help
 
 
 func _process(_delta: float) -> void:
@@ -49,73 +72,81 @@ func _process(_delta: float) -> void:
 	_timeline.t = player.runner.t if a != null else 0.0
 	_timeline.queue_redraw()
 	var real := player.get_real_velocity()
-	var state := "Locomotion"
-	if a != null:
-		state = "Action %s  t %.2f / %.2f%s" % [a.id, player.runner.t, a.duration,
-			"  I-FRAMES" if player.is_invulnerable() else ""]
-	var buf := "buffer: %s" % ("-" if not player.buffer.has() else "%s %s age %.2f" % [
-		player.buffer.action, _v(player.buffer.direction), player.buffer.age])
-	if Time.get_ticks_msec() - player.press_log_ms < 2000 and player.press_log != "":
-		buf += "   (last: %s)" % player.press_log
-	if player.combat_log != null and player.combat_log.last != "":
-		buf += "   attack %s" % player.combat_log.last
-	var time := ""
-	if player.hitstop > 0.0:
-		state += "  HITSTOP"
-	if get_tree().paused:
-		time = "   PAUSED (F3 resume, . step)"
-	elif Engine.time_scale != 1.0:
-		time = "   SLOW-MO %.2fx" % Engine.time_scale
-	var lines := PackedStringArray([
-		"%d fps   state: %s%s   step phase %.2f%s" % [Engine.get_frames_per_second(), state,
-			"  (walk toggle)" if player.walk_toggled else "", player.loco_blend.phase, time],
-		"speed %.2f m/s  (target %.2f, anim %.2f)   lean %+.2f   vertical %.2f   floor %s" % [
+	# Lines for idle systems (charge, guard counter, crit, lock, swap, the
+	# hollow's thinking) only show while they are on; the controls help sits
+	# behind H. The input bar (F7, top right) shows presses and their fate.
+	var head := "%3d fps   %s" % [Engine.get_frames_per_second(), "LOCO" if a == null else
+		"ACTION %s %4.2f / %4.2f" % [a.id, player.runner.t, a.duration]]
+	for flag in [[player.is_invulnerable(), "I-FRAMES"], [player.hitstop > 0.0, "HITSTOP"],
+			[player.walk_toggled, "walk toggle"], [player.sprinting, "SPRINT"],
+			[get_tree().paused, "PAUSED (F3 resume, . step)"],
+			[Engine.time_scale != 1.0 and not get_tree().paused, "SLOW-MO %.2fx" % Engine.time_scale]]:
+		if flag[0]:
+			head += "   " + flag[1]
+	head += "   [H help · F7 inputs]"
+	var lines := PackedStringArray([head,
+		"speed %5.2f m/s (→%5.2f, anim %5.2f)  lean %+5.2f  vy %+5.2f  floor %s  phase %4.2f   stamina %4.0f / %3.0f" % [
 			Vector2(real.x, real.z).length(), player.loco.target_speed, player.anim_speed, player.lean,
-			real.y, player.is_on_floor()],
-		"stamina %.0f / %.0f%s" % [s.value, s.max_value, "   SPRINT" if player.sprinting else ""],
-		"roll/sprint button: held %.2fs %s   %s" % [player.roll_button.held,
-			"(hold)" if player.roll_button.holding else "", buf],
-		"move stick  raw %s → %s  |%.2f|" % [_v(player.stick_raw), _v(player.stick), player.stick.length()],
+			real.y, "✓" if player.is_on_floor() else "✗", player.loco_blend.phase, s.value, s.max_value],
 	])
+	var inp := "stick %s → %s |%.2f|" % [_v(player.stick_raw), _v(player.stick), player.stick.length()]
+	if player.roll_button.held > 0.0:
+		inp += "   roll/sprint held %4.2fs%s" % [player.roll_button.held, " (hold)" if player.roll_button.holding else ""]
+	if player.buffer.has():
+		inp += "   buffer %s %s %4.2fs" % [player.buffer.action, _v(player.buffer.direction), player.buffer.age]
 	if rig != null:
-		lines.append("look stick %s   cam yaw %.0f° pitch %.0f°   arm %.2f / %.2f m" % [
-			_v(rig.look_stick), rad_to_deg(rig.yaw), rad_to_deg(rig.pitch), rig.arm.get_hit_length(), rig.arm.spring_length])
+		inp += "   look %s  cam yaw %4.0f° pitch %4.0f°  arm %4.2f / %4.2f m" % [_v(rig.look_stick),
+			rad_to_deg(rig.yaw), rad_to_deg(rig.pitch), rig.arm.get_hit_length(), rig.arm.spring_length]
+	lines.append(inp)
 	if player.lock_target != null:
 		var lt := player.lock_target
-		lines.append("LOCK %s  %.1f m   strafe %.2f  local vel %s   warp %.2f" % [lt.name,
+		lines.append("LOCK %s  %4.1f m   strafe %4.2f  local vel %s   warp %4.2f" % [lt.name,
 			Vector2(lt.global_position.x - player.global_position.x,
 				lt.global_position.z - player.global_position.z).length(),
 			player.strafe_weight, _v(player.strafe_vel), player.warp])
-	else:
-		lines.append("lock: -   (R3 / Q / middle mouse)")
 	var pg := player.perfect_guard
-	lines.append("HP %.0f   guard %s %.2f   perfect window %.3f s%s   combo hits %d%s   dodges %d" % [
-		player.hp, "ON" if player.guarding else "-", player.guard_weight, pg.window,
-		"  ACTIVE" if pg.is_active(player.clock) else "", player.combo_hits,
-		"  ESCAPE" if player.is_invulnerable() and player.current_action() != null
-			and player.current_action().id in Player.REACTIONS else "", player.dodges])
-	lines.append("charge %s   guard counter %s" % ["HOLDING" if player.charging else "-",
-		"OPEN (RT/F)" if player.guard_counter_open() else "-"])
-	lines.append(player.crit_readout())
+	var fight := "HP %3.0f   guard %s %4.2f  perfect %5.3f s%s   combo %2d%s   dodges %2d" % [
+		player.hp, "ON" if player.guarding else "--", player.guard_weight, pg.window,
+		" ACTIVE" if pg.is_active(player.clock) else "", player.combo_hits,
+		"  ESCAPE" if player.is_invulnerable() and a != null and a.id in Player.REACTIONS else "",
+		player.dodges]
+	if player.charging:
+		fight += "   CHARGING"
+	if player.guard_counter_open():
+		fight += "   guard counter OPEN (RT/F)"
+	if player.combat_log != null and player.combat_log.last != "":
+		fight += "   attack %s" % player.combat_log.last
+	lines.append(fight)
+	var crit := player.crit_readout()
+	if crit != "":
+		lines.append(crit)
 	var lo := player.loadout
 	var wid := func(w: WeaponData) -> String: return String(w.id) if w != null else "empty"
-	lines.append("loadout R %s  L %s  worn %s   stance %s  arm %.2f%s" % [wid.call(lo.held(WeaponData.Hand.RIGHT)),
-		wid.call(lo.held(WeaponData.Hand.LEFT)), ", ".join(lo.worn().map(wid)) if not lo.worn().is_empty() else "-",
-		player.stance.id, player.arm_weight, "   %s t %.2f / %.2f (switch %.2f)" % [player.upper.action.id,
-			player.upper.t, player.upper.action.duration, player.upper.action.effect_at] if player.swapping() else ""])
+	var kit := "stance %s  R %s  L %s  worn %s   arm %4.2f tuck %4.2f grip %4.2f" % [player.stance.id,
+		wid.call(lo.held(WeaponData.Hand.RIGHT)), wid.call(lo.held(WeaponData.Hand.LEFT)),
+		", ".join(lo.worn().map(wid)) if not lo.worn().is_empty() else "-",
+		player.arm_weight, player.tuck_weight, player.grip_weight]
+	if player.swapping():
+		kit += "   %s %4.2f / %4.2f (switch %4.2f)" % [player.upper.action.id, player.upper.t,
+			player.upper.action.duration, player.upper.action.effect_at]
+	lines.append(kit)
 	if hollow != null and hollow.is_inside_tree():
-		lines.append_array(hollow.ai.readout())
+		var hl := hollow.ai.readout()
+		lines.append(hl[0])
+		if hollow.ai.state_name() != "IDLE" or hollow.ai.forced != &"":
+			lines.append(hl[1])
+	var tail := PackedStringArray()
 	var ik := player.get_node_or_null(^"IK") as BodyIK
 	if ik != null:
-		lines.append(ik.readout())
+		tail.append(ik.readout())
 	if Sfx.main != null:
-		lines.append(Sfx.main.readout())
-	lines.append("RB/LMB light   RT/F/Shift+LMB heavy   B/Space roll (tap) / sprint (hold)   R3/Q/MMB lock   flick / wheel: switch")
-	lines.append("LB/RMB guard (tap just before a hit: deflect; RT/F right after a block: counter)   hold RT/F: charge heavy   X/R heal   F5 dummy attacks on/off   F6 hollow: force next act")
-	lines.append("RB/LMB on a staggered target in front: riposte; behind an enemy: backstab")
-	lines.append("F1/View overlay   F2 slow-mo   F3 pause   . step   F4/Menu tuning   Esc: release mouse   Alt: walk")
+		tail.append(Sfx.main.readout())
+	if not tail.is_empty():
+		lines.append("   ".join(tail))
+	if help:
+		lines.append_array(HELP)
 	_label.text = "\n".join(lines)
 
 
 static func _v(v: Vector2) -> String:
-	return "(%+.2f, %+.2f)" % [v.x, v.y]
+	return "(%+5.2f, %+5.2f)" % [v.x, v.y]

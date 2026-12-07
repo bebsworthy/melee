@@ -370,7 +370,7 @@ func can_see_point(p: Vector3) -> bool:
 
 
 func debug_meters() -> String:
-	return "hp %d  stance %d  poise %d  guard %d%s" % [roundi(hp), ceili(stance), ceili(poise),
+	return "hp %3d  stance %3d  poise %3d  guard %3d%s" % [roundi(hp), ceili(stance), ceili(poise),
 		ceili(guard_stamina), "  GUARDING" if guarding else ""]
 
 
