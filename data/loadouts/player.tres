@@ -1,11 +1,18 @@
-[gd_resource type="Resource" script_class="Loadout" load_steps=5 format=3]
+[gd_resource type="Resource" script_class="Loadout" load_steps=11 format=3]
 
 [ext_resource type="Script" path="res://scripts/combat/loadout.gd" id="1_script"]
 [ext_resource type="Script" path="res://scripts/combat/weapon_data.gd" id="2_weapon"]
 [ext_resource type="Resource" path="res://data/weapons/arming_sword.tres" id="3_sword"]
 [ext_resource type="Resource" path="res://data/weapons/heater_shield.tres" id="4_shield"]
+[ext_resource type="Script" path="res://scripts/combat/armor_data.gd" id="5_armor"]
+[ext_resource type="Resource" path="res://data/armor/knight_helm.tres" id="6_helm"]
+[ext_resource type="Resource" path="res://data/armor/knight_chest.tres" id="7_chest"]
+[ext_resource type="Resource" path="res://data/armor/knight_arms.tres" id="8_arms"]
+[ext_resource type="Resource" path="res://data/armor/knight_legs.tres" id="9_legs"]
+[ext_resource type="Resource" path="res://data/armor/knight_undersuit.tres" id="10_undersuit"]
 
 [resource]
 script = ExtResource("1_script")
 right = Array[ExtResource("2_weapon")]([ExtResource("3_sword")])
 left = Array[ExtResource("2_weapon")]([ExtResource("4_shield"), null])
+armor = Array[ExtResource("5_armor")]([ExtResource("6_helm"), ExtResource("7_chest"), ExtResource("8_arms"), ExtResource("9_legs"), ExtResource("10_undersuit")])

@@ -1568,8 +1568,11 @@ func swapping() -> bool:
 
 
 ## Puts the loadout's held items in the hands (where the model doesn't
-## already hold them) and wears the rest.
+## already hold them) and wears the rest, and its armor on.
 func _equip_loadout() -> void:
+	for a in loadout.armor:
+		if a != null and not model.armor.has(CharacterModel.armor_slot(a.slot)):
+			model.dress_piece(a)
 	for hand in [WeaponData.Hand.RIGHT, WeaponData.Hand.LEFT]:
 		var w := loadout.held(hand)
 		var has: WeaponData = model.right_weapon if hand == WeaponData.Hand.RIGHT else model.left_weapon

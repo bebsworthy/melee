@@ -10,6 +10,8 @@ extends Resource
 @export var left: Array[WeaponData] = []
 @export var right_index := 0
 @export var left_index := 0
+## Armor worn (MEL-wejt), at most one piece per slot; not cycled in game.
+@export var armor: Array[ArmorData] = []
 
 
 func held(hand: WeaponData.Hand) -> WeaponData:

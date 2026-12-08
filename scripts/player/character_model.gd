@@ -118,6 +118,16 @@ func dress(id: StringName, scene: PackedScene, hides_body := false) -> MeshInsta
 	return m
 
 
+## Puts on an armor piece in its slot (replacing what is there).
+func dress_piece(a: ArmorData) -> MeshInstance3D:
+	return dress(armor_slot(a.slot), a.scene, a.hides_body)
+
+
+## The `armor` key of a slot (&"head", &"chest", ...).
+static func armor_slot(slot: ArmorData.Slot) -> StringName:
+	return StringName(String(ArmorData.Slot.keys()[slot]).to_lower())
+
+
 ## Takes off the armor model under `id` (and shows the body again if it hid it).
 func undress(id: StringName) -> void:
 	var m := armor.get(id) as MeshInstance3D
