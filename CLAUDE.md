@@ -21,3 +21,17 @@
 - The shield in combat (Phase 15): guard numbers are `GuardData` (absorb, stability, push, `parry`, `window_scale`, `stamina_regen_scale`, `move_cost_scale` for actions with `ActionData.weight_cost`, block / perfect sounds). Each shield has its own (`WeaponData.guard`); a stance has the no-shield one (`StanceData.guard`, null = defaults = the sword's); read the one in use with `Player.guard_data()` / `GuardData.held`, never from the stance directly. The pose (clips, `guard_arc`, `guard_regen_scale`) stays on `StanceData`. `WeaponData.skill`: the skill button's action (`shield_bash`; `ActionData.strike_shield` sweeps `CharacterModel.shield_line()`, `stagger` forces a stagger through poise, `lock_spacing` is its own lock-on striking distance, `warp_until` warps through its dash). A blocked hit carries `HitEvent.guard` (its sounds) and `on_shield` (sparks at `shield_face()`); a parrying guard calls the attacker's `parried(by)` (else `deflected`). `ActionData.guard_pressure` multiplies what a blocked hit costs the blocker.
 - The knight (Phase 16): `Knight` (`scenes/enemy/knight.tscn`) extends `Hollow` with the heater shield; its behaviours are `HollowAIData` fields off for the hollow (`guard_moving` / `guard_drop`, `parry_*` → `HollowRules.parry`, `riposte`, `roll_catch_*`) and act fields (`HollowAct.lengths`, `track_falloff`); delayed swings are `ActionData.delay_min/max`. The player is a critical victim too: `parried(by)` / guard break open it (`crit_open_until`), enemies `start_riposte` → `Player.crit_start` / `crit_hit`.
 - Rumble: never from `--smoke` runs (a process quitting mid-rumble leaves the pad motor on).
+
+<!-- ticket:skill:begin (v6) -->
+## Ticket — task tracker
+
+This project uses `ticket` (CLI). Track work there, not in chat:
+`ticket task <ID>` to read · `ticket task new <title>` to create ·
+`ticket task <ID> update` (stdin JSON) to change · ask humans via
+`ticket task <ID> question add` (a markdown heredoc on stdin; `question
+template` shows the form). Markdown by default, `--json` if you must parse.
+Full help: `ticket --help` and every subcommand.
+People also comment on this project's documents: `ticket doc comment list`.
+Your writes are recorded as `agent:<name> for <your human>`: set
+`TICKET_AGENT=<name>` if you are not detected or share a checkout.
+<!-- ticket:skill:end -->
