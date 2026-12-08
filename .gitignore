@@ -12,3 +12,6 @@ assets/_private/
 downloads/
 # Debug logs written by the game (combat log)
 logs/
+# Blender bake output (full-size maps) and Python caches
+tools/blender/_bake/
+tools/blender/__pycache__/

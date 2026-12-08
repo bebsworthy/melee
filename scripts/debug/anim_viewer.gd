@@ -20,6 +20,8 @@
 ##   poses bone subtrees from other clips (the stance layers); --shield-clash
 ##   prints how far the left arm's skin goes through the board; cameras --cam=back,
 ##   --cam=lfist_* (the left fist).
+## Armor:  --armor=knight (every assets/armor/knight_*.glb) or --armor=knight_helm,...
+##   (tools/blender/armor_export.py); an undersuit hides the body.
 ## Blade sweep table:  godot --headless --path . res://scenes/debug/anim_viewer.tscn -- \
 ##                    --sweep=ual2/Sword_Light_A,ual2/Sword_Heavy_A
 ##   prints the blade tip speed (m/s, body space) per 1/30 s, to place hitbox windows.
@@ -85,6 +87,9 @@ func _ready() -> void:
 		if a.begins_with("--wear="):  # --wear=heater_shield: on its back slot
 			for id in a.trim_prefix("--wear=").split(","):
 				_model.wear(load("res://data/weapons/%s.tres" % id) as WeaponData)
+		if a.begins_with("--armor="):  # --armor=knight: assets/armor/knight_*.glb (all its slots)
+			for id in a.trim_prefix("--armor=").split(","):
+				_dress(id)
 	if "--smoke" in args:
 		_smoke()
 		return
@@ -445,6 +450,22 @@ static func shield_grip(sk: Skeleton3D, w: WeaponData, clear := 0.05, wrist_in :
 	# Socket_Arm sits 0.045 m behind the board's back.
 	var at := Vector3(grip.x + wrist_in, 0.0, strap.z + 0.045 - clear)
 	return Transform3D(b, wrist - b * at)
+
+
+## Dresses the model in assets/armor/<id>.glb, or every <id>_*.glb.
+func _dress(id: String) -> void:
+	var files: Array[String] = []
+	if ResourceLoader.exists("res://assets/armor/%s.glb" % id):
+		files.append("%s.glb" % id)
+	else:
+		for f in DirAccess.get_files_at("res://assets/armor"):
+			if f.begins_with(id + "_") and f.ends_with(".glb"):
+				files.append(f)
+	for f in files:
+		var piece := f.get_basename()
+		_model.dress(StringName(piece), load("res://assets/armor/" + f) as PackedScene,
+			piece.ends_with("_undersuit"))
+		print("dressed ", piece)
 
 
 func _apply_curl_arg() -> void:

@@ -36,6 +36,8 @@ var sword: Node3D
 var shield: Node3D
 ## Models worn on the body (not in a hand: the shield on the back), by id.
 var worn := {}
+## Armor models worn (`dress`), by id.
+var armor := {}
 @onready var hand_grip: HandGripModifier = $Body/Armature/Skeleton3D/HandGrip
 var _bones := {}
 
@@ -79,6 +81,59 @@ func wear(w: WeaponData, on := true) -> void:
 		m.transform = w.back
 		_attach(w.back_bone).add_child(m)
 		worn[w.id] = m
+
+
+## Puts on an armor model under `id` (replacing one there): a scene from
+## tools/blender/armor_export.py, a skeleton and one skinned mesh "Skinned"
+## in the body's bind-pose space. The mesh moves under this skeleton and its
+## binds are rebuilt from it by bone name, so the source skeleton's bone axes
+## don't matter. `hides_body` hides the mannequin (an undersuit covers it all).
+func dress(id: StringName, scene: PackedScene, hides_body := false) -> MeshInstance3D:
+	undress(id)
+	var root := scene.instantiate()
+	var src := root.find_child("Skinned", true, false) as MeshInstance3D
+	var src_skel := src.get_node(src.skeleton) as Skeleton3D
+	var skin := Skin.new()
+	for i in src.skin.get_bind_count():
+		var bone := src.skin.get_bind_name(i)
+		var ours := skeleton.find_bone(bone)
+		var theirs := src_skel.find_bone(bone)
+		if ours < 0 or theirs < 0:
+			continue
+		# Mesh space -> skeleton space, as the source skin had it, then into
+		# this skeleton's bone.
+		var mesh_to_skel := src_skel.get_bone_global_rest(theirs) * src.skin.get_bind_pose(i)
+		skin.add_named_bind(bone, skeleton.get_bone_global_rest(ours).affine_inverse() * mesh_to_skel)
+	var m := MeshInstance3D.new()
+	m.name = "Armor_%s" % id
+	m.mesh = src.mesh
+	m.skin = skin
+	skeleton.add_child(m)
+	m.skeleton = m.get_path_to(skeleton)
+	root.free()
+	armor[id] = m
+	if hides_body:
+		_body_mesh().visible = false
+		m.set_meta(&"hides_body", true)
+	return m
+
+
+## Takes off the armor model under `id` (and shows the body again if it hid it).
+func undress(id: StringName) -> void:
+	var m := armor.get(id) as MeshInstance3D
+	if m == null:
+		return
+	if m.has_meta(&"hides_body"):
+		_body_mesh().visible = true
+	m.queue_free()
+	armor.erase(id)
+
+
+func _body_mesh() -> MeshInstance3D:
+	for c in skeleton.get_children():
+		if c is MeshInstance3D and not String(c.name).begins_with("Armor_"):
+			return c
+	return null
 
 
 ## The BoneAttachment3D of a bone (RightHand is in the scene; others are made

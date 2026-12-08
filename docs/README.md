@@ -11,6 +11,7 @@
 - [05 UAL Source clip catalog](design/05-ual-source-catalog.md): all 254 clips of the purchased Source editions, grouped by use, with what to use in each phase
 - [06 M2 spec](design/06-m2-spec.md): rules, starting values, clips and tests for Phases 7–12
 - [07 M3 spec](design/07-m3-spec.md): a runnable public build, loadouts and stances (shield on / off), the shield in combat, an elite knight (Phases 13–16)
+- [08 Armor spec](design/08-armor-spec.md) (draft): mix-and-match armor in four slots for the player and enemies, body regions and part tags, rigid plates and skinned shells built in code, absorption / poise / equip load
 - Playtest logs: [docs/playtests/](playtests/). Playtest 1 (locomotion + camera): [2026-12-05-playtest-1.md](playtests/2026-12-05-playtest-1.md)
 
 ## Licence
