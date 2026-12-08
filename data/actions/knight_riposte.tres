@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="ActionData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/action_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"knight_riposte"
+clip = &"ual2/Sword_Light_D"
+speed = 0.85
+blend_in = 0.1
+blend_out = 0.3
+duration = 1.7
+root_motion_scale = 1.0
+face_input = false
+damage = 45.0
+tier = 1
+effect_at = 0.39
+iframes_start = 0.0
+iframes_end = 1.7

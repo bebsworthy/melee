@@ -156,3 +156,39 @@ func test_hear_rate() -> void:
 	assert_float(HollowRules.hear_rate(&"", 0.5, d)).is_equal(0.0)
 	# Walking up behind to backstab range (2.5 → 1.5 m at 1.5 m/s): under half.
 	assert_float(HollowRules.hear_rate(&"walk", 2.0, d) * (1.0 / 1.5)).is_less(d.suspicious_at)
+
+
+func test_parry_the_third_light_of_a_quick_string() -> void:
+	var k := HollowAIData.new()
+	k.parry_hits = 3
+	k.parry_gap = 0.9
+	k.parry_chance = 0.6
+	# Third light, gaps 0.6 and 0.7: parried when the roll is under the chance.
+	assert_bool(HollowRules.parry([1.0, 1.6], 2.3, k, 0.59)).is_true()
+	assert_bool(HollowRules.parry([1.0, 1.6], 2.3, k, 0.61)).is_false()
+	# The second light never is; a slow gap breaks the string.
+	assert_bool(HollowRules.parry([1.6], 2.3, k, 0.0)).is_false()
+	assert_bool(HollowRules.parry([0.0, 1.6], 2.3, k, 0.0)).is_false()
+	assert_bool(HollowRules.parry([1.0, 1.6], 2.6, k, 0.0)).is_false()
+	# Only the last parry_hits count: an old slow gap doesn't matter.
+	assert_bool(HollowRules.parry([-5.0, 1.0, 1.6], 2.3, k, 0.0)).is_true()
+	# Off by default (the hollow).
+	assert_bool(HollowRules.parry([1.0, 1.6], 2.3, HollowAIData.new(), 0.0)).is_false()
+
+
+func test_string_length() -> void:
+	var w := PackedFloat32Array([0.3, 0.45, 0.25])
+	assert_int(HollowRules.string_length(w, 3, 0.1)).is_equal(1)
+	assert_int(HollowRules.string_length(w, 3, 0.5)).is_equal(2)
+	assert_int(HollowRules.string_length(w, 3, 0.9)).is_equal(3)
+	assert_int(HollowRules.string_length(PackedFloat32Array(), 3, 0.1)).is_equal(3)
+	assert_int(HollowRules.string_length(w, 2, 0.9)).is_equal(2)
+	# Seeded: the counts follow the weights.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 3
+	var n := [0, 0, 0]
+	for i in 2000:
+		n[HollowRules.string_length(w, 3, rng.randf()) - 1] += 1
+	assert_float(n[0] / 2000.0).is_between(0.26, 0.34)
+	assert_float(n[1] / 2000.0).is_between(0.41, 0.49)
+	assert_float(n[2] / 2000.0).is_between(0.21, 0.29)

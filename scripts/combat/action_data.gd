@@ -107,6 +107,11 @@ const WINDOW_NAMES := ["iframes", "cancel_roll", "cancel_move", "rotation_free",
 ## releasing earlier resumes this action from where it is. Empty = no charge.
 @export var charge_to := &""
 @export_range(0.05, 1.0, 0.05) var charge_speed := 0.2
+## Enemies (Phase 16): a delayed swing holds its CHARGE window this much
+## longer (s, random in delay_min..delay_max each swing; the clip slows in
+## the window). 0 = the window runs at charge_speed.
+@export_range(0.0, 2.0, 0.05) var delay_min := 0.0
+@export_range(0.0, 2.0, 0.05) var delay_max := 0.0
 
 @export_group("Tracking (enemies)")
 ## Enemy swings turn toward their target fast while ROTATION_FREE is open (the

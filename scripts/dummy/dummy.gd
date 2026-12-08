@@ -168,7 +168,7 @@ func _ready() -> void:
 	mat.albedo_color = _body_color()
 	mat.roughness = 0.8
 	for m in model.find_children("*", "MeshInstance3D", true, false):
-		if not model.sword.is_ancestor_of(m):
+		if not model.sword.is_ancestor_of(m) and not (model.shield != null and model.shield.is_ancestor_of(m)):
 			(m as MeshInstance3D).material_override = mat
 	jolt = HitJolt.new()
 	model.skeleton.add_child(jolt)

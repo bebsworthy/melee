@@ -65,6 +65,9 @@ extends Resource
 ## A block or a deflect opens the guard counter for this long (s): a heavy
 ## press is guard_counter (a light is a normal light).
 @export_range(0.0, 2.0, 0.05) var guard_counter_window := 0.6
+## Parried by an enemy's shield, or guard broken: open to a riposte this
+## long (s, Phase 16).
+@export_range(0.0, 3.0, 0.05) var crit_open_time := 1.0
 
 @export_group("Lock-on")
 ## Targets within this range (m) and this angle of the view (deg) can be

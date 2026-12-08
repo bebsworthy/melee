@@ -140,3 +140,28 @@ static func hear_rate(noise: StringName, dist: float, d: HollowAIData) -> float:
 	if r <= 0.0 or dist > r:
 		return 0.0
 	return d.hear_rate_walk if noise == &"walk" else d.hear_rate
+
+
+## Parry the light landing at `now` (s)? `times`: when the string's earlier
+## lights landed, oldest first. True when this is at least the
+## d.parry_hits-th light, each of the last d.parry_hits landing within
+## d.parry_gap s of the one before, and `roll` (0..1) < d.parry_chance.
+## Guarding and facing are the caller's.
+static func parry(times: Array, now: float, d: HollowAIData, roll: float) -> bool:
+	var n := d.parry_hits
+	if n <= 0 or times.size() < n - 1:
+		return false
+	var prev := now
+	for j in range(times.size() - 1, times.size() - n, -1):
+		if prev - float(times[j]) > d.parry_gap:
+			return false
+		prev = float(times[j])
+	return roll < d.parry_chance
+
+
+## How many swings of a string to throw: 1 + the index `roll` picks from
+## the length weights; `count` (all) when there are none.
+static func string_length(lengths: PackedFloat32Array, count: int, roll: float) -> int:
+	if lengths.is_empty():
+		return count
+	return clampi(pick(lengths, roll) + 1, 1, count)

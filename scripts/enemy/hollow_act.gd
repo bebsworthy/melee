@@ -16,6 +16,11 @@ enum Kind { ATTACK, STRAFE, APPROACH }
 ## Chance to add `extra` at the end (the combo's third hit).
 @export var extra := &""
 @export_range(0.0, 1.0, 0.05) var extra_chance := 0.0
+## String lengths (Phase 16): weights for 1, 2, 3… swings of `actions` (the
+## string stops after the picked count). Empty = all of them.
+@export var lengths: PackedFloat32Array = []
+## Each later swing of the string tracks at this × the previous one's speed.
+@export_range(0.0, 1.0, 0.05) var track_falloff := 1.0
 ## Weights by band: close, mid, far.
 @export_range(0.0, 100.0, 1.0) var weight_close := 0.0
 @export_range(0.0, 100.0, 1.0) var weight_mid := 0.0

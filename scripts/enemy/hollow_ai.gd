@@ -12,10 +12,10 @@ class_name HollowAI
 extends RefCounted
 
 enum State { IDLE, SUSPICIOUS, BATTLE, RETURN, DEAD }
-enum Goal { APPROACH, STRAFE, ATTACK, BACKSTEP, GUARD }
+enum Goal { APPROACH, STRAFE, ATTACK, BACKSTEP, GUARD, RIPOSTE }
 
 const STATE_NAMES := ["IDLE", "SUSPICIOUS", "BATTLE", "RETURN", "DEAD"]
-const GOAL_NAMES := ["approach", "strafe", "attack", "backstep", "guard"]
+const GOAL_NAMES := ["approach", "strafe", "attack", "backstep", "guard", "riposte"]
 const BACKSTEP := &"hollow_backstep"
 
 var body: Hollow
@@ -88,6 +88,13 @@ func reset() -> void:
 	AttackTokens.give(body)
 
 
+## It parried the player (the knight): riposte while they are open.
+func on_parry() -> void:
+	goals = [{"kind": Goal.RIPOSTE, "life": 1.2}]
+	if state != State.DEAD:
+		_set_state(State.BATTLE, "parry")
+
+
 ## The body was hit (not blocked): fight back.
 func on_hit() -> void:
 	goals.clear()
@@ -129,7 +136,26 @@ func tick(delta: float) -> void:
 			_return(delta, dist, alive)
 	if not body.is_attacking() and not _attack_started():
 		AttackTokens.give(body)
-	body.set_guard(state == State.BATTLE and not goals.is_empty() and goals[0].kind == Goal.GUARD)
+	body.set_guard(state == State.BATTLE and _wants_guard())
+
+
+## Guard goals; with guard_moving (the knight) also strafing, walking in and
+## an attack's walk-up, until its guard drop.
+func _wants_guard() -> bool:
+	if goals.is_empty():
+		return false
+	var g: Dictionary = goals[0]
+	match g.kind:
+		Goal.GUARD:
+			return true
+		Goal.STRAFE:
+			return d.guard_moving
+		Goal.APPROACH:
+			return d.guard_moving and not g.get("run", false)
+		Goal.ATTACK:
+			return d.guard_moving and not g.get("started", false) and g.get("drop", 0.0) <= 0.0 \
+					and g.reach != INF
+	return false
 
 
 func state_name() -> String:
@@ -224,6 +250,8 @@ func _on_player_action(id: StringName) -> void:
 	if _player_attack and not _player_hit:
 		_events.append(&"whiff")
 	var a: ActionData = body.actions.get(id)
+	if id in [&"roll", &"backstep"] and d.roll_catch_hold > 0.0 and state == State.BATTLE and body.roll_catch():
+		_log("roll catch: %s during the wind-up of %s" % [id, body.runner.action.id])
 	_player_attack = a != null and a.hitbox_end > a.hitbox_start and id not in [&"riposte", &"backstab"]
 	_player_hit = false
 	if id == &"heal":
@@ -252,6 +280,11 @@ func _battle(delta: float, dist: float, events: Array) -> void:
 	if body.reaction != &"" or body.crit_lock:
 		goals.clear()  # staggered: think again once it recovers
 		return
+	# The player is open (parried, guard broken): riposte.
+	if d.riposte != &"" and not body.is_attacking() and p.has_method(&"is_crit_open") and p.call(&"is_crit_open") \
+			and (goals.is_empty() or goals[0].kind != Goal.RIPOSTE):
+		goals = [{"kind": Goal.RIPOSTE, "life": 1.2}]
+		_log("player open at %.1f m → riposte" % dist)
 	if not body.is_attacking():
 		for ev in events:
 			var k := HollowRules.interrupt(ev, dist, d, rng.randf())
@@ -308,13 +341,15 @@ func _expand(act: HollowAct, adjust := true) -> void:
 			goals.append({"kind": Goal.APPROACH, "life": 3.0})
 		HollowAct.Kind.ATTACK:
 			var seq := act.actions.duplicate()
+			if not act.lengths.is_empty():
+				seq = seq.slice(0, HollowRules.string_length(act.lengths, seq.size(), rng.randf()))
 			if act.alt != &"" and not seq.is_empty() and rng.randf() < act.alt_chance:
 				seq[0] = act.alt
 			if act.extra != &"" and rng.randf() < act.extra_chance:
 				seq.append(act.extra)
 			for j in seq.size():
 				goals.append({"kind": Goal.ATTACK, "id": seq[j], "reach": act.reach if j == 0 else INF,
-					"chain": j < seq.size() - 1, "life": d.reach_time})
+					"chain": j < seq.size() - 1, "life": d.reach_time, "track": pow(act.track_falloff, j)})
 			if adjust:
 				if rng.randf() < d.backstep_chance:
 					goals.append({"kind": Goal.BACKSTEP, "life": 2.0})
@@ -353,10 +388,16 @@ func _run_goal(delta: float, dist: float) -> void:
 				if not AttackTokens.take(body):
 					goals = [{"kind": Goal.STRAFE, "life": 1.0}]
 					return
-				if body.start_attack(g.id):
+				# The guard drops before a first swing (a visible opening).
+				if d.guard_moving and g.reach != INF and g.get("drop", 0.0) < d.guard_drop:
+					g.drop = g.get("drop", 0.0) + delta
+					body.want = {"face": to2}
+					return
+				if body.start_attack(g.id, g.get("track", 1.0)):
 					g.started = true
 					swings += 1
-					_log("swing %s at %.1f m" % [g.id, dist])
+					_log("swing %s at %.1f m%s" % [g.id, dist, (" (delay %.2f s)" % body.swing_delay)
+						if body.swing_delay > 0.0 else ""])
 				else:
 					goals.pop_front()
 				return
@@ -367,6 +408,7 @@ func _run_goal(delta: float, dist: float) -> void:
 				goals.pop_front()
 		Goal.APPROACH:
 			var run := dist > d.far_range
+			g.run = run
 			body.want = {"dir": _path_dir(body.target.global_position, dist, delta), "walk": not run,
 				"face": Vector2.ZERO if run else to2}
 			if dist <= d.mid_range or g.life <= 0.0:
@@ -376,6 +418,25 @@ func _run_goal(delta: float, dist: float) -> void:
 				"walk": true, "face": to2}
 			if g.life <= 0.0:
 				goals.pop_front()
+		Goal.RIPOSTE:
+			var p := body.target
+			if g.get("started", false):
+				if not body.is_attacking():
+					goals.pop_front()
+				return
+			var open: bool = p.has_method(&"is_crit_open") and p.call(&"is_crit_open")
+			var kind := CritRules.check(body.global_position, body.global_basis.z, p.global_position,
+				p.global_basis.z, open, false, body.crit) if body.crit != null else CritRules.Kind.NONE
+			if kind == CritRules.Kind.RIPOSTE:
+				if body.start_riposte(p):
+					g.started = true
+					_log("riposte at %.1f m" % dist)
+				else:
+					goals.pop_front()
+			elif not open or g.life <= 0.0:
+				goals.pop_front()
+			else:
+				body.want = {"dir": to2 if dist > 1.2 else Vector2.ZERO, "walk": true, "face": to2}
 		Goal.BACKSTEP:
 			if not g.get("started", false):
 				g.started = true
@@ -484,7 +545,8 @@ func readout() -> PackedStringArray:
 	if body.target != null and is_instance_valid(body.target):
 		dist = _flat(body.target.global_position - body.global_position).length()
 	return PackedStringArray([
-		"HOLLOW %s  aware %4.2f%s  %5.1f m (%s)  goals: %s   token %s   forced (F6): %s" % [state_name(),
+		"%s %s  aware %4.2f%s  %5.1f m (%s)  goals: %s   token %s   forced (F6): %s" % [
+			String(body.name).to_upper(), state_name(),
 			awareness, (" (" + sensed + ")") if sensed != "" else "", dist,
 			HollowRules.BAND_NAMES[HollowRules.band(dist, d)], " > ".join(gs) if not gs.is_empty() else "-",
 			"yes" if AttackTokens.holds(body) else "-", forced if forced != &"" else "-"],
@@ -496,7 +558,7 @@ func readout() -> PackedStringArray:
 func _log(text: String) -> void:
 	var p := body.target
 	if p != null and is_instance_valid(p) and p.get(&"combat_log") != null:
-		(p.get(&"combat_log") as CombatLog).note("hollow: " + text)
+		(p.get(&"combat_log") as CombatLog).note("%s: %s" % [String(body.name).to_lower(), text])
 
 
 static func _flat(v: Vector3) -> Vector3:

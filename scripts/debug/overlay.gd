@@ -11,7 +11,8 @@ const BAR_W := 720.0
 
 var player: Player
 var rig: CameraRig
-var hollow: Hollow
+## The enemies whose AI lines and gizmos show (the hollow, the knight).
+var enemies: Array = []
 
 ## Controls help lines (H toggles).
 var help := false
@@ -20,7 +21,7 @@ const HELP := [
 	"LB/RMB guard (tap just before a hit: deflect, parry with the shield; RT/F right after a block: counter)   hold RT/F: charge heavy   X/R heal",
 	"LT/E/Shift+RMB: shield bash (shield in hand)",
 	"RB/LMB on a staggered target in front: riposte; behind an enemy: backstab   D-pad ◀ / Left: shield stow / draw",
-	"F1/View overlay   F2 slow-mo   F3 pause   . step   F4/Menu tuning   F5 dummy attacks   F6 hollow: force next act   F7 inputs   Esc: release mouse   Alt: walk",
+	"F1/View overlay   F2 slow-mo   F3 pause   . step   F4/Menu tuning   F5 dummy attacks   F6 nearest enemy: force next act   F7 inputs   Esc: release mouse   Alt: walk",
 ]
 
 var _label: Label
@@ -61,8 +62,8 @@ func _unhandled_input(event: InputEvent) -> void:
 
 
 func _process(_delta: float) -> void:
-	if hollow != null:
-		hollow.gizmos = visible
+	for e: Hollow in enemies:
+		e.gizmos = visible
 	if not visible or player == null:
 		return
 	var s := player.stamina
@@ -131,10 +132,12 @@ func _process(_delta: float) -> void:
 		kit += "   %s %4.2f / %4.2f (switch %4.2f)" % [player.upper.action.id, player.upper.t,
 			player.upper.action.duration, player.upper.action.effect_at]
 	lines.append(kit)
-	if hollow != null and hollow.is_inside_tree():
-		var hl := hollow.ai.readout()
+	for e: Hollow in enemies:
+		if not e.is_inside_tree():
+			continue
+		var hl := e.ai.readout()
 		lines.append(hl[0])
-		if hollow.ai.state_name() != "IDLE" or hollow.ai.forced != &"":
+		if e.ai.state_name() != "IDLE" or e.ai.forced != &"":
 			lines.append(hl[1])
 	var tail := PackedStringArray()
 	var ik := player.get_node_or_null(^"IK") as BodyIK

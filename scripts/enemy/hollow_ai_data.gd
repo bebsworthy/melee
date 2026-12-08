@@ -102,6 +102,28 @@ extends Resource
 @export var punish_close := &"light"
 @export var punish_far := &"lunge"
 
+@export_group("Knight (Phase 16)")
+## Guard held while walking in and strafing (not running), dropped for
+## guard_drop s before each first swing (a visible opening).
+@export var guard_moving := false
+@export_range(0.0, 2.0, 0.05) var guard_drop := 0.4
+## Parries the parry_hits-th light of a string whose hits land at most
+## parry_gap s apart, parry_chance of the time, guarding and facing.
+## 0 = never parries.
+@export_range(0, 10, 1) var parry_hits := 0
+@export_range(0.1, 3.0, 0.05) var parry_gap := 0.9
+@export_range(0.0, 1.0, 0.05) var parry_chance := 0.6
+## Ripostes a crit-open player (parried or guard broken) with this action
+## (empty: never).
+@export var riposte := &""
+## The player rolls or backsteps during a wind-up: the swing holds up to
+## roll_catch_hold s more (the clip at roll_catch_speed), turning fast to
+## the landing. 0 = off.
+@export_range(0.0, 1.0, 0.05) var roll_catch_hold := 0.0
+@export_range(0.05, 1.0, 0.05) var roll_catch_speed := 0.25
+## The swing's approach may stretch up to this × after a roll catch.
+@export_range(1.0, 3.0, 0.05) var roll_catch_stretch := 1.6
+
 @export_group("Acts")
 @export var acts: Array[HollowAct] = []
 

@@ -20,6 +20,7 @@ extends Node3D
 @onready var dummy2: TrainingDummy = $Dummy2
 @onready var dummy3: TrainingDummy = $Dummy3
 @onready var hollow: Hollow = $Hollow
+@onready var knight: Knight = $Knight
 
 var overlay: DebugOverlay
 var input_bar: InputBar
@@ -48,10 +49,10 @@ func _ready() -> void:
 	# character's own (trail, whoosh, footsteps, falls).
 	add_child(Sfx.new())
 	add_child(Vfx.new())
-	for a in [player, dummy, dummy2, dummy3, hollow]:
+	for a in [player, dummy, dummy2, dummy3, hollow, knight]:
 		ActorFx.attach(a)
-	# Foot IK and head look-at (Phase 12): the player and the hollow.
-	for a in [player, hollow]:
+	# Foot IK and head look-at (Phase 12): the player and the enemies.
+	for a in [player, hollow, knight]:
 		BodyIK.attach(a)
 	feedback = HitFeedback.new()
 	feedback.rig = rig
@@ -67,12 +68,14 @@ func _ready() -> void:
 	# The hollow (Phase 10) fights on the navmesh baked from the level. Scripted
 	# runs take it out of the scene until their hollow section.
 	_bake_navmesh()
-	hollow.set_target(player)
-	hollow.hit_landed.connect(feedback.play)
-	overlay.hollow = hollow
-	if scripted:
-		hollow.active = false
-		remove_child(hollow)
+	# The knight (Phase 16) likewise, until its own section.
+	for e: Hollow in [hollow, knight]:
+		e.set_target(player)
+		e.hit_landed.connect(feedback.play)
+		if scripted:
+			e.active = false
+			remove_child(e)
+	overlay.enemies = [hollow, knight]
 	hud = Hud.new()
 	hud.player = player
 	hud.dummy = dummy
@@ -80,14 +83,15 @@ func _ready() -> void:
 	var ids := player.actions.keys()
 	ids.sort()
 	panel.resources = [player.tuning, player.crit, rig.tuning, feedback.tuning, Vfx.main.tuning,
-		(player.get_node(^"IK") as BodyIK).tuning, Sfx.main.library, hollow.ai_data, hollow.body_tuning]
+		(player.get_node(^"IK") as BodyIK).tuning, Sfx.main.library, hollow.ai_data, knight.ai_data,
+		hollow.body_tuning]
 	for e in Sfx.main.library.events:
 		panel.resources.append(e)
 	if Sfx.main.overrides != null:
 		panel.resources.append(Sfx.main.overrides)
 		for e in Sfx.main.overrides.events:
 			panel.resources.append(e)
-	for act in hollow.ai_data.acts:
+	for act in hollow.ai_data.acts + knight.ai_data.acts:
 		panel.resources.append(act)
 	for id in ["sword_shield", "sword"]:
 		panel.resources.append(StanceData.load_id(id))
@@ -114,17 +118,28 @@ func _on_panel_opened(open: bool) -> void:
 func _unhandled_input(event: InputEvent) -> void:
 	if event.is_action_pressed(&"debug_dummy_attack"):
 		dummy.attacks_enabled = not dummy.attacks_enabled
-	if event.is_action_pressed(&"debug_hollow_act") and hollow.is_inside_tree():
-		# F6: the hollow's next decision is this act (cycles through the table).
-		var acts := hollow.ai_data.acts
-		var i := acts.find(hollow.ai_data.act(hollow.ai.forced))
-		hollow.ai.forced = acts[(i + 1) % acts.size()].id
+	if event.is_action_pressed(&"debug_hollow_act"):
+		# F6: the nearest enemy's next decision is this act (cycles through
+		# its table).
+		var e := _nearest_enemy()
+		if e != null:
+			var acts := e.ai_data.acts
+			var i := acts.find(e.ai_data.act(e.ai.forced))
+			e.ai.forced = acts[(i + 1) % acts.size()].id
 	if event.is_action_pressed(&"release_mouse"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseButton and event.pressed and not panel.is_open \
 			and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		get_viewport().set_input_as_handled()
+
+
+func _nearest_enemy() -> Hollow:
+	var best: Hollow = null
+	for e: Hollow in [hollow, knight]:
+		if e.is_inside_tree() and (best == null or _flat_dist(e) < _flat_dist(best)):
+			best = e
+	return best
 
 
 ## Navmesh for the hollow, baked once from the level's static colliders
@@ -242,6 +257,7 @@ func _smoke() -> void:
 	var charge := await _smoke_charge(fails)
 	var crit := await _smoke_crit(fails)
 	var hol := await _smoke_hollow(fails)
+	var kn := await _smoke_knight(fails)
 	var fx := await _smoke_fx(fails)
 	var ik := await _smoke_ik(fails)
 	var stance := await _smoke_stance(fails)
@@ -259,7 +275,7 @@ func _smoke() -> void:
 
 	if fails.is_empty():
 		print("SMOKE_OK arena run=%.2f sprint=%.2f skid=%.2f lean=%.2f stamina_after_sprint=%.0f arm=%.2f %s %s stairs_y=%.2f ramp_y=%.2f" % [
-			run, sprint, skid_speed, lean, drained, arm, roll, combat + " " + context + " " + lock + " " + defense + " " + charge + " " + crit + " " + hol + " " + fx + " " + ik + " " + stance + " " + shield + " " + inputs,
+			run, sprint, skid_speed, lean, drained, arm, roll, combat + " " + context + " " + lock + " " + defense + " " + charge + " " + crit + " " + hol + " " + kn + " " + fx + " " + ik + " " + stance + " " + shield + " " + inputs,
 			stairs_y, ramp_y])
 	else:
 		print("SMOKE_FAIL arena: " + "; ".join(fails))
@@ -1795,6 +1811,162 @@ func _hollow_reset(at: Vector3, battle := false) -> void:
 func _flat(v: Vector3) -> Vector3:
 	return Vector3(v.x, 0.0, v.z)
 
+
+
+# --- the knight (Phase 16) ----------------------------------------------------------
+
+## The knight: shield up while it strafes; the guard drops before a swing;
+## a blocked heavy costs its stance, not HP; a quick three-light string is
+## parried on the third (chance forced to 1), the player is thrown open,
+## riposted for 45 and gets up alive from full; a delayed overhead holds its
+## wind-up 0.3–0.6 s; a roll during a wind-up is caught (held, turned to).
+func _smoke_knight(fails: PackedStringArray) -> String:
+	var out := PackedStringArray()
+	var d := knight.ai_data
+	add_child(knight)
+	knight.active = true
+	knight.ai.rng.seed = 11
+	var home := knight.home.origin
+	var G := HollowAI.Goal
+	var saved := [d.parry_chance, d.guard_chance, d.hold_min, d.hold_max]
+
+	# 1. Strafing in battle, the shield is up.
+	await _knight_reset(home + Vector3(0, 0, 3.0), true)
+	knight.ai.goals = [{"kind": G.STRAFE, "life": 3.0}]
+	var guarded := await _until(func() -> bool: return knight.guarding and knight.guard_weight > 0.9, 1.5)
+	await _shot("16a_knight_guard")
+	if not guarded:
+		fails.append("knight strafe: no guard (%s, goals %s)" % [knight.ai.state_name(), knight.ai.goals])
+
+	# 2. The guard drops guard_drop s before a first swing.
+	await _knight_reset(home + Vector3(0, 0, 1.8), true)
+	knight.ai.goals = [{"kind": G.STRAFE, "life": 0.6}]
+	await _wait(0.6)
+	knight.ai.goals.clear()
+	knight.ai.forced = &"string"
+	var s0 := knight.ai.swings
+	var last_guard := 0.0
+	var t := 0.0
+	while t < 3.0 and knight.ai.swings == s0:
+		if knight.guarding:
+			last_guard = t
+		await get_tree().physics_frame
+		t += 1.0 / Engine.physics_ticks_per_second
+	var drop := t - last_guard
+	if knight.ai.swings == s0 or drop < d.guard_drop - 0.05:
+		fails.append("knight guard drop: swung %s, guard down %.2f s before it (want ≥ %.2f)" % [
+			knight.ai.swings > s0, drop, d.guard_drop])
+	out.append("knight_guard_drop=%.2fs" % drop)
+
+	# Steady target for the hits: it guards in place (close hold, every
+	# attack start answered with a guard), the player locked on.
+	d.guard_chance = 1.0
+	d.hold_min = 0.5
+	d.hold_max = 2.5
+
+	# 3. A blocked heavy costs stance (its shield absorbs all the damage).
+	await _knight_reset(home + Vector3(0, 0, 1.6), true)
+	knight.ai.goals = [{"kind": G.GUARD, "life": 10.0}]
+	player._set_lock(knight)
+	await _until(func() -> bool: return knight.guard_weight > 0.9, 1.0)
+	var b0 := knight.blocks
+	var heavy := player.action(&"heavy_a")
+	_press(&"heavy")
+	await _until(func() -> bool: return knight.blocks > b0 or knight.hits > 0, 2.5)
+	var lost := knight.stance_max - knight.stance
+	if knight.blocks != b0 + 1 or absf(lost - heavy.stance_damage) > 0.5 or knight.hp < knight.max_hp:
+		fails.append("knight block: blocks %d, stance lost %.1f (want %.0f), hp %.0f / %.0f" % [knight.blocks - b0,
+			lost, heavy.stance_damage, knight.hp, knight.max_hp])
+	out.append("knight_block_stance=%.0f" % lost)
+
+	# 4. Three quick lights into its guard: the third is parried, the player
+	# riposted (45: 1.5× its heavy) and back on their feet.
+	d.parry_chance = 1.0
+	await _knight_reset(home + Vector3(0, 0, 1.6), true)
+	knight.ai.goals = [{"kind": G.GUARD, "life": 10.0}]
+	player._set_lock(knight)
+	await _until(func() -> bool: return knight.guard_weight > 0.9, 1.0)
+	var p0 := knight.parries_done
+	var hp0 := player.hp
+	_press(&"light")
+	await _wait(0.45)
+	_press(&"light")
+	await _wait(0.5)
+	_press(&"light")
+	var parried := await _until(func() -> bool: return knight.parries_done > p0, 2.0)
+	var opened := player.is_crit_open() or player.crit_lock
+	var riposted := await _until(func() -> bool: return player.crits_taken > 0, 2.5)
+	await _shot("16b_knight_riposte")
+	var dealt := hp0 - player.hp
+	var rip: ActionData = player.action(&"knight_riposte")
+	var up := await _until(func() -> bool: return player.state == Player.State.LOCO, 5.0)
+	if not parried or not opened or not riposted or absf(dealt - rip.damage) > 0.5 or player.hp <= 0.0 or not up:
+		fails.append("knight parry → riposte: parried %s (blocks %d), open %s, riposted %s, damage %.1f (want %.0f), hp %.0f, up %s" % [
+			parried, knight.blocks, opened, riposted, dealt, rip.damage, player.hp, up])
+	out.append("knight_parry=%s riposte=%.0f hp=%.0f" % [parried, dealt, player.hp])
+	player._set_lock(null)
+	d.parry_chance = saved[0]
+	d.guard_chance = saved[1]
+	d.hold_min = saved[2]
+	d.hold_max = saved[3]
+
+	# 5. A delayed overhead holds its wind-up delay_min..delay_max longer.
+	await _knight_reset(home + Vector3(0, 0, 6.0), false)
+	knight.active = false
+	var delayed: ActionData = knight.actions[&"knight_heavy_delay"]
+	knight.start_attack(delayed.id)
+	t = 0.0
+	while t < 3.0 and not knight.runner.is_open(ActionData.Win.HITBOX):
+		await get_tree().physics_frame
+		t += 1.0 / Engine.physics_ticks_per_second
+	var hold := t - delayed.hitbox_start
+	if hold < delayed.delay_min - 0.05 or hold > delayed.delay_max + 0.05 \
+			or absf(hold - knight.swing_delay) > 0.05:
+		fails.append("knight delayed overhead: hit %.2f s late (delay %.2f, want %.1f–%.1f)" % [hold,
+			knight.swing_delay, delayed.delay_min, delayed.delay_max])
+	out.append("knight_delay=%.2fs" % hold)
+	await _until(func() -> bool: return not knight.is_attacking(), 3.0)
+
+	# 6. A roll during a wind-up is caught: the swing holds, turned to the
+	# landing.
+	await _knight_reset(home + Vector3(0, 0, 2.2), true)
+	knight.ai.goals = [{"kind": G.GUARD, "life": 10.0}]
+	await _wait(0.2)
+	var light: ActionData = knight.actions[&"hollow_light"]
+	knight.start_attack(light.id)
+	await _wait(0.1)
+	await _tap(Vector2(1, 0))
+	t = 0.1
+	while t < 3.0 and knight.is_attacking() and not knight.runner.is_open(ActionData.Win.HITBOX):
+		await get_tree().physics_frame
+		t += 1.0 / Engine.physics_ticks_per_second
+	var to_p := player.global_position - knight.global_position
+	var off := rad_to_deg(absf(angle_difference(knight.rotation.y, atan2(to_p.x, to_p.z))))
+	var late := t - light.hitbox_start
+	if not knight.caught or late < d.roll_catch_hold - 0.05 or off > 35.0:
+		fails.append("knight roll catch: caught %s, hit %.2f s late (want ≥ %.2f), %.0f° off the player" % [
+			knight.caught, late, d.roll_catch_hold, off])
+	out.append("knight_roll_catch=%.2fs off=%.0f°" % [late, off])
+	player.input_override = {"move": Vector2.ZERO}
+
+	knight.active = false
+	knight._respawn_home()
+	await _until(func() -> bool: return player.state == Player.State.LOCO, 4.0)
+	player.hp = player.tuning.hp_max
+	return " ".join(out)
+
+
+## The knight at home (idle, full HP); the player at `at` facing it.
+## `battle`: it starts fighting at once.
+func _knight_reset(at: Vector3, battle := false) -> void:
+	knight._respawn_home()
+	knight.active = true
+	player.hp = player.tuning.hp_max
+	var to := knight.home.origin - at
+	await _defense_setup(at, atan2(to.x, to.z), [])
+	knight._respawn_home()
+	if battle:
+		knight.ai.on_hit()
 
 
 # --- sound and effects (Phase 11) -------------------------------------------------

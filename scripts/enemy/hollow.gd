@@ -16,7 +16,10 @@
 ##   damage × guard_cost_scale guard stamina and deal chip damage; running out
 ##   breaks it (stagger, crit_open: a riposte);
 ## - a home: it leashes back there, and dies there too: `respawn_time` s
-##   after dying it is back at home with full HP.
+##   after dying it is back at home with full HP;
+## - (Phase 16, the knight) the stance's arm and grip layers (the shield
+##   arm), delayed swings (`ActionData.delay_min/max`), roll catches, string
+##   tracking falloff (`track_scale`) and its own riposte (`start_riposte`).
 class_name Hollow
 extends TrainingDummy
 
@@ -39,6 +42,11 @@ extends TrainingDummy
 @export_range(60.0, 360.0, 5.0) var guard_arc := 120.0
 @export_range(0.2, 3.0, 0.05) var guard_break_time := 1.0
 @export_range(0.01, 0.5, 0.01) var guard_fade := 0.12
+## Guard stamina regained per second while guarding (the knight guards most
+## of the time; the hollow regains none).
+@export_range(0.0, 100.0, 1.0) var guard_regen_guarding := 0.0
+## Riposte checks and sync (Phase 16: enemies that riposte the player).
+@export var crit: CritTuning
 
 ## AI on (the arena turns it off for scripted runs until their hollow section).
 var active := true
@@ -58,6 +66,29 @@ var poise := 20.0
 var _poise_idle := 0.0
 var guarding := false
 var guard_weight := 0.0
+var arm_weight := 0.0
+var grip_weight := 0.0
+var _arm_layers := false
+## Game time (s), paused by hitstop.
+var clock := 0.0
+## This swing's tracking × (later hits of a string track less).
+var track_scale := 1.0
+## This swing's extra hold in its CHARGE window (s; delayed swings).
+var swing_delay := 0.0
+var _scale_last := 1.0
+## Roll catch: real seconds left of the slowed wind-up, and whether this
+## swing caught one.
+var _catch_left := 0.0
+var caught := false
+var roll_catches := 0
+## Its riposte (Phase 16): the victim, the sync slide and the landing.
+var _rip_victim: Node3D
+var _rip_from := Vector3.ZERO
+var _rip_to := Vector3.ZERO
+var _rip_from_yaw := 0.0
+var _rip_to_yaw := 0.0
+var _effect_done := false
+var ripostes := 0
 var guard_stamina := 40.0
 var blocks := 0
 var guard_breaks := 0
@@ -100,6 +131,12 @@ func _make_slots() -> AnimSlots:
 	strafe_blend.param = "parameters/loco/strafe"
 	var s := AnimSlots.new(anim_tree, mix)
 	weapon_stance = StanceData.pick(_type(model.right_weapon), _type(model.left_weapon))
+	# The shield arm (Phase 16): the stance's arm pose and the fist on the grip.
+	_arm_layers = weapon_stance.arm_clip != &"" and weapon_stance.grip_clip != &""
+	if _arm_layers:
+		s.add_layer("arm", weapon_stance.arm_clip, Player.upper_body_tracks(model.skeleton, weapon_stance.arm_from))
+		s.add_layer("grip", weapon_stance.grip_clip,
+			Player.upper_body_tracks(model.skeleton, weapon_stance.grip_from))
 	s.add_layer("guard", weapon_stance.guard_clip,
 		Player.upper_body_tracks(model.skeleton, weapon_stance.guard_from))
 	loco_blend.stance = weapon_stance
@@ -122,11 +159,11 @@ func _target_ok() -> bool:
 # --- tick ----------------------------------------------------------------------------
 
 func _brain(delta: float) -> void:
+	clock += delta
 	_poise_idle += delta
 	if _poise_idle >= poise_regen_delay:
 		poise = poise_max
-	if not guarding:
-		guard_stamina = minf(guard_stamina + guard_regen * delta, guard_max)
+	guard_stamina = minf(guard_stamina + (guard_regen_guarding if guarding else guard_regen) * delta, guard_max)
 	if active:
 		ai.tick(delta)
 	else:
@@ -156,16 +193,34 @@ func _animate(delta: float) -> void:
 	anim_tree.set("parameters/loco/mix/blend_amount", strafe_weight)
 	guard_weight = move_toward(guard_weight, 1.0 if guarding else 0.0, delta / guard_fade)
 	slots.set_layer("guard", guard_weight, weapon_stance.guard_hold_time)
+	if _arm_layers:
+		# The arm pose yields to the swing's arm_hold and to the thrown /
+		# stance-broken clip (the shield knocked wide); none dead.
+		var arm_goal := 0.0
+		if not is_dead() and reaction not in [deflected_clip, stance_break_clip]:
+			arm_goal = weapon_stance.arm_weight * (runner.action.arm_hold if runner.is_running() else 1.0)
+		arm_weight = move_toward(arm_weight, arm_goal, delta / 0.15)
+		slots.set_layer("arm", arm_weight, weapon_stance.arm_time)
+		grip_weight = move_toward(grip_weight, 0.0 if is_dead() else 1.0, delta / 0.15)
+		slots.set_layer("grip", grip_weight, weapon_stance.grip_time)
 	_draw_gizmo()
 
 
 # --- swings --------------------------------------------------------------------------
 
 ## Starts a swing (or the backstep) by id, replacing any running one.
-func start_attack(id: StringName) -> bool:
+## `p_track_scale`: × its tracking (later hits of a string).
+func start_attack(id: StringName, p_track_scale := 1.0) -> bool:
 	var a: ActionData = actions.get(id)
 	if a == null or is_dead() or reaction != &"" or crit_lock:
 		return false
+	_rip_release()
+	track_scale = p_track_scale
+	swing_delay = ai.rng.randf_range(a.delay_min, a.delay_max) if a.delay_max > 0.0 else 0.0
+	_scale_last = 1.0
+	_catch_left = 0.0
+	caught = false
+	_effect_done = false
 	var anim: Animation = anim_tree.get_animation(a.clip) if anim_tree.has_animation(a.clip) else null
 	var rec: Animation = null
 	if a.clip_rec != &"" and anim_tree.has_animation(a.clip_rec):
@@ -182,10 +237,25 @@ func start_attack(id: StringName) -> bool:
 func _step_attack(delta: float) -> Vector3:
 	var a := runner.action
 	_track(delta)
-	var scale := a.charge_speed if runner.is_open(ActionData.Win.CHARGE) else 1.0
-	if a.charge_end > a.charge_start:
+	var dt := _window_dt(a, delta)
+	if _catch_left > 0.0:
+		if runner.t < a.hitbox_start:
+			dt = minf(dt, delta * ai_data.roll_catch_speed)
+			_catch_left -= delta
+		else:
+			_catch_left = 0.0
+	var scale := dt / delta
+	if absf(scale - _scale_last) > 0.001:
 		slots.set_action_speed(a.speed * scale)
-	var rm := runner.step(delta * scale) * _warp(a)
+		_scale_last = scale
+	var t0 := runner.t
+	var rm := runner.step(dt) * _warp(a)
+	if _rip_victim != null and crit != null and t0 < crit.sync_time:
+		_step_rip_sync()
+		rm = Vector3.ZERO
+	if a.effect_at > 0.0 and not _effect_done and runner.t >= a.effect_at:
+		_effect_done = true
+		_rip_land(a)
 	if runner.rec_started:
 		slots.play_action(a.clip_rec, 0.05, a.speed)
 	if runner.finished():
@@ -198,15 +268,44 @@ func _step_attack(delta: float) -> Vector3:
 	return hv
 
 
+## Action time for `delta` s: the CHARGE window runs slow (charge_speed, or
+## held swing_delay s longer: a delayed swing), split at its edges so a tick
+## crossing one doesn't skip part of the hold.
+func _window_dt(a: ActionData, delta: float) -> float:
+	if a.charge_end <= a.charge_start:
+		return delta
+	var win := a.charge_end - a.charge_start
+	var slow := win / (win + swing_delay) if swing_delay > 0.0 else a.charge_speed
+	var t := runner.t
+	var real := delta
+	var out := 0.0
+	if t < a.charge_start:
+		if real <= a.charge_start - t:
+			return real
+		out += a.charge_start - t
+		real -= a.charge_start - t
+		t = a.charge_start
+	if t < a.charge_end:
+		var need := (a.charge_end - t) / slow
+		if real <= need:
+			return out + real * slow
+		out += a.charge_end - t
+		real -= need
+	return out + real
+
+
 ## Fast while rotation is free, then track_speed until track_until, then none.
 func _track(delta: float) -> void:
 	if not _target_ok():
 		return
 	var a := runner.action
-	if runner.is_open(ActionData.Win.ROTATION_FREE):
+	if _rip_victim != null:
+		return
+	# A roll catch turns fast to the landing until the hit.
+	if runner.is_open(ActionData.Win.ROTATION_FREE) or (caught and runner.t < a.hitbox_start):
 		_turn_at(fast_turn, delta)
 	elif runner.t < a.track_until and a.track_speed > 0.0:
-		_turn_at(a.track_speed, delta)
+		_turn_at(a.track_speed * track_scale, delta)
 
 
 func _turn_at(deg_per_s: float, delta: float) -> void:
@@ -225,7 +324,91 @@ func _warp(a: ActionData) -> float:
 	var rem := (runner.travel_at(a.hitbox_start) - runner.travel_at(runner.t)).length() * runner.motion_scale()
 	if rem < 0.02:
 		return 1.0
-	return clampf((_flat_to_target().length() - strike_spacing) / rem, 0.0, 1.0)
+	return clampf((_flat_to_target().length() - strike_spacing) / rem, 0.0,
+		ai_data.roll_catch_stretch if caught else 1.0)
+
+
+## The player rolled or backstepped during this swing's wind-up: hold it
+## (once per swing) so the release lands after the roll.
+func roll_catch() -> bool:
+	if caught or not runner.is_running() or ai_data.roll_catch_hold <= 0.0:
+		return false
+	var a := runner.action
+	if a.hitbox_end <= a.hitbox_start or runner.t >= a.hitbox_start:
+		return false
+	caught = true
+	roll_catches += 1
+	_catch_left = ai_data.roll_catch_hold / maxf(1.0 - ai_data.roll_catch_speed, 0.05)
+	return true
+
+
+func _stop_attack(fade: float) -> void:
+	super._stop_attack(fade)
+	_rip_release()
+
+
+# --- its riposte (Phase 16) -------------------------------------------------------------
+
+## Starts ai_data.riposte on `v` (crit-open, checked by the caller): it
+## slides to the riposte spot over crit.sync_time, and the stab lands at the
+## action's effect_at.
+func start_riposte(v: Node3D) -> bool:
+	if crit == null or ai_data.riposte == &"" or not start_attack(ai_data.riposte):
+		return false
+	var a := runner.action
+	_rip_victim = v
+	_rip_from = global_position
+	_rip_from_yaw = rotation.y
+	var lead := (runner.travel_at(a.effect_at) - runner.travel_at(crit.sync_time)).length() * runner.motion_scale()
+	var spot := CritRules.sync_spot(CritRules.Kind.RIPOSTE, v.global_position, v.global_basis.z,
+		crit.riposte_offset + lead)
+	_rip_to = spot[0]
+	_rip_to.y = global_position.y
+	_rip_to_yaw = spot[1]
+	if v is PhysicsBody3D:
+		add_collision_exception_with(v)
+	v.call(&"crit_start", CritRules.Kind.RIPOSTE, self)
+	return true
+
+
+func _step_rip_sync() -> void:
+	var k := clampf(runner.t / maxf(crit.sync_time, 0.001), 0.0, 1.0)
+	k = k * k * (3.0 - 2.0 * k)
+	var p := _rip_from.lerp(_rip_to, k)
+	global_position = Vector3(p.x, global_position.y, p.z)
+	rotation.y = lerp_angle(_rip_from_yaw, _rip_to_yaw, k)
+	loco.yaw = rotation.y
+
+
+func _rip_land(a: ActionData) -> void:
+	var v := _rip_victim
+	if v == null or not is_instance_valid(v):
+		return
+	var ev := HitEvent.new()
+	ev.attacker = self
+	ev.victim = v
+	ev.action = a
+	ev.damage = a.damage
+	ev.tier = a.tier
+	ev.position = v.call(&"lock_point") if v.has_method(&"lock_point") else v.global_position + Vector3.UP * 1.2
+	var to := _flat_to_target() if v == target else Vector3(v.global_position.x - global_position.x, 0.0,
+		v.global_position.z - global_position.z)
+	ev.direction = to.normalized() if to.length() > 0.01 else global_basis.z
+	v.call(&"crit_hit", ev)
+	ripostes += 1
+	ai._log("riposte landed: %.0f damage" % ev.damage)
+	hit_landed.emit(ev)
+
+
+func _rip_release() -> void:
+	if _rip_victim != null and is_instance_valid(_rip_victim) and _rip_victim is PhysicsBody3D:
+		remove_collision_exception_with(_rip_victim)
+	_rip_victim = null
+
+
+## Hurtbox: swings pass through while crit-locked or in its riposte's i-frames.
+func is_invulnerable() -> bool:
+	return crit_lock or runner.is_open(ActionData.Win.IFRAMES)
 
 
 # --- defense -------------------------------------------------------------------------
@@ -252,12 +435,18 @@ func _block(ev: HitEvent) -> void:
 	# Stance damage counts when it's the bigger number (the shield bash: 15
 	# stance on 8 damage, × its guard_pressure 2: one bash breaks the guard).
 	var pressure := ev.action.guard_pressure if ev.action != null else 1.0
-	guard_stamina -= maxf(ev.damage, ev.stance) * guard_cost_scale * pressure
-	ev.guard = GuardData.held(model, weapon_stance)
+	var g := GuardData.held(model, weapon_stance)
+	guard_stamina -= maxf(ev.damage, ev.stance) * guard_cost_scale * pressure * _guard_cost_scale(g)
+	ev.guard = g
 	ev.on_shield = GuardData.is_shield(model)
-	hp = maxf(hp - ev.damage * (1.0 - guard_absorb), 0.0)
+	if ev.on_shield:
+		var face := model.shield_face()
+		if face != Vector3.INF:
+			ev.position = face
+	var absorb := _guard_absorb(g)
+	hp = maxf(hp - ev.damage * (1.0 - absorb), 0.0)
 	hits += 1
-	last_damage = ev.damage * (1.0 - guard_absorb)
+	last_damage = ev.damage * (1.0 - absorb)
 	if guard_stamina > 0.0 or hp <= 0.0:
 		ev.result = HitEvent.Result.BLOCKED
 		blocks += 1
@@ -274,6 +463,16 @@ func _block(ev: HitEvent) -> void:
 		ai.on_hit()
 	_update_label()
 	hit_taken.emit(ev)
+
+
+## × a blocked hit's guard cost (the knight: its shield's stability).
+func _guard_cost_scale(_g: GuardData) -> float:
+	return 1.0
+
+
+## Share of a blocked hit's damage the guard absorbs (the knight: its shield's).
+func _guard_absorb(_g: GuardData) -> float:
+	return guard_absorb
 
 
 func _in_guard_arc(dir: Vector3) -> bool:
@@ -349,6 +548,7 @@ func _respawn_home() -> void:
 	_slide_left = 0.0
 	_crit_end()
 	_drop_crit_exception()
+	_rip_release()
 	runner.stop()
 	sweep.end()
 	global_transform = home

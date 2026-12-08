@@ -1,0 +1,30 @@
+[gd_resource type="Resource" script_class="ActionData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/action_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"knight_heavy_delay"
+clip = &"ual2/Sword_Heavy_A"
+clip_rec = &"ual2/Sword_Heavy_A_Rec"
+speed = 0.55
+blend_in = 0.12
+blend_out = 0.35
+duration = 2.1
+root_motion_scale = 0.6
+face_input = false
+damage = 30.0
+tier = 1
+block_stamina = 55.0
+charge_speed = 0.2
+delay_min = 0.3
+delay_max = 0.6
+track_until = 0.72
+track_speed = 90.0
+rotation_free_end = 0.4
+hitbox_start = 0.72
+hitbox_end = 0.92
+hyperarmor_start = 0.3
+hyperarmor_end = 0.92
+charge_start = 0.55
+charge_end = 0.65

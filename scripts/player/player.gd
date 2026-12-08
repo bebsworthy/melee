@@ -190,6 +190,14 @@ var _crit_to := Vector3.ZERO
 var _crit_to_yaw := 0.0
 ## Criticals landed (smoke / overlay).
 var crits := 0
+## The player as a critical victim (Phase 16): open to a riposte until this
+## clock time (parried, guard broken); locked in an enemy's riposte.
+var crit_open_until := -1.0
+var crit_lock := false
+var _crit_by: PhysicsBody3D
+## Times parried / riposted (smoke, overlay).
+var parried_count := 0
+var crits_taken := 0
 ## The stance of what the hands hold (Phase 14).
 var stance: StanceData
 ## Upper-body actions (weapon swaps): their own clock; the body stays in LOCO.
@@ -634,7 +642,7 @@ func apply_hitstop(seconds: float) -> void:
 ## I-frames (roll, knockdown wake-up, combo escape) or dead: hurtboxes let
 ## swings pass through.
 func is_invulnerable() -> bool:
-	return state == State.DEAD or (state == State.ACTION
+	return state == State.DEAD or crit_lock or (state == State.ACTION
 			and (runner.is_open(ActionData.Win.IFRAMES) or _escape))
 
 
@@ -1015,6 +1023,8 @@ func _stop_at_enemies(hv: Vector3, delta: float) -> Vector3:
 
 func _end_action(fade: float) -> void:
 	_crit_release()
+	if crit_lock:  # the riposte never landed (the hold ran out)
+		_crit_victim_end()
 	_close_sweep()
 	_escape = false
 	runner.stop()
@@ -1036,7 +1046,10 @@ func _update_sweep() -> void:
 	var line := model.shield_line() if runner.action.strike_shield else model.weapon_line()
 	combat_log.sample(self, line, runner.t)
 	var hits := sweep.sweep(get_world_3d().direct_space_state, line, [hurtbox.get_rid()])
+	var swing := runner.action
 	for h in hits:
+		if state != State.ACTION or runner.action != swing:
+			break  # parried: the swing is over
 		combat_log.hit(runner.t, (h.hurtbox as Hurtbox).actor, h.position)
 		var ev := HitEvent.new()
 		ev.attacker = self
@@ -1132,9 +1145,11 @@ func take_hit(ev: HitEvent) -> void:
 			if state != State.DEAD:
 				_react(actions.get(&"guard_break"), ev)
 				loco.set_velocity(ev.direction * g.push)
+				crit_open_until = clock + tuning.crit_open_time
 				_log_defense("GUARD BREAK")
 	else:
 		ev.result = HitEvent.Result.HIT
+		crit_open_until = -1.0  # a normal hit uses up the opening
 		_damage(ev.damage, ev)
 		if state == State.DEAD:
 			pass
@@ -1146,6 +1161,76 @@ func take_hit(ev: HitEvent) -> void:
 			if not heavy:
 				loco.set_velocity(ev.direction * tuning.flinch_push)
 	hit_taken.emit(ev)
+
+
+# --- the player as a critical victim (Phase 16) ----------------------------------
+
+## Our swing was parried by an enemy's shield (the knight): thrown open, a
+## riposte can follow for crit_open_time s.
+func parried(by: Node3D) -> void:
+	if state == State.DEAD or crit_lock:
+		return
+	parried_count += 1
+	clear_buffer()
+	guarding = false
+	var to := _flat_to(by.global_position) if by != null else loco.forward()
+	_start_action(actions.get(&"parried"), Vector2(to.x, to.z).normalized())
+	combo_hits = 0
+	jolt.kick(-to.normalized(), 0.3)
+	crit_open_until = clock + tuning.crit_open_time
+	_log_defense("PARRIED")
+	combat_log.note("parried by %s" % (by.name if by != null else &"?"))
+
+
+## Our swing was deflected (an enemy's sword guard): as a parry.
+func deflected(by: Node3D) -> void:
+	parried(by)
+
+
+func is_crit_open() -> bool:
+	return clock < crit_open_until and not crit_lock and state != State.DEAD
+
+
+## Enemies don't backstab (yet).
+func can_be_backstabbed() -> bool:
+	return false
+
+
+## An enemy's riposte starts (its sync slide): held in place, untouchable,
+## until crit_hit (or the hold runs out).
+func crit_start(_kind: CritRules.Kind, by: PhysicsBody3D) -> void:
+	clear_buffer()
+	crit_open_until = -1.0
+	crit_lock = true
+	_crit_by = by
+	if by != null:
+		add_collision_exception_with(by)
+	guarding = false
+	var to := _flat_to(by.global_position) if by != null else loco.forward()
+	_start_action(actions.get(&"riposted"), Vector2(to.x, to.z).normalized())
+	_escape = false
+	_log_defense("RIPOSTED")
+
+
+## The riposte's stab lands: its damage, then knocked down (no combo escape).
+func crit_hit(ev: HitEvent) -> void:
+	crits_taken += 1
+	_crit_victim_end()
+	ev.result = HitEvent.Result.HIT
+	_damage(ev.damage, ev)
+	if state != State.DEAD:
+		combo_hits = 0
+		_start_action(actions.get(&"knockdown"), Vector2(-ev.direction.x, -ev.direction.z))
+		_escape = false
+		jolt.kick(ev.direction, 0.3)
+	hit_taken.emit(ev)
+
+
+func _crit_victim_end() -> void:
+	crit_lock = false
+	if _crit_by != null and is_instance_valid(_crit_by):
+		remove_collision_exception_with(_crit_by)
+	_crit_by = null
 
 
 ## The guard in use: the held shield's, else the stance's (Phase 15).
@@ -1209,6 +1294,8 @@ func _apply_effect(a: ActionData) -> void:
 
 func _die(dir: Vector3) -> void:
 	_cancel_swap()
+	_crit_victim_end()
+	crit_open_until = -1.0
 	if state == State.ACTION:
 		_end_action(0.0)
 	state = State.DEAD
