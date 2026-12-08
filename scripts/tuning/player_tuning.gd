@@ -69,6 +69,34 @@ extends Resource
 ## long (s, Phase 16).
 @export_range(0.0, 3.0, 0.05) var crit_open_time := 1.0
 
+@export_group("Jump (MEL-fmgw)")
+## Apex height (m) and time in the air (s) of a jump on flat ground: the
+## jump's gravity is 8h/T², its launch speed 4h/T. Falls off edges use
+## `gravity`.
+@export_range(0.1, 3.0, 0.05) var jump_height := 0.8
+@export_range(0.2, 2.0, 0.01) var jump_air_time := 0.75
+## Steering in the air (m/s² toward the stick); the air speed never goes
+## above the takeoff speed or run_speed, whichever is higher.
+@export_range(0.0, 20.0, 0.1) var air_control := 2.0
+## Off the floor this long (s) without jumping: falling. A jump press in
+## that time still jumps.
+@export_range(0.0, 0.5, 0.01) var coyote_time := 0.1
+## Jump attacks: from this long after takeoff (s) until this high above the
+## ground (m); the hang's fastest catch-up rate; locked on, how fast they
+## turn (deg/s) and steer (m/s²) toward the target.
+@export_range(0.0, 1.0, 0.01) var jump_attack_from := 0.1
+@export_range(0.0, 1.0, 0.01) var jump_attack_min_height := 0.15
+@export_range(1.0, 3.0, 0.05) var jump_attack_max_rate := 1.5
+@export_range(0.0, 1080.0, 10.0) var jump_attack_turn := 360.0
+@export_range(0.0, 20.0, 0.1) var jump_attack_steer := 2.0
+## A fall from higher than this (m, apex to ground) lands with jump_land_long.
+@export_range(0.5, 10.0, 0.1) var long_fall_height := 1.5
+## Braking on the ground once a jump attack has landed (m/s²).
+@export_range(0.0, 60.0, 0.5) var land_brake := 14.0
+## The air loop (after the takeoff and when falling) and its fade.
+@export var air_clip := &"ual1/Jump"
+@export_range(0.0, 0.5, 0.01) var air_fade := 0.15
+
 @export_group("Lock-on")
 ## Targets within this range (m) and this angle of the view (deg) can be
 ## locked; the lock breaks beyond the release range or when the target dies.

@@ -231,12 +231,13 @@ func _sees(dist: float) -> bool:
 			d.battle_sight_range, d.battle_sight_angle) and body.can_see(body.target)
 
 
-## The player's noise: &"action" (roll, backstep, attack), &"sprint", &"jog",
+## The player's noise: &"action" (roll, backstep, jump, landing, attack), &"sprint", &"jog",
 ## &"walk" or &"" (standing still).
 func _noise() -> StringName:
 	var p := body.target
 	var a: ActionData = p.call(&"current_action") if p.has_method(&"current_action") else null
-	if a != null and (a.id in [&"roll", &"backstep"] or a.hitbox_end > a.hitbox_start):
+	if a != null and (a.id in [&"roll", &"backstep", &"jump", &"jump_land", &"jump_land_long"]
+			or a.hitbox_end > a.hitbox_start):
 		return &"action"
 	if p.get(&"sprinting"):
 		return &"sprint"

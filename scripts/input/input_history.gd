@@ -22,12 +22,12 @@ const UNREAD_MS := 120
 const BUTTONS := {
 	&"attack_light": &"light", &"attack_heavy": &"heavy", &"roll_sprint": &"roll",
 	&"guard": &"guard", &"heal": &"heal", &"swap_left": &"swap_left",
-	&"swap_right": &"swap_right", &"lock_on": &"lock", &"skill": &"skill",
+	&"swap_right": &"swap_right", &"lock_on": &"lock", &"skill": &"skill", &"jump": &"jump",
 }
 ## Glyphs when the press didn't come from a device (scripted runs).
 const NAMES := {
 	&"light": "light", &"heavy": "heavy", &"roll": "roll", &"guard": "guard", &"heal": "heal",
-	&"swap_left": "◀", &"swap_right": "▶", &"lock": "lock", &"skill": "skill",
+	&"swap_left": "◀", &"swap_right": "▶", &"lock": "lock", &"skill": "skill", &"jump": "jump",
 }
 const JOY := {
 	JOY_BUTTON_A: "A", JOY_BUTTON_B: "B", JOY_BUTTON_X: "X", JOY_BUTTON_Y: "Y",

@@ -122,6 +122,9 @@ func _process(_delta: float) -> void:
 	var crit := player.crit_readout()
 	if crit != "":
 		lines.append(crit)
+	var air := player.air_readout()
+	if air != "":
+		lines.append(air)
 	var lo := player.loadout
 	var wid := func(w: WeaponData) -> String: return String(w.id) if w != null else "empty"
 	var kit := "stance %s  R %s  L %s  worn %s   arm %4.2f tuck %4.2f grip %4.2f" % [player.stance.id,

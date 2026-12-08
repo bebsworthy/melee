@@ -33,6 +33,8 @@ var own := false
 ## Counters (smoke): footsteps, body falls, whooshes played and cut.
 var steps := 0
 var falls := 0
+## Jump and fall landings played (MEL-fmgw, smoke).
+var landings_heard := 0
 var whooshes := 0
 var whooshes_cut := 0
 
@@ -70,6 +72,8 @@ func _ready() -> void:
 	_pelvis = sk.find_bone(&"pelvis")
 	if actor.has_signal(&"hit_landed"):
 		actor.connect(&"hit_landed", _on_hit_landed)
+	if actor.has_signal(&"landed"):
+		actor.connect(&"landed", _on_landed)
 
 
 func _physics_process(delta: float) -> void:
@@ -137,6 +141,27 @@ func _on_action(a: ActionData) -> void:
 			Sfx.emit(&"heal", feet + Vector3.UP, own)
 			if Vfx.main != null:
 				Vfx.main.heal(feet)
+		&"jump":  # the push-off (MEL-fmgw)
+			Sfx.emit(&"footstep", feet, own)
+			if Vfx.main != null:
+				Vfx.main.dust(feet, &"step")
+
+
+## Touchdown after a jump or a fall (MEL-fmgw): both feet, dust; a jump
+## heavy (or a long fall) lands with a body-fall thud and ring.
+func _on_landed(fall: float) -> void:
+	var feet := actor.global_position
+	landings_heard += 1
+	Sfx.emit(&"footstep", feet, own)
+	var runner: ActionRunner = actor.get(&"runner")
+	var heavy := (runner.is_running() and runner.action.id == &"jump_heavy") or fall > 1.5
+	if heavy:
+		Sfx.emit(&"body_fall", feet, own)
+	if Vfx.main != null:
+		if heavy:
+			Vfx.main.body_fall(feet)
+		else:
+			Vfx.main.dust(feet, &"roll")
 
 
 func _blade_mid() -> Vector3:

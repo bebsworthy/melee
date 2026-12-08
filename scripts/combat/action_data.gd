@@ -113,6 +113,20 @@ const WINDOW_NAMES := ["iframes", "cancel_roll", "cancel_move", "rotation_free",
 @export_range(0.0, 2.0, 0.05) var delay_min := 0.0
 @export_range(0.0, 2.0, 0.05) var delay_max := 0.0
 
+@export_group("Air (jump, MEL-fmgw)")
+## Runs airborne: no root motion; the body keeps its air velocity and falls
+## (the jump's takeoff, the jump attacks). Touching down doesn't end it.
+@export var air := false
+## Jump attacks: the clip plays its wind-up normally up to `hang_at`, then
+## runs at whatever rate (down to `hang_speed`, up to
+## PlayerTuning.jump_attack_max_rate) brings it to `land_at` when the body
+## touches down, so the strike meets the ground whatever the height.
+## 0 = no hang.
+@export_range(0.0, 3.0, 0.01) var hang_at := 0.0
+@export_range(0.02, 1.0, 0.01) var hang_speed := 0.1
+## Action time the body should land at (0 = hitbox_end).
+@export_range(0.0, 3.0, 0.01) var land_at := 0.0
+
 @export_group("Tracking (enemies)")
 ## Enemy swings turn toward their target fast while ROTATION_FREE is open (the
 ## opening pose), then at `track_speed` deg/s (the signal) until `track_until`,

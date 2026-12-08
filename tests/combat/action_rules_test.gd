@@ -139,3 +139,17 @@ func test_skill_only_when_free() -> void:
 	assert_str(ActionRules.pick(&"skill", null, 0.0)).is_equal("skill")
 	assert_str(ActionRules.pick(&"skill", light, 0.5)).is_equal("")
 	assert_str(ActionRules.pick(&"skill", light, 1.0, true)).is_equal("skill")
+
+
+func test_jump_only_when_free() -> void:
+	var light := _attack(&"light_a", &"light_b", &"")
+	assert_str(ActionRules.pick(&"jump", null, 0.0)).is_equal("jump")
+	assert_str(ActionRules.pick(&"jump", light, 0.5)).is_equal("")
+	assert_str(ActionRules.pick(&"jump", light, 1.0, true)).is_equal("jump")
+
+
+func test_in_the_air_attacks_are_jump_attacks_and_the_rest_waits() -> void:
+	assert_str(ActionRules.pick(&"light", null, 0.0, true, false, false, false, true)).is_equal("jump_light")
+	assert_str(ActionRules.pick(&"heavy", null, 0.0, true, true, false, true, true)).is_equal("jump_heavy")
+	for p in [&"roll", &"backstep", &"heal", &"skill", &"jump", &"swap_left"]:
+		assert_str(ActionRules.pick(p, null, 0.0, true, false, false, false, true)).is_equal("")

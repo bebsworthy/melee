@@ -18,6 +18,9 @@
 ## to end; the Player turns them into stow / draw on the upper body.
 ## `counter` (the guard-counter window after a block or deflect, in
 ## locomotion): a heavy is guard_counter; a light is a normal light.
+## Jump (MEL-fmgw): &"jump" only from locomotion or once an action has ended.
+## `air` (airborne, no action running): a light / heavy is the jump attack;
+## everything else waits for the landing.
 class_name ActionRules
 extends RefCounted
 
@@ -26,6 +29,8 @@ const HEAVY_START := &"heavy_a"
 const RUN_LIGHT := &"run_light"
 const RUN_HEAVY := &"run_heavy"
 const GUARD_COUNTER := &"guard_counter"
+const JUMP_LIGHT := &"jump_light"
+const JUMP_HEAVY := &"jump_heavy"
 
 
 ## `current`: the running or just-ended action (null in locomotion), `t` its
@@ -33,8 +38,14 @@ const GUARD_COUNTER := &"guard_counter"
 ## sprinting (locomotion only). Returns the action id to start, or &"" if the
 ## press has to wait.
 static func pick(press: StringName, current: ActionData, t: float, ended := false,
-		sprint := false, chain_broken := false, counter := false) -> StringName:
+		sprint := false, chain_broken := false, counter := false, air := false) -> StringName:
 	var free := current == null or ended
+	if air:
+		if press == &"light":
+			return JUMP_LIGHT
+		if press == &"heavy":
+			return JUMP_HEAVY
+		return &""
 	match press:
 		&"roll", &"backstep":
 			if free or current.is_open(ActionData.Win.CANCEL_TO_ROLL, t):
@@ -54,7 +65,7 @@ static func pick(press: StringName, current: ActionData, t: float, ended := fals
 				if current != null and not chain_broken:
 					link = current.next_light if light else current.next_heavy
 				return link if link != &"" else start
-		&"heal", &"skill", &"swap_left", &"swap_right":
+		&"heal", &"skill", &"swap_left", &"swap_right", &"jump":
 			if free:
 				return press
 	return &""

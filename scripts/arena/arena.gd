@@ -263,6 +263,7 @@ func _smoke() -> void:
 	var stance := await _smoke_stance(fails)
 	var shield := await _smoke_shield(fails)
 	var inputs := await _smoke_inputs(fails)
+	var jump := await _smoke_jump(fails)
 
 	# Walk (slowest tier, least momentum) up the stairs and the ramp: the top
 	# must be reachable without a lip blocking the capsule.
@@ -275,7 +276,7 @@ func _smoke() -> void:
 
 	if fails.is_empty():
 		print("SMOKE_OK arena run=%.2f sprint=%.2f skid=%.2f lean=%.2f stamina_after_sprint=%.0f arm=%.2f %s %s stairs_y=%.2f ramp_y=%.2f" % [
-			run, sprint, skid_speed, lean, drained, arm, roll, combat + " " + context + " " + lock + " " + defense + " " + charge + " " + crit + " " + hol + " " + kn + " " + fx + " " + ik + " " + stance + " " + shield + " " + inputs,
+			run, sprint, skid_speed, lean, drained, arm, roll, combat + " " + context + " " + lock + " " + defense + " " + charge + " " + crit + " " + hol + " " + kn + " " + fx + " " + ik + " " + stance + " " + shield + " " + inputs + " " + jump,
 			stairs_y, ramp_y])
 	else:
 		print("SMOKE_FAIL arena: " + "; ".join(fails))
@@ -2545,3 +2546,190 @@ func _swap_walk(button: StringName, sprint := false) -> Dictionary:
 		await get_tree().physics_frame
 	player.input_override = {"move": Vector2.ZERO}
 	return out
+
+# --- jump and falls (MEL-fmgw) ------------------------------------------------------
+
+## Holds `hold` (plus jump for two ticks) and tracks one jump until it lands:
+## apex, air time, ground distance takeoff → landing, facing, the foot IK
+## weight's lowest in the air. `each(t_air)` runs every airborne tick
+## (scripted presses).
+func _jump_once(hold: Dictionary, each := Callable()) -> Dictionary:
+	var ik := player.get_node(^"IK") as BodyIK
+	var j0 := player.jumps
+	var l0 := player.landings
+	var p0 := player.global_position
+	var down := hold.duplicate()
+	down["jump"] = true
+	player.input_override = down
+	await get_tree().physics_frame
+	await get_tree().physics_frame
+	player.input_override = hold.duplicate()
+	var out := {"jumped": false, "apex": 0.0, "air": 0.0, "dist": 0.0, "yaw0": player.loco.yaw,
+		"yaw1": 0.0, "land": &"", "ik_min": 1.0, "clock_land": -1.0}
+	if not await _until(func() -> bool: return player.jumps > j0, 0.3):
+		return out
+	out.jumped = true
+	p0 = player.global_position - player.get_real_velocity() / Engine.physics_ticks_per_second
+	var c0 := player.clock - 1.0 / Engine.physics_ticks_per_second
+	await _until(func() -> bool:
+		out.apex = maxf(out.apex, player.global_position.y - p0.y)
+		if player.air_t > 0.2:
+			out.ik_min = minf(out.ik_min, ik.feet_weight)
+		if each.is_valid() and player.airborne:
+			each.call(player.air_t)
+		return player.landings > l0, 3.0)
+	out.air = player.clock - c0
+	out.clock_land = player.clock
+	out.dist = _flat(player.global_position - p0).length()
+	out.yaw1 = player.loco.yaw
+	out.land = player.current_action().id if player.current_action() != null else &""
+	return out
+
+
+## Standing, running and sprint jumps (height, air time, distance, facing,
+## stamina, foot IK); no jump without stamina; a roll pressed in the air
+## fires after the landing; jump attacks hit the dummy at touchdown (light
+## at the apex and early; heavy: 42 / 30 stance, a stagger); walking off
+## the ramp's platform falls and lands long; a jump in the coyote time; a
+## hit in the air knocks down on landing.
+func _smoke_jump(fails: PackedStringArray) -> String:
+	var t := player.tuning
+	var out := PackedStringArray()
+	var open := Vector3(0, 0, -15)
+	await _until(func() -> bool: return player.state == Player.State.LOCO, 3.0)
+	# Standing jump.
+	await _reset(open, PI)
+	player.stamina.value = player.stamina.max_value
+	var s0 := player.stamina.value
+	var st := await _jump_once({"move": Vector2.ZERO})
+	var spent := s0 - player.stamina.value
+	if not st.jumped or absf(st.apex - t.jump_height) > t.jump_height * 0.05 \
+			or absf(st.air - t.jump_air_time) > t.jump_air_time * 0.05 or st.dist > 0.1 \
+			or st.land != &"jump_land" or st.ik_min > 0.01 or absf(spent - player.action(&"jump").stamina_cost) > 1.0:
+		fails.append("standing jump: %s (want apex %.2f, air %.2f s, in place, jump_land, IK 0, stamina %.0f; spent %.1f)" % [
+			st, t.jump_height, t.jump_air_time, player.action(&"jump").stamina_cost, spent])
+	out.append("jump_apex=%.2fm air=%.2fs" % [st.apex, st.air])
+	await _until(func() -> bool: return player.state == Player.State.LOCO, 2.0)
+	var ik := player.get_node(^"IK") as BodyIK
+	await _until(func() -> bool: return ik.feet_weight >= 1.0, 1.0)
+	if ik.feet_weight < 1.0:
+		fails.append("foot IK not back after a landing (%.2f)" % ik.feet_weight)
+	# Running and sprint jumps: the takeoff speed is kept, facing too.
+	for c: Array in [["run", {"move": Vector2(0, -1)}, t.run_speed], ["sprint", {"move": Vector2(0, -1), "roll": true}, t.sprint_speed]]:
+		await _reset(open + Vector3(0, 0, 8), PI)
+		player.stamina.value = player.stamina.max_value
+		player.input_override = c[1]
+		await _wait(1.2)
+		var r := await _jump_once(c[1])
+		var want: float = c[2] * r.air
+		if not r.jumped or absf(r.dist - want) > want * 0.1 or absf(angle_difference(r.yaw0, r.yaw1)) > 0.05:
+			fails.append("%s jump: %s (want %.2f m, facing kept)" % [c[0], r, want])
+		out.append("%s_jump=%.2fm" % [c[0], r.dist])
+		player.input_override = {"move": Vector2.ZERO}
+		await _until(func() -> bool: return player.state == Player.State.LOCO, 3.0)
+	# No stamina: no jump.
+	await _reset(open, PI)
+	player.stamina.spend(player.stamina.value)  # empty, regen delayed
+	var nj := await _jump_once({"move": Vector2.ZERO})
+	if nj.jumped:
+		fails.append("jumped with no stamina")
+	await _wait(0.4)
+	# A roll pressed just before the landing fires after it.
+	await _reset(open, PI)
+	player.stamina.value = player.stamina.max_value
+	var rolled := [false]
+	var ro := await _jump_once({"move": Vector2.ZERO}, func(_air: float) -> void:
+		if not rolled[0] and player.velocity.y < 0.0 and player.air_t_land < 0.1:
+			rolled[0] = true
+			player.input_override = {"move": Vector2(0, -1), "roll": true}
+		elif rolled[0]:
+			player.input_override = {"move": Vector2(0, -1)})
+	var roll_after := await _until(func() -> bool: return player.is_action(&"roll"), 0.5)
+	if not rolled[0] or ro.land == &"roll" or not roll_after:
+		fails.append("roll pressed in the air: landed in %s, rolled after %s" % [ro.land, roll_after])
+	player.input_override = {"move": Vector2.ZERO}
+	await _until(func() -> bool: return player.state == Player.State.LOCO, 2.0)
+	# Jump attacks on the dummy, standing 1.2 m in front of it.
+	var front := dummy.global_basis.z
+	front.y = 0.0
+	front = front.normalized()
+	var at := dummy.global_position + front * 1.2
+	var face := atan2(-front.x, -front.z)
+	# [attack, press when, damage, stance, reaction]
+	for c: Array in [[&"light", "apex", &"jump_light"], [&"light", "early", &"jump_light"], [&"heavy", "apex", &"jump_heavy"]]:
+		await _until(func() -> bool: return player.state == Player.State.LOCO, 3.0)
+		await _reset(at, face)
+		dummy.reset()
+		player.stamina.value = player.stamina.max_value
+		var a := player.action(c[2])
+		var pressed := [false]
+		var hit_clock := [-1.0]
+		var react := [&""]
+		var jr := await _jump_once({"move": Vector2.ZERO}, func(air: float) -> void:
+			var now: bool = air >= t.jump_attack_from + 0.02 if c[1] == "early" else player.velocity.y <= 0.0
+			if not pressed[0] and now:
+				pressed[0] = true
+				player.input_override = {"move": Vector2.ZERO, c[0]: true}
+			elif pressed[0]:
+				player.input_override = {"move": Vector2.ZERO}
+			if dummy.hits > 0 and hit_clock[0] < 0.0:
+				hit_clock[0] = player.clock
+				react[0] = dummy.reaction)
+		await _until(func() -> bool:
+			if dummy.hits > 0 and hit_clock[0] < 0.0:
+				hit_clock[0] = player.clock
+				react[0] = dummy.reaction
+			return hit_clock[0] >= 0.0, 1.0)
+		var lost := dummy.stance_max - dummy.stance
+		var gap: float = hit_clock[0] - jr.clock_land if hit_clock[0] >= 0.0 else INF
+		var want_react: StringName = dummy.heavy_stagger if a.tier == ActionData.Tier.HEAVY else react[0]
+		if hit_clock[0] < 0.0 or absf(gap) > 0.1 or absf(dummy.last_damage - a.damage) > 0.01 \
+				or absf(lost - a.stance_damage) > 0.5 or react[0] != want_react:
+			fails.append("%s pressed %s: hit %.2f s from touchdown (want ±0.10), damage %.0f stance -%.0f reaction %s (want %.0f, -%.0f, %s); jump %s" % [
+				c[2], c[1], gap, dummy.last_damage, lost, react[0], a.damage, a.stance_damage, want_react, jr])
+		out.append("%s_%s=%+.2fs" % [c[2], c[1], gap])
+		player.input_override = {"move": Vector2.ZERO}
+		await _wait(0.3)
+	dummy.reset()
+	await _until(func() -> bool: return player.state == Player.State.LOCO, 3.0)
+	# Walking off the ramp's platform (2 m): air loop, then the long landing.
+	await _reset(Vector3(15, 2.05, 1.0), 0.0)
+	var saw_air := [false]
+	var l0 := player.landings
+	player.input_override = {"move": Vector2(0, -1), "walk": true}
+	await _until(func() -> bool:
+		saw_air[0] = saw_air[0] or player.state == Player.State.AIR
+		return player.landings > l0, 4.0)
+	var fall: float = player.last_landing.get("fall", 0.0)
+	var long_land := player.is_action(&"jump_land_long")
+	player.input_override = {"move": Vector2.ZERO}
+	if not saw_air[0] or not long_land or absf(fall - 2.0) > 0.1:
+		fails.append("walk off a 2 m ledge: air %s, landed in %s, fall %.2f" % [saw_air[0],
+			player.current_action().id if player.current_action() != null else &"-", fall])
+	out.append("ledge_fall=%.2fm" % fall)
+	await _until(func() -> bool: return player.state == Player.State.LOCO, 2.0)
+	# A jump just after leaving the edge (coyote time) still jumps.
+	await _reset(Vector3(15, 2.05, 1.0), 0.0)
+	player.stamina.value = player.stamina.max_value
+	player.input_override = {"move": Vector2(0, -1)}
+	await _until(func() -> bool: return not player.is_on_floor(), 3.0)
+	var j0 := player.jumps
+	var cj := await _jump_once({"move": Vector2(0, -1)})
+	if not cj.jumped or player.jumps != j0 + 1:
+		fails.append("no jump in the coyote time (off the floor %.2f s)" % player._off_floor)
+	player.input_override = {"move": Vector2.ZERO}
+	await _until(func() -> bool: return player.state == Player.State.LOCO, 3.0)
+	# Hit in the air: no flinch up there, knocked down on landing.
+	await _reset(open, PI)
+	player.hp = t.hp_max
+	player.stamina.value = player.stamina.max_value
+	var hit := [false]
+	var hj := await _jump_once({"move": Vector2.ZERO}, func(_air: float) -> void:
+		if not hit[0] and player.velocity.y <= 0.0:
+			hit[0] = true
+			player.take_hit(_hit_event(dummy.actions.get(&"dummy_light"))))
+	if hj.land != &"knockdown" or player.hp >= t.hp_max:
+		fails.append("hit in the air: landed in %s, hp %.0f" % [hj.land, player.hp])
+	await _until(func() -> bool: return player.state == Player.State.LOCO, 4.0)
+	player.hp = t.hp_max
+	return " ".join(out)

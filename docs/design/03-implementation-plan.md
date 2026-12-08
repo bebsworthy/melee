@@ -283,14 +283,10 @@ Specced in [07-m3-spec.md](07-m3-spec.md): a public clone that runs, loadouts an
 - **Smoke** (`_smoke_knight`): the guard up while strafing, the guard drop before a swing, a blocked heavy costing stance and no HP, three quick lights parried on the third and riposted (45, alive, back up), a delayed overhead's hold matching its delay, a roll during a wind-up caught and turned to.
 - **Playtest 14:** "Does the knight punish mashing and reward reading it, without feeling unfair?"
 
-### Later
-Jump and jump attack. Shield bash variants. Unarmed (boxing), dual swords, greatsword, polearm, war hammer: each a `WeaponData` + `StanceData` + actions on the M3 loadout model (big weapons need new animation).
-
-### Animation improvements log
-Issues seen in play, to fix in an animation pass (newest first):
-- **No heal animation with the shield** (2026-12-07, Playtest 12b). `heal` plays `ual2/Consume`, which drinks with the left hand; in `sword_shield` the stance's arm and grip layers hold the left arm (relaxed at the side, the fist on the shield grip), so nothing shows. Options: a stance-specific heal (`StanceData` actions), `ClipMirror` to drink with the right hand (the sword is in it), or `heal.arm_hold` 0 plus a grip release so the shield hand drinks (the board crosses the face).
+### After Phase 16: tracked in ticket
+From 2026-12-08 new work is tracked with the `ticket` CLI (project MEL; `ticket list`, mirror in [docs/tasks/](../tasks/)), not in this plan. The former "Later" list and the animation improvements log moved there as tickets (jump, armor, weapon classes, bash variants, vocals, camera recentre, and the animation fixes). This file keeps the record of Phases 0–16.
 
 ## Open decisions (yours)
 1. ~~**Sword only, or sword + shield?**~~ Resolved 2026-12-06: both, switchable in game (M3, Phase 14). Changes the idle, guard and parry clips. Default: sword + shield (UAL2 has the shield clips). *Phase 6 went sword-only for now:* there is no shield model in the repo, so the guard is `Sword_Block` and the perfect guard is a sword deflect (Lies of P / Sekiro style). A shield can be added later with the shield clip set.
 2. ~~**Buy UAL1 Pro (~$10) for strafes**, or retarget Mixamo?~~ Resolved 2026-12-05: bought the UAL1 + UAL2 Source editions (CC0), which include 8-way walk and jog. See [05-ual-source-catalog.md](05-ual-source-catalog.md).
-3. **"Ragdoll"**: is death/hit ragdoll physics enough, or do you want an active ragdoll (physics-driven body that follows animation, à la TABS/Gang Beasts)? The plan assumes the Souls approach: animation-driven, ragdoll only on death.
+3. **"Ragdoll"** (now ticket MEL-rynt): is death/hit ragdoll physics enough, or do you want an active ragdoll (physics-driven body that follows animation, à la TABS/Gang Beasts)? The plan assumes the Souls approach: animation-driven, ragdoll only on death.

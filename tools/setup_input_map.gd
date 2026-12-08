@@ -39,6 +39,8 @@ func _init() -> void:
 		_mouse(MOUSE_BUTTON_RIGHT, true), _key(KEY_E), _axis(JOY_AXIS_TRIGGER_LEFT, 1.0)])
 	_action("lock_on", BUTTON_DZ, [_mouse(MOUSE_BUTTON_MIDDLE), _key(KEY_Q), _btn(JOY_BUTTON_RIGHT_STICK)])
 	_action("heal", BUTTON_DZ, [_key(KEY_R), _btn(JOY_BUTTON_X)])
+	# Jump (MEL-fmgw): Elden Ring's A on the pad; C on the keyboard (F is the heavy).
+	_action("jump", BUTTON_DZ, [_key(KEY_C), _btn(JOY_BUTTON_A)])
 	# Weapon swaps (Souls: d-pad left / right cycle each hand).
 	_action("swap_left", BUTTON_DZ, [_key(KEY_LEFT), _btn(JOY_BUTTON_DPAD_LEFT)])
 	_action("swap_right", BUTTON_DZ, [_key(KEY_RIGHT), _btn(JOY_BUTTON_DPAD_RIGHT)])

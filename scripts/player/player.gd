@@ -56,8 +56,12 @@ signal lock_changed(target: Node3D)
 signal hit_taken(ev: HitEvent)
 signal died
 signal respawned
+## Touched down after being airborne (MEL-fmgw): `fall` is the drop from the
+## highest point (m).
+signal landed(fall: float)
 
-enum State { LOCO, ACTION, DEAD }
+## AIR: airborne with no action running (after the takeoff, or falling).
+enum State { LOCO, ACTION, DEAD, AIR }
 
 ## Weapon swap presses (buffered like the others; see _start_swap).
 const SWAPS: Array[StringName] = [&"swap_left", &"swap_right"]
@@ -214,6 +218,33 @@ var _swap_was := {}
 ## Idle cross-fade: the IdleMix slot the stance's idle is in, and the mix.
 var _idle_slot := "a"
 var _idle_mix := 0.0
+## Airborne (MEL-fmgw): from a jump's takeoff, or once off the floor longer
+## than coyote_time, until touchdown. The body falls at `air_g` and moves at
+## the air velocity (`_air_vel`, steered a little).
+var airborne := false
+var air_g := 20.0
+## Seconds since takeoff; height above the ground and predicted time to land
+## (from a ray down, this tick).
+var air_t := 0.0
+var air_height := INF
+var air_t_land := INF
+## The jump attack's clock rate this tick (the hang), for the overlay.
+var jump_rate := 1.0
+var _air_vel := Vector2.ZERO
+var _air_cap := 0.0
+var _air_top := 0.0
+var _off_floor := 0.0
+## Height of the floor last stood on (a fall's drop is measured from it).
+var _floor_y := 0.0
+var _air_attacked := false
+## Hit while airborne: knocked down on landing.
+var _air_hit: HitEvent
+var _jump_was := false
+## Jumps and landings (smoke), and the last landing: {fall, t (air time),
+## action, action_t}.
+var jumps := 0
+var landings := 0
+var last_landing := {}
 @onready var hurtbox: Hurtbox = $Hurtbox
 
 
@@ -349,6 +380,9 @@ func _physics_process(delta: float) -> void:
 		_push(&"heal", move_dir, presses.read(&"heal", now))
 	if (inp.skill and not _skill_was) or _pressed_since(inp, &"skill"):
 		_push(&"skill", move_dir, presses.read(&"skill", now))
+	if (inp.jump and not _jump_was) or _pressed_since(inp, &"jump"):
+		_push(&"jump", move_dir, presses.read(&"jump", now))
+	_jump_was = inp.jump
 	for sw in SWAPS:
 		if (inp[sw] and not _swap_was.get(sw, false)) or _pressed_since(inp, sw):
 			_push(sw, move_dir, presses.read(sw, now))
@@ -384,6 +418,8 @@ func _physics_process(delta: float) -> void:
 			_sprint_why = _busy_reason() if state != State.LOCO else ("no stick" if stick == Vector2.ZERO
 				else "no stamina" if _sprint_locked else "swapping" if swapping() else "-")
 	var prev_yaw := loco.yaw
+	if airborne:
+		_probe_ground()
 	_try_buffered()
 	if upper.is_running():
 		_step_swap(delta)
@@ -418,26 +454,34 @@ func _physics_process(delta: float) -> void:
 	var hv: Vector3
 	if state == State.ACTION:
 		hv = _step_action(move_dir, delta)
-		if state == State.ACTION and runner.action.motion == ActionData.Motion.ROOT_MOTION:
+		if state == State.ACTION and runner.action.motion == ActionData.Motion.ROOT_MOTION \
+				and not runner.action.air:
 			hv = _stop_at_enemies(hv, delta)
+	elif state == State.AIR:
+		hv = _air_motion(move_dir, delta, false)
 	else:
 		var face := _to_target() if lock_target != null and not sprinting else Vector2.ZERO
 		hv = loco.step(move_dir, inp.walk or guarding, sprinting, delta, face)
 	velocity.x = hv.x
 	velocity.z = hv.z
-	if is_on_floor():
+	if airborne:
+		velocity.y -= air_g * delta * 0.5  # half now, half after: an exact arc
+	elif is_on_floor():
 		velocity.y = 0.0
 	else:
 		velocity.y -= tuning.gravity * delta
 	move_and_slide()
+	if airborne:
+		velocity.y -= air_g * delta * 0.5
 	rotation.y = loco.yaw
+	_update_air(delta)
 
 	# Blend by the speed actually achieved, so pushing into a wall doesn't run in place.
 	var real := get_real_velocity()
 	anim_speed = minf(loco.speed, Vector2(real.x, real.z).length())
 	# Lean into turns: positive yaw rate turns left.
 	var turn_rate := angle_difference(prev_yaw, loco.yaw) / delta
-	var lean_goal := 0.0 if state == State.ACTION else clampf(turn_rate / tuning.lean_turn_rate, -1.0, 1.0)
+	var lean_goal := 0.0 if state != State.LOCO else clampf(turn_rate / tuning.lean_turn_rate, -1.0, 1.0)
 	lean = lerpf(lean, lean_goal, 1.0 - exp(-delta / maxf(tuning.lean_smoothing, 0.001)))
 	loco_blend.update(anim_tree, lean, anim_speed, delta)
 	# Strafe blend: ground velocity in the body's frame (x = left, y = forward).
@@ -462,13 +506,13 @@ func _read_input() -> Dictionary:
 			"light": input_override.get("light", false), "heavy": input_override.get("heavy", false),
 			"lock": input_override.get("lock", false), "switch": input_override.get("switch", sw),
 			"guard": input_override.get("guard", false), "heal": input_override.get("heal", false),
-			"skill": input_override.get("skill", false),
+			"skill": input_override.get("skill", false), "jump": input_override.get("jump", false),
 			"swap_left": input_override.get("swap_left", false),
 			"swap_right": input_override.get("swap_right", false)}
 	if not input_enabled:
 		return {"move": Vector2.ZERO, "walk": walk_toggled, "roll": false, "light": false,
 			"heavy": false, "lock": false, "switch": 0, "guard": false, "heal": false, "skill": false,
-			"swap_left": false, "swap_right": false}
+			"jump": false, "swap_left": false, "swap_right": false}
 	# Right-stick flick (locked only; otherwise the stick turns the camera).
 	var look_x := Stick.read_actions(&"look_left", &"look_right", &"look_up", &"look_down").x
 	if absf(look_x) < tuning.switch_flick_off:
@@ -488,6 +532,7 @@ func _read_input() -> Dictionary:
 		"guard": Input.is_action_pressed(&"guard", true),
 		"heal": Input.is_action_pressed(&"heal"),
 		"skill": Input.is_action_pressed(&"skill"),
+		"jump": Input.is_action_pressed(&"jump"),
 		"swap_left": Input.is_action_pressed(&"swap_left"),
 		"swap_right": Input.is_action_pressed(&"swap_right"),
 		# Pressed since the last tick, even if already released: a tap shorter
@@ -501,6 +546,7 @@ func _read_input() -> Dictionary:
 			&"guard": Input.is_action_just_pressed(&"guard", true),
 			&"heal": Input.is_action_just_pressed(&"heal"),
 			&"skill": Input.is_action_just_pressed(&"skill"),
+			&"jump": Input.is_action_just_pressed(&"jump"),
 			&"swap_left": Input.is_action_just_pressed(&"swap_left"),
 			&"swap_right": Input.is_action_just_pressed(&"swap_right"),
 		},
@@ -606,6 +652,8 @@ func _camera_relative(s: Vector2) -> Vector2:
 func ik_feet_goal() -> float:
 	if state == State.DEAD or ragdoll.is_ragdoll():
 		return 0.0
+	if state == State.AIR:
+		return 0.0
 	var a := current_action()
 	return a.foot_ik if a != null else 1.0
 
@@ -667,7 +715,11 @@ func _try_buffered(ended: ActionData = null) -> void:
 	if swapping() and buffer.action != &"roll" and buffer.action != &"backstep":
 		return
 	var id: StringName
-	if state == State.ACTION:
+	if _in_air_free():
+		id = ActionRules.pick(buffer.action, null, 0.0, true, false, false, false, true)
+		if id == &"" or not _air_attack_ok():
+			return  # waits for the landing (or the attack's height)
+	elif state == State.ACTION:
 		id = ActionRules.pick(buffer.action, runner.action, runner.t, runner.finished(), false,
 			_chain_broken)
 	else:
@@ -692,7 +744,7 @@ func _try_buffered(ended: ActionData = null) -> void:
 		return
 	var next: ActionData = actions.get(id)
 	# A light that would swing now: a riposte or backstab if one is on.
-	if buffer.action == &"light" and is_attack(next):
+	if buffer.action == &"light" and is_attack(next) and not airborne:
 		var c := find_crit()
 		if not c.is_empty():
 			_resolve_press(InputHistory.Outcome.FIRED, String(CRITS[c.kind]))
@@ -900,6 +952,8 @@ func _busy_reason() -> String:
 		return "swapping"
 	if state == State.DEAD:
 		return "dead"
+	if state == State.AIR:
+		return "in the air"
 	return "not allowed"
 
 
@@ -934,6 +988,11 @@ func _start_action(action: ActionData, dir: Vector2) -> void:
 	sprinting = false
 	if anim != null:
 		slots.play_action(action.clip, action.blend_in, action.speed, action.clip_start)
+	if action.air and not airborne:
+		_launch()
+	elif action.air and is_attack(action):
+		_air_attacked = true
+	jump_rate = 1.0
 	action_started.emit(action.id)
 
 
@@ -944,11 +1003,15 @@ func _step_action(move_dir: Vector2, delta: float) -> Vector3:
 	if runner.is_open(ActionData.Win.ROTATION_FREE):
 		loco.turn_toward(_to_target() if locked_attack else move_dir, delta)
 		rotation.y = loco.yaw
+	if a.air and locked_attack and runner.t < a.hitbox_end and _to_target() != Vector2.ZERO:
+		var to := _to_target()
+		loco.yaw = rotate_toward(loco.yaw, atan2(to.x, to.y), deg_to_rad(tuning.jump_attack_turn) * delta)
+		rotation.y = loco.yaw
 	# Warp: before the hitbox, scale the remaining root travel so the swing
 	# arrives at striking distance (only toward the target, never past it).
 	warp = 1.0
 	var warp_end := a.warp_until if a.warp_until > 0.0 else a.hitbox_start
-	if locked_attack and runner.t < warp_end:
+	if locked_attack and not a.air and runner.t < warp_end:
 		var rem := (runner.travel_at(warp_end) - runner.travel_at(runner.t)).length() \
 				* runner.motion_scale()
 		if rem > 0.02:
@@ -961,7 +1024,11 @@ func _step_action(move_dir: Vector2, delta: float) -> Vector3:
 		_charge_ok = false
 	charging = _charge_ok and runner.is_open(ActionData.Win.CHARGE)
 	var scale := a.charge_speed if charging else 1.0
-	if a.charge_to != &"":
+	if a.hang_at > 0.0:
+		jump_rate = JumpMath.hang_rate(runner.t, a.hang_at, a.land_at if a.land_at > 0.0 else a.hitbox_end,
+			air_t_land, a.hang_speed, tuning.jump_attack_max_rate, not airborne)
+		scale *= jump_rate
+	if a.charge_to != &"" or a.hang_at > 0.0:
 		slots.set_action_speed(a.speed * scale)
 	var t0 := runner.t
 	var rm := runner.step(delta * scale) * warp
@@ -976,7 +1043,11 @@ func _step_action(move_dir: Vector2, delta: float) -> Vector3:
 	if runner.rec_started:
 		slots.play_action(a.clip_rec, 0.05, a.speed)
 	var hv: Vector3
-	if a.motion == ActionData.Motion.BRAKE:
+	if a.air and airborne:
+		hv = _air_motion(move_dir, delta, locked_attack)
+	elif a.air:
+		hv = loco.brake(tuning.land_brake, delta)
+	elif a.motion == ActionData.Motion.BRAKE:
 		hv = loco.brake(a.brake_decel, delta)
 	else:
 		hv = model.skeleton.global_basis * rm / delta
@@ -1001,6 +1072,131 @@ func _commit_charge(a: ActionData) -> void:
 	slots.set_action_speed(c.speed)
 	combat_log.attack_started(self, c)
 	action_started.emit(c.id)
+
+
+# --- jump and falls (MEL-fmgw) ----------------------------------------------------
+
+## Airborne with nothing holding the body: the air loop, or the jump's takeoff
+## (a jump attack can replace it).
+func _in_air_free() -> bool:
+	if not airborne:
+		return false
+	return state == State.AIR or (state == State.ACTION and runner.action.air and not is_attack(runner.action))
+
+
+## A jump attack may start now: one per jump, from jump_attack_from after
+## takeoff, while high enough above the ground.
+func _air_attack_ok() -> bool:
+	return not _air_attacked and air_t >= tuning.jump_attack_from \
+			and air_height >= tuning.jump_attack_min_height
+
+
+## The jump's takeoff (from _start_action of an `air` action on the ground):
+## launch speed and gravity from jump_height / jump_air_time.
+func _launch() -> void:
+	var l := JumpMath.launch(tuning.jump_height, tuning.jump_air_time)
+	_go_airborne(l.y)
+	velocity.y = l.x
+	jumps += 1
+
+
+func _go_airborne(g: float) -> void:
+	airborne = true
+	air_g = g
+	air_t = 0.0
+	_air_top = maxf(global_position.y, _floor_y)
+	_air_attacked = false
+	_air_hit = null
+	_air_vel = Vector2(velocity.x, velocity.z)
+	_air_cap = maxf(_air_vel.length(), tuning.run_speed)
+	sprinting = false
+	_probe_ground()
+
+
+## Airborne with no action: the air loop.
+func _enter_air() -> void:
+	state = State.AIR
+	slots.play_action(tuning.air_clip, tuning.air_fade)
+
+
+## Horizontal velocity in the air: the takeoff's, steered a little toward the
+## stick (or, `aim`, toward the lock target), never above _air_cap.
+func _air_motion(move_dir: Vector2, delta: float, aim: bool) -> Vector3:
+	var steer := move_dir
+	var acc := tuning.air_control
+	if aim and lock_target != null:
+		steer = _to_target()
+		acc = tuning.jump_attack_steer
+	if steer != Vector2.ZERO:
+		_air_vel = (_air_vel + steer.normalized() * acc * delta).limit_length(_air_cap)
+	var v := Vector3(_air_vel.x, 0.0, _air_vel.y)
+	loco.set_velocity(v)
+	return v
+
+
+## Height above the ground below (a ray on the level's layer) and the time to
+## land from it at the current vertical speed.
+func _probe_ground() -> void:
+	var from := global_position + Vector3.UP * 0.1
+	var q := PhysicsRayQueryParameters3D.create(from, from + Vector3.DOWN * 50.0, WORLD_LAYER, [get_rid()])
+	var r := get_world_3d().direct_space_state.intersect_ray(q)
+	air_height = global_position.y - (r.position as Vector3).y if not r.is_empty() else INF
+	air_t_land = JumpMath.time_to_land(air_height, velocity.y, air_g)
+
+
+## After the move: touchdown, or leaving the floor (past coyote_time: falling).
+func _update_air(delta: float) -> void:
+	if state == State.DEAD:
+		return
+	if airborne:
+		air_t += delta
+		_air_top = maxf(_air_top, global_position.y)
+		var real := get_real_velocity()
+		_air_vel = Vector2(real.x, real.z)  # a wall stops it
+		if air_t > 0.05 and is_on_floor():
+			_land()
+		return
+	_off_floor = 0.0 if is_on_floor() else _off_floor + delta
+	if is_on_floor():
+		_floor_y = global_position.y
+	if _off_floor > tuning.coyote_time and not crit_lock:
+		_go_airborne(tuning.gravity)
+		if state == State.LOCO:
+			_enter_air()
+
+
+func _land() -> void:
+	var fall := _air_top - global_position.y
+	airborne = false
+	_off_floor = 0.0
+	_floor_y = global_position.y
+	velocity.y = 0.0
+	landings += 1
+	var a := current_action()
+	last_landing = {"fall": fall, "t": air_t, "action": a.id if a != null else &"",
+		"action_t": runner.t if a != null else 0.0}
+	landed.emit(fall)
+	if _air_hit != null:
+		var ev := _air_hit
+		_air_hit = null
+		_react(actions.get(&"knockdown"), ev)
+		return
+	if state == State.AIR or (a != null and a.air and not is_attack(a)):
+		var land: ActionData = actions.get(&"jump_land_long" if fall > tuning.long_fall_height else &"jump_land")
+		if land != null:
+			_start_action(land, Vector2.ZERO)
+		else:
+			_end_action(tuning.loco_fade)
+
+
+## F1 line while airborne, "" on the ground.
+func air_readout() -> String:
+	if not airborne:
+		return ""
+	return "air %4.2f s  h %5.2f m  vy %+5.1f  land in %4.2f s  g %4.1f  attack %s  rate %4.2f%s" % [
+		air_t, air_height, velocity.y, air_t_land, air_g,
+		"used" if _air_attacked else ("ok" if _air_attack_ok() else "-"), jump_rate,
+		"  HIT → knockdown" if _air_hit != null else ""]
 
 
 ## Root motion into an enemy stops at its body instead of sliding around it
@@ -1029,7 +1225,9 @@ func _end_action(fade: float) -> void:
 	_escape = false
 	runner.stop()
 	state = State.LOCO
-	if slots.is_in_action():
+	if airborne:
+		_enter_air()
+	elif slots.is_in_action():
 		slots.to_locomotion(fade)
 
 
@@ -1154,6 +1352,9 @@ func take_hit(ev: HitEvent) -> void:
 		if state == State.DEAD:
 			pass
 		elif state == State.ACTION and (runner.is_open(ActionData.Win.HYPERARMOR) or charging):
+			jolt.kick(ev.direction, 0.25)
+		elif airborne:
+			_air_hit = ev  # knocked down on landing
 			jolt.kick(ev.direction, 0.25)
 		else:
 			var heavy := ev.tier == ActionData.Tier.HEAVY
@@ -1313,6 +1514,8 @@ func _die(dir: Vector3) -> void:
 	_set_lock(null)
 	velocity = Vector3.ZERO
 	loco.set_velocity(Vector3.ZERO)
+	airborne = false
+	_air_hit = null
 	collision_layer = 0
 	ragdoll.start(dir * tuning.ragdoll_push)
 	_log_defense("YOU DIED")
@@ -1335,6 +1538,9 @@ func respawn() -> void:
 		_resolve_press(InputHistory.Outcome.CLEARED, "respawn")
 	buffer.clear()
 	_cancel_swap()
+	airborne = false
+	_air_hit = null
+	_off_floor = 0.0
 	state = State.LOCO
 	slots.to_locomotion(0.0)
 	respawned.emit()

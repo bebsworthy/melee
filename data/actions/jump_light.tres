@@ -1,0 +1,26 @@
+[gd_resource type="Resource" script_class="ActionData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/action_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"jump_light"
+clip = &"ual2/Sword_Aerial_A"
+clip_rec = &"ual1/Jump_Land"
+blend_in = 0.06
+blend_out = 0.2
+duration = 0.78
+motion = 1
+face_input = false
+stamina_cost = 18.0
+damage = 16.0
+stance_damage = 15.0
+air = true
+hang_at = 0.14
+hang_speed = 0.1
+land_at = 0.33
+foot_ik = 0.0
+hitbox_start = 0.2
+hitbox_end = 0.31
+cancel_roll_start = 0.63
+cancel_roll_end = 0.78

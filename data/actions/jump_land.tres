@@ -1,0 +1,21 @@
+[gd_resource type="Resource" script_class="ActionData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/action_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"jump_land"
+clip = &"ual1/Jump_Land"
+blend_in = 0.05
+blend_out = 0.2
+duration = 0.35
+motion = 1
+brake_decel = 12.0
+face_input = false
+regen_block = false
+cancel_roll_start = 0.1
+cancel_roll_end = 0.35
+cancel_move_start = 0.15
+cancel_move_end = 0.35
+chain_start = 0.15
+chain_end = 0.35
