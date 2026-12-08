@@ -44,6 +44,10 @@ mocap:
 hitgrid *args:
     {{godot}} --path . scenes/arena/arena.tscn -- --hitgrid {{args}}
 
+# Frame-data sheet (balance) to docs/balance/frame-data.md; `just frame-data --log` adds logs/combat.log counts
+frame-data *args:
+    {{godot}} --headless --path . -s res://tools/frame_data.gd -- --out=docs/balance/frame-data.md {{args}}
+
 # Print what the imported assets contain (clip lengths, root motion, sockets)
 inspect:
     {{godot}} --headless --path . -s res://tools/inspect_assets.gd

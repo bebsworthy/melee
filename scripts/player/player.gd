@@ -1305,6 +1305,7 @@ func _update_guard(held: bool, pressed: bool, delta: float) -> void:
 func take_hit(ev: HitEvent) -> void:
 	if state == State.DEAD:
 		return
+	var hp0 := hp
 	clear_buffer()
 	var block_cost := ev.action.block_stamina * ev.action.guard_pressure if ev.action != null else ev.damage
 	var g := guard_data()
@@ -1361,6 +1362,7 @@ func take_hit(ev: HitEvent) -> void:
 			_react(actions.get(&"knockdown" if heavy else &"flinch"), ev)
 			if not heavy:
 				loco.set_velocity(ev.direction * tuning.flinch_push)
+	_log_taken(ev, HitEvent.Result.keys()[ev.result], hp0)
 	hit_taken.emit(ev)
 
 
@@ -1418,13 +1420,25 @@ func crit_hit(ev: HitEvent) -> void:
 	crits_taken += 1
 	_crit_victim_end()
 	ev.result = HitEvent.Result.HIT
+	var hp0 := hp
 	_damage(ev.damage, ev)
+	_log_taken(ev, "CRIT", hp0)
 	if state != State.DEAD:
 		combo_hits = 0
 		_start_action(actions.get(&"knockdown"), Vector2(-ev.direction.x, -ev.direction.z))
 		_escape = false
 		jolt.kick(ev.direction, 0.3)
 	hit_taken.emit(ev)
+
+
+## One combat-log line per hit taken (CombatLogStats reads it: what each
+## enemy swing does to the player).
+func _log_taken(ev: HitEvent, result: String, hp0: float) -> void:
+	if combat_log == null:
+		return
+	combat_log.note("took %s from %s: %s %.0f damage (hp %.0f)" % [
+		ev.action.id if ev.action != null else &"?",
+		ev.attacker.name if ev.attacker != null else &"?", result, hp0 - hp, hp])
 
 
 func _crit_victim_end() -> void:
