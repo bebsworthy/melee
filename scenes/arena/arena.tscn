@@ -302,4 +302,4 @@ transform = Transform3D(-0.7071, 0, 0.7071, 0, 1, 0, -0.7071, 0, -0.7071, 9, 0, 
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0, -22)
 
 [node name="Knight" parent="." instance=ExtResource("6_knight")]
-transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 18, 0, -22)
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -26, 0, 16)

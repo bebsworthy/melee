@@ -1838,12 +1838,18 @@ func _smoke_knight(fails: PackedStringArray) -> String:
 	add_child(knight)
 	knight.active = true
 	knight.ai.rng.seed = 11
-	var home := knight.home.origin
+	var home := knight.home
+	# Each enemy can be fought alone: one at the end of its leash is still out
+	# of the other's sight from home.
+	var apart := home.origin.distance_to(hollow.home.origin)
+	var reach := maxf(d.leash_fight + hollow.ai_data.sight_range, hollow.ai_data.leash_fight + d.sight_range)
+	if apart <= reach:
+		fails.append("hollow and knight homes %.1f m apart (want > %.1f)" % [apart, reach])
 	var G := HollowAI.Goal
 	var saved := [d.parry_chance, d.guard_chance, d.hold_min, d.hold_max]
 
 	# 1. Strafing in battle, the shield is up.
-	await _knight_reset(home + Vector3(0, 0, 3.0), true)
+	await _knight_reset(home * Vector3(0, 0, 3.0), true)
 	knight.ai.goals = [{"kind": G.STRAFE, "life": 3.0}]
 	var guarded := await _until(func() -> bool: return knight.guarding and knight.guard_weight > 0.9, 1.5)
 	await _shot("16a_knight_guard")
@@ -1851,7 +1857,7 @@ func _smoke_knight(fails: PackedStringArray) -> String:
 		fails.append("knight strafe: no guard (%s, goals %s)" % [knight.ai.state_name(), knight.ai.goals])
 
 	# 2. The guard drops guard_drop s before a first swing.
-	await _knight_reset(home + Vector3(0, 0, 1.8), true)
+	await _knight_reset(home * Vector3(0, 0, 1.8), true)
 	knight.ai.goals = [{"kind": G.STRAFE, "life": 0.6}]
 	await _wait(0.6)
 	knight.ai.goals.clear()
@@ -1877,7 +1883,7 @@ func _smoke_knight(fails: PackedStringArray) -> String:
 	d.hold_max = 2.5
 
 	# 3. A blocked heavy costs stance (its shield absorbs all the damage).
-	await _knight_reset(home + Vector3(0, 0, 1.6), true)
+	await _knight_reset(home * Vector3(0, 0, 1.6), true)
 	knight.ai.goals = [{"kind": G.GUARD, "life": 10.0}]
 	player._set_lock(knight)
 	await _until(func() -> bool: return knight.guard_weight > 0.9, 1.0)
@@ -1894,7 +1900,7 @@ func _smoke_knight(fails: PackedStringArray) -> String:
 	# 4. Three quick lights into its guard: the third is parried, the player
 	# riposted (45: 1.5× its heavy) and back on their feet.
 	d.parry_chance = 1.0
-	await _knight_reset(home + Vector3(0, 0, 1.6), true)
+	await _knight_reset(home * Vector3(0, 0, 1.6), true)
 	knight.ai.goals = [{"kind": G.GUARD, "life": 10.0}]
 	player._set_lock(knight)
 	await _until(func() -> bool: return knight.guard_weight > 0.9, 1.0)
@@ -1923,7 +1929,7 @@ func _smoke_knight(fails: PackedStringArray) -> String:
 	d.hold_max = saved[3]
 
 	# 5. A delayed overhead holds its wind-up delay_min..delay_max longer.
-	await _knight_reset(home + Vector3(0, 0, 6.0), false)
+	await _knight_reset(home * Vector3(0, 0, 6.0), false)
 	knight.active = false
 	var delayed: ActionData = knight.actions[&"knight_heavy_delay"]
 	knight.start_attack(delayed.id)
@@ -1941,7 +1947,7 @@ func _smoke_knight(fails: PackedStringArray) -> String:
 
 	# 6. A roll during a wind-up is caught: the swing holds, turned to the
 	# landing.
-	await _knight_reset(home + Vector3(0, 0, 2.2), true)
+	await _knight_reset(home * Vector3(0, 0, 2.2), true)
 	knight.ai.goals = [{"kind": G.GUARD, "life": 10.0}]
 	await _wait(0.2)
 	var light: ActionData = knight.actions[&"hollow_light"]
