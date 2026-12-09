@@ -104,6 +104,17 @@ func _section_bodies(t: PlayerTuning, enemies: Dictionary, guards: Dictionary) -
 		_row([name, _pct(g.absorb), _pct(g.stability), "yes" if g.parry else "no",
 			_f(g.stamina_regen_scale), _f(g.move_cost_scale)])
 	_line("")
+	_table(["player armor", "absorb", "poise", "load", "regen ×", "move cost ×", "roll speed ×"])
+	var s := _player_armor()
+	_row(["default loadout", _pct(s.absorb), _n(s.poise), "%s (%s)" % [_pct(s.load), s.tier_name()],
+		_f(s.regen_scale), _f(s.move_cost_scale), _f(s.roll_speed) if s.can_roll() else "backstep only"])
+	_line("")
+
+
+## Stats of the armor in the player's default loadout.
+func _player_armor() -> ArmorRules.Stats:
+	var lo := load("res://data/loadouts/player.tres") as Loadout
+	return ArmorRules.stats(lo.armor, load("res://data/tuning/armor_tuning.tres"))
 
 
 func _section_player(atk: Array[ActionData], enemies: Dictionary) -> void:
@@ -187,19 +198,22 @@ func _section_enemy(atk: Array[ActionData], actions: Dictionary, t: PlayerTuning
 	var heavy: ActionData = actions.get(&"heavy_a")
 	var roll: ActionData = actions.get(&"roll")
 	var roll_atk: ActionData = actions.get(roll.context_light) if roll != null else null
+	var armor := _player_armor()
+	var poise: float = armor.poise + (load("res://data/tuning/armor_tuning.tres") as ArmorTuning).player_poise_base
 	_line("## Enemy swings vs the player")
 	_line("")
 	_line(("*early roll*: degrees the swing turns to follow the earliest roll that still " +
 		"dodges it (a later roll is followed less). *punish*: enemy recovery minus the startup of `%s` / `%s` " +
 		"(≥ 0 lands). *roll*: i-frames (%s s) minus active = how early the roll may start; " +
 		"*counter*: rolled as late as possible, then `%s` or `%s`, against the enemy's end " +
-		"(≥ 0 lands first). *block*: chip damage / stamina.") % [
+		"(≥ 0 lands first). *in armor*: hits to kill / the hit that flinches, in the player's default " +
+		"armor. *block*: chip damage / stamina, without armor.") % [
 		light.id if light else "?", heavy.id if heavy else "?",
 		_f(roll.iframes_end - roll.iframes_start) if roll else "?",
 		roll_atk.id if roll_atk else "?", light.id if light else "?"])
 	_line("")
 	var head := ["action", "startup", "active", "recovery", "early roll", "dmg", "of HP",
-		"hits to kill", "punish light", "punish heavy", "roll", "counter"]
+		"hits to kill", "in armor", "punish light", "punish heavy", "roll", "counter"]
 	for name in guards:
 		head.append("block " + name)
 	_table(head)
@@ -209,6 +223,8 @@ func _section_enemy(atk: Array[ActionData], actions: Dictionary, t: PlayerTuning
 			_f(FrameData.active(a)), _f(FrameData.recovery(a)),
 			"%.0f°" % FrameData.early_roll_turn(a, roll) if roll else "?",
 			_n(a.damage), _pct(a.damage / t.hp_max), str(FrameData.hits_to(t.hp_max, a.damage)),
+			"%d / %d" % [FrameData.hits_to(t.hp_max, a.damage * (1.0 - armor.absorb)),
+				maxi(ceili(poise / maxf(a.damage, 0.001)), 1)],
 			_margin(FrameData.punish(a, light)) if light else "?",
 			_margin(FrameData.punish(a, heavy)) if heavy else "?"]
 		if roll != null:

@@ -135,6 +135,9 @@ func _process(_delta: float) -> void:
 		kit += "   %s %4.2f / %4.2f (switch %4.2f)" % [player.upper.action.id, player.upper.t,
 			player.upper.action.duration, player.upper.action.effect_at]
 	lines.append(kit)
+	var arm := player.armor_readout()
+	if arm != "":
+		lines.append(arm)
 	for e: Hollow in enemies:
 		if not e.is_inside_tree():
 			continue

@@ -62,8 +62,7 @@ var strafe_weight := 0.0
 var anim_speed := 0.0
 ## Movement request from the AI for this tick: {dir, walk, face} (world x, z).
 var want := {}
-var poise := 20.0
-var _poise_idle := 0.0
+var poise := Poise.new()
 var guarding := false
 var guard_weight := 0.0
 var arm_weight := 0.0
@@ -102,7 +101,7 @@ func _ready() -> void:
 	model.sword.visible = true
 	home = global_transform
 	loco = Locomotion.new(body_tuning, rotation.y)
-	poise = poise_max
+	poise = Poise.new(poise_max, poise_regen_delay, hyperarmor_poise_scale)
 	guard_stamina = guard_max
 	turn_speed = deg_to_rad(fast_turn)
 	nav = get_node_or_null(^"Nav") as NavigationAgent3D
@@ -160,9 +159,7 @@ func _target_ok() -> bool:
 
 func _brain(delta: float) -> void:
 	clock += delta
-	_poise_idle += delta
-	if _poise_idle >= poise_regen_delay:
-		poise = poise_max
+	poise.tick(delta)
 	guard_stamina = minf(guard_stamina + (guard_regen_guarding if guarding else guard_regen) * delta, guard_max)
 	if active:
 		ai.tick(delta)
@@ -485,13 +482,7 @@ func _in_guard_arc(dir: Vector3) -> bool:
 func _shrugs_off(ev: HitEvent, broke: bool) -> bool:
 	if broke or hp - ev.damage <= 0.0:
 		return false
-	var hyper := runner.is_open(ActionData.Win.HYPERARMOR)
-	poise -= ev.damage * (hyperarmor_poise_scale if hyper else 1.0)
-	_poise_idle = 0.0
-	if poise > 0.0:
-		return true
-	poise = poise_max
-	return false
+	return poise.hit(ev.damage, runner.is_open(ActionData.Win.HYPERARMOR))
 
 
 ## A riposte or backstab: it knows you're there from now on (it gets up
@@ -563,7 +554,7 @@ func _respawn_home() -> void:
 ## Back home (respawn or leash): full HP, stance, poise and guard.
 func at_home() -> void:
 	_refill()
-	poise = poise_max
+	poise.reset()
 	guard_stamina = guard_max
 
 
@@ -580,7 +571,7 @@ func can_see_point(p: Vector3) -> bool:
 
 
 func debug_meters() -> String:
-	return "hp %3d  stance %3d  poise %3d  guard %3d%s" % [roundi(hp), ceili(stance), ceili(poise),
+	return "hp %3d  stance %3d  poise %3d  guard %3d%s" % [roundi(hp), ceili(stance), ceili(poise.value),
 		ceili(guard_stamina), "  GUARDING" if guarding else ""]
 
 

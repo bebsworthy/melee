@@ -8,3 +8,6 @@ script = ExtResource("1_script")
 id = &"knight_helm"
 slot = 0
 scene = ExtResource("2_scene")
+absorb = 0.09
+poise = 6.0
+weight = 6.0

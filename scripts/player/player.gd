@@ -24,8 +24,9 @@
 ## front cost stamina (block_stamina of the attack) and some chip damage;
 ## running out breaks the guard. A hit within the perfect-guard window of the
 ## press is deflected (PerfectGuard: no damage, the attacker staggers).
-## Unguarded hits flinch (light) or knock down (heavy), clear the buffer and
-## can be rolled out of; the Nth hit in a row is the combo escape (its
+## Unguarded hits flinch (light) or knock down (heavy) unless the armor's
+## poise shrugs them off (MEL-wejt); they clear the buffer and can be rolled
+## out of; the Nth hit in a row is the combo escape (its
 ## reaction is invulnerable). At 0 HP the body goes limp (Ragdoll) and
 ## respawns at the start. Heal drinks a flask (rooted; lost if interrupted
 ## before the drink).
@@ -78,8 +79,14 @@ const CRITS := {CritRules.Kind.RIPOSTE: &"riposte", CritRules.Kind.BACKSTAB: &"b
 
 @export var tuning: PlayerTuning
 @export var crit: CritTuning
+## Equip load tiers and base poise (MEL-wejt); null = data/tuning/armor_tuning.tres.
+@export var armor_tuning: ArmorTuning
 ## What the hands hold and cycle through (copied at start).
 @export var loadout: Loadout
+## What the worn armor adds up to (`set_armor`).
+var armor_stats := ArmorRules.Stats.new()
+## Flinch poise: base + armor; an unguarded hit it survives is shrugged off.
+var poise := Poise.new()
 ## Movement is relative to this camera's yaw. Without one, "forward" is +Z.
 @export var camera_rig: CameraRig
 
@@ -261,6 +268,8 @@ func _ready() -> void:
 	loco = Locomotion.new(tuning, rotation.y)
 	stamina.configure(tuning)
 	stamina.value = tuning.stamina_max
+	if armor_tuning == null:
+		armor_tuning = load("res://data/tuning/armor_tuning.tres")
 	model.setup_mixer(anim_tree)
 	loadout = loadout.duplicate() if loadout != null else Loadout.new()
 	stance = loadout.stance()
@@ -291,6 +300,7 @@ func _ready() -> void:
 	loco_blend.build(tuning, anim_tree, model.skeleton)
 	strafe_blend.build(tuning, anim_tree, model.skeleton)
 	tuning.changed.connect(_on_tuning_changed)
+	armor_tuning.changed.connect(_update_armor)
 
 
 func _input(event: InputEvent) -> void:
@@ -365,7 +375,7 @@ func _physics_process(delta: float) -> void:
 	# Directions are captured now, at the press, not when the buffer fires.
 	if roll_button.update(inp.roll, delta) or (_pressed_since(inp, &"roll") and not inp.roll):
 		roll_tapped.emit()
-		_push(&"roll" if move_dir != Vector2.ZERO else &"backstep", move_dir, presses.read(&"roll", now))
+		_push(&"roll" if move_dir != Vector2.ZERO and armor_stats.can_roll() else &"backstep", move_dir, presses.read(&"roll", now))
 	if roll_button.holding and not _hold_was:
 		_sprint_entry = presses.read(&"roll", now)
 	elif not roll_button.holding and _hold_was:
@@ -407,7 +417,7 @@ func _physics_process(delta: float) -> void:
 		_sprint_locked = false
 	var want_sprint := state == State.LOCO and roll_button.holding and stick != Vector2.ZERO \
 			and not _sprint_locked
-	sprinting = want_sprint and stamina.drain(tuning.sprint_cost * guard_data().move_cost_scale, delta)
+	sprinting = want_sprint and stamina.drain(tuning.sprint_cost * move_cost_scale(), delta)
 	if want_sprint and not sprinting:
 		_sprint_locked = true
 	if not _sprint_entry.is_empty():
@@ -438,7 +448,9 @@ func _physics_process(delta: float) -> void:
 				_guard_entry = {}
 				_guard_why = ""
 	if not sprinting and not (state == State.ACTION and runner.action.regen_block):
-		stamina.tick(delta, stance.guard_regen_scale if guarding else guard_data().stamina_regen_scale)
+		stamina.tick(delta, (stance.guard_regen_scale if guarding else guard_data().stamina_regen_scale)
+				* armor_stats.regen_scale)
+	poise.tick(delta)
 	_since_sprint = 0.0 if sprinting else _since_sprint + delta
 
 	# Letting go of the stick at sprint speed skids to a stop instead of the
@@ -966,7 +978,7 @@ func _start_action(action: ActionData, dir: Vector2) -> void:
 	charging = false
 	_charge_ok = action.charge_to != &"" and _heavy_was
 	if action.stamina_cost > 0.0:
-		stamina.spend(action.stamina_cost * (guard_data().move_cost_scale if action.weight_cost else 1.0))
+		stamina.spend(action.stamina_cost * (move_cost_scale() if action.weight_cost else 1.0))
 	_chain_broken = is_attack(action) and stamina.value <= 0.0
 	# Locked on, attacks go at the target whatever the stick says.
 	if lock_target != null and is_attack(action) and _to_target() != Vector2.ZERO:
@@ -1028,7 +1040,10 @@ func _step_action(move_dir: Vector2, delta: float) -> Vector3:
 		jump_rate = JumpMath.hang_rate(runner.t, a.hang_at, a.land_at if a.land_at > 0.0 else a.hitbox_end,
 			air_t_land, a.hang_speed, tuning.jump_attack_max_rate, not airborne)
 		scale *= jump_rate
-	if a.charge_to != &"" or a.hang_at > 0.0:
+	# Heavy armor slows the roll and backstep (ArmorTuning.roll_speed).
+	if a.weight_cost:
+		scale *= armor_stats.roll_speed
+	if a.charge_to != &"" or a.hang_at > 0.0 or not is_equal_approx(scale, 1.0):
 		slots.set_action_speed(a.speed * scale)
 	var t0 := runner.t
 	var rm := runner.step(delta * scale) * warp
@@ -1357,6 +1372,8 @@ func take_hit(ev: HitEvent) -> void:
 		elif airborne:
 			_air_hit = ev  # knocked down on landing
 			jolt.kick(ev.direction, 0.25)
+		elif poise.hit(ev.damage):
+			jolt.kick(ev.direction, 0.25)  # armor poise: shrugged off
 		else:
 			var heavy := ev.tier == ActionData.Tier.HEAVY
 			_react(actions.get(&"knockdown" if heavy else &"flinch"), ev)
@@ -1475,8 +1492,9 @@ func _guard_recoil(dir: Vector3, amount: float) -> void:
 	jolt.kick(dir, 0.12 * amount)
 
 
+## Every hit's damage, after the guard: the armor takes its share.
 func _damage(amount: float, ev: HitEvent) -> void:
-	hp = maxf(hp - amount, 0.0)
+	hp = maxf(hp - amount * (1.0 - armor_stats.absorb), 0.0)
 	if hp <= 0.0:
 		_die(ev.direction)
 
@@ -1547,6 +1565,7 @@ func respawn() -> void:
 	hp = tuning.hp_max
 	flasks = tuning.flask_count
 	stamina.value = tuning.stamina_max
+	poise.reset()
 	combo_hits = 0
 	if buffer.has():
 		_resolve_press(InputHistory.Outcome.CLEARED, "respawn")
@@ -1570,9 +1589,6 @@ func swapping() -> bool:
 ## Puts the loadout's held items in the hands (where the model doesn't
 ## already hold them) and wears the rest, and its armor on.
 func _equip_loadout() -> void:
-	for a in loadout.armor:
-		if a != null and not model.armor.has(CharacterModel.armor_slot(a.slot)):
-			model.dress_piece(a)
 	for hand in [WeaponData.Hand.RIGHT, WeaponData.Hand.LEFT]:
 		var w := loadout.held(hand)
 		var has: WeaponData = model.right_weapon if hand == WeaponData.Hand.RIGHT else model.left_weapon
@@ -1580,6 +1596,43 @@ func _equip_loadout() -> void:
 			model.equip(w, hand)
 	for w in loadout.worn():
 		model.wear(w)
+	set_armor(loadout.armor)
+
+
+## Wears these pieces and nothing else ([] = bare), and their stats
+## (ArmorRules): absorb, poise (base + armor), the load tier.
+func set_armor(pieces: Array[ArmorData]) -> void:
+	for slot: StringName in model.armor.keys():
+		model.undress(slot)
+	loadout.armor = pieces.duplicate()
+	for a in loadout.armor:
+		if a != null and a.scene != null:
+			model.dress_piece(a)
+	_update_armor()
+
+
+## The worn pieces' stats with the current ArmorTuning (also after an F4 edit).
+func _update_armor() -> void:
+	armor_stats = ArmorRules.stats(loadout.armor, armor_tuning)
+	poise.regen_delay = armor_tuning.poise_regen_delay
+	poise.set_max(armor_tuning.player_poise_base + armor_stats.poise)
+
+
+## Stamina cost of moving (roll, backstep, sprint) ×: the held guard (the
+## shield in hand) and the armor's load tier.
+func move_cost_scale() -> float:
+	return guard_data().move_cost_scale * armor_stats.move_cost_scale
+
+
+## F1 line: what the armor adds up to.
+func armor_readout() -> String:
+	if loadout.armor.is_empty():
+		return ""
+	var s := armor_stats
+	return "armor  absorb %2d%%  poise %3d / %3d  load %4.1f / %2d (%3d%%, %s)%s" % [
+		roundi(s.absorb * 100.0), ceili(poise.value), roundi(poise.max_value), s.weight,
+		roundi(armor_tuning.equip_load_max), roundi(s.load * 100.0), s.tier_name(),
+		"" if s.can_roll() else ": no roll"]
 
 
 ## Starts swapping `hand` to its next slot: draw_<side> if the hand takes an

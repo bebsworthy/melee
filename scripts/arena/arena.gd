@@ -82,7 +82,7 @@ func _ready() -> void:
 	add_child(hud)
 	var ids := player.actions.keys()
 	ids.sort()
-	panel.resources = [player.tuning, player.crit, rig.tuning, feedback.tuning, Vfx.main.tuning,
+	panel.resources = [player.tuning, player.crit, player.armor_tuning, rig.tuning, feedback.tuning, Vfx.main.tuning,
 		(player.get_node(^"IK") as BodyIK).tuning, Sfx.main.library, hollow.ai_data, knight.ai_data,
 		hollow.body_tuning]
 	for e in Sfx.main.library.events:
@@ -167,9 +167,19 @@ func _bake_navmesh() -> void:
 
 # --- headless smoke -------------------------------------------------------------
 
+## The loadout's armor, taken off for the bare checks.
+var _worn: Array[ArmorData] = []
+
+
 func _smoke() -> void:
 	var t := player.tuning
 	var fails := PackedStringArray()
+	# Every check but _smoke_armor measures the rules without armor: a bare
+	# body at a medium load, whose tier scales are all 1.
+	_worn = player.loadout.armor.duplicate()
+	var ballast := ArmorData.new()
+	ballast.weight = player.armor_tuning.equip_load_max * player.armor_tuning.light_below
+	player.set_armor([ballast])
 	await _wait(0.5)
 	if not player.is_on_floor():
 		fails.append("not on floor after spawn (y=%.2f)" % player.global_position.y)
@@ -264,6 +274,7 @@ func _smoke() -> void:
 	var shield := await _smoke_shield(fails)
 	var inputs := await _smoke_inputs(fails)
 	var jump := await _smoke_jump(fails)
+	var armor := await _smoke_armor(fails)
 
 	# Walk (slowest tier, least momentum) up the stairs and the ramp: the top
 	# must be reachable without a lip blocking the capsule.
@@ -276,7 +287,7 @@ func _smoke() -> void:
 
 	if fails.is_empty():
 		print("SMOKE_OK arena run=%.2f sprint=%.2f skid=%.2f lean=%.2f stamina_after_sprint=%.0f arm=%.2f %s %s stairs_y=%.2f ramp_y=%.2f" % [
-			run, sprint, skid_speed, lean, drained, arm, roll, combat + " " + context + " " + lock + " " + defense + " " + charge + " " + crit + " " + hol + " " + kn + " " + fx + " " + ik + " " + stance + " " + shield + " " + inputs + " " + jump,
+			run, sprint, skid_speed, lean, drained, arm, roll, combat + " " + context + " " + lock + " " + defense + " " + charge + " " + crit + " " + hol + " " + kn + " " + fx + " " + ik + " " + stance + " " + shield + " " + inputs + " " + jump + " " + armor,
 			stairs_y, ramp_y])
 	else:
 		print("SMOKE_FAIL arena: " + "; ".join(fails))
@@ -2592,6 +2603,70 @@ func _jump_once(hold: Dictionary, each := Callable()) -> Dictionary:
 ## at the apex and early; heavy: 42 / 30 stance, a stagger); walking off
 ## the ramp's platform falls and lands long; a jump in the coyote time; a
 ## hit in the air knocks down on landing.
+## Armor stats (MEL-wejt) on the player in its own set: a light hit is shrugged
+## off with the damage cut by absorb, enough of them empty the poise and
+## flinch, a heavy load makes the roll dearer and slower, an overload turns
+## the roll into a backstep.
+func _smoke_armor(fails: PackedStringArray) -> String:
+	var at := dummy.global_position + dummy.global_basis.z * 3.0
+	await _reset(at, 0.0)
+	await _until(func() -> bool: return player.state == Player.State.LOCO, 3.0)
+	player.set_armor(_worn)
+	player.hp = player.tuning.hp_max
+	await _wait(0.1)
+	await _shot("17_armor")
+	var s := player.armor_stats
+	var light: ActionData = player.actions[&"dummy_light"]
+	var hp0 := player.hp
+	player.take_hit(_hit_event(light))
+	await get_tree().physics_frame
+	var taken := hp0 - player.hp
+	var want := light.damage * (1.0 - s.absorb)
+	if s.absorb <= 0.0 or absf(taken - want) > 0.01 or player.is_action(&"flinch"):
+		fails.append("armored light hit: took %.1f (want %.1f, absorb %.2f), flinch %s" % [
+			taken, want, s.absorb, player.is_action(&"flinch")])
+	var hits := 1
+	while not player.is_action(&"flinch") and hits < 20:
+		player.hp = player.tuning.hp_max
+		player.take_hit(_hit_event(light))
+		await get_tree().physics_frame
+		hits += 1
+	var want_hits := ceili(player.poise.max_value / light.damage)
+	if hits != want_hits:
+		fails.append("armor poise: flinched on hit %d (want %d, poise %.0f)" % [hits, want_hits, player.poise.max_value])
+
+	var rolls := PackedStringArray()
+	var rs: Array[Dictionary] = []
+	var at_tune := player.armor_tuning
+	for load: float in [0.5, 0.8]:
+		var lead := ArmorData.new()
+		lead.weight = load * player.armor_tuning.equip_load_max
+		player.set_armor([lead])
+		await _until(func() -> bool: return player.state == Player.State.LOCO, 3.0)
+		await _reset(Vector3(0, 0, -15), PI)
+		player.stamina.value = player.stamina.max_value
+		var r := await _tap_and_track(Vector2(0, -1), &"roll")
+		rolls.append("%s %.1f/%.2fs" % [player.armor_stats.tier_name(), r.stamina_spent, r.time])
+		rs.append(r)
+	# Medium vs heavy: dearer and slower by the tiers' scales.
+	var cost_k := at_tune.move_cost_scale[2] / at_tune.move_cost_scale[1]
+	var slow_k := at_tune.roll_speed[1] / at_tune.roll_speed[2]
+	if rs[0].time <= 0.0 or rs[1].time <= 0.0 \
+			or absf(rs[1].stamina_spent / rs[0].stamina_spent - cost_k) > 0.02 \
+			or absf(rs[1].time / rs[0].time - slow_k) > 0.05:
+		fails.append("heavy roll: %s (want cost ×%.2f, time ×%.2f)" % [", ".join(rolls), cost_k, slow_k])
+	var lead := ArmorData.new()
+	lead.weight = player.armor_tuning.equip_load_max
+	player.set_armor([lead])
+	await _until(func() -> bool: return player.state == Player.State.LOCO, 3.0)
+	var over := await _tap_and_track(Vector2(0, -1), &"backstep")
+	if over.time <= 0.0:
+		fails.append("overloaded: a roll press did not backstep")
+	player.set_armor([])
+	player.input_override = {"move": Vector2.ZERO}
+	return "armor absorb=%.2f flinch_at_hit=%d rolls=%s" % [s.absorb, hits, ",".join(rolls)]
+
+
 func _smoke_jump(fails: PackedStringArray) -> String:
 	var t := player.tuning
 	var out := PackedStringArray()

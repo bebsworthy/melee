@@ -11,3 +11,12 @@ Took spec decision 1's fallback (Blender, via the MCP for Blender), with the "Sh
 
 - `ArmorData` (`scripts/combat/armor_data.gd`: id, slot HEAD / CHEST / ARMS / LEGS / UNDER, scene, `hides_body`), five pieces in `data/armor/knight_*.tres`.
 - `Loadout.armor`; `Player._equip_loadout` dresses each piece (`CharacterModel.dress_piece`, keyed by slot). `data/loadouts/player.tres` wears the knight set. Runs, blocks and ragdolls with it (arena `--shots`); suite passes.
+
+## 2026-12-09: stats on the player
+
+- `ArmorData.absorb / poise / weight`; the knight set carries the spec's plate numbers (40% absorb, poise 40, weight 38 = 63% load, medium).
+- `ArmorRules` (pure: product, sums, tier) + `ArmorTuning` (`data/tuning/armor_tuning.tres`, in the F4 panel); `Poise` (pure), used by the player and, moved from its own fields, the hollow.
+- Player: absorb in `_damage` after the guard (ripostes too); unguarded hits go through poise, heavies included; load tier scales stamina regen, roll / backstep / sprint cost and the roll's clock; overloaded turns a roll press into a backstep. F1 line "armor".
+- Per the spec's tiers, wearing nothing is a light load: +5% regen, ×0.9 move cost.
+- Checks: `armor_rules_test`, `poise_test`; `_smoke_armor` (the other smoke checks run bare at a medium load). Frame-data sheet: the armor's totals and, for each enemy swing, hits to kill and to flinch in armor.
+- Open: enemies wear nothing, and enemy damage is not raised (the spec's ÷0.7 was for a player in mail), so the player lasts about 1.7× longer.

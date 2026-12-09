@@ -119,6 +119,8 @@ These are pieces that cross a joint: a mail hauberk, a leather jerkin, a cloth t
 
 ## 6. Stats (after the looks)
 
+> Done for the player (2026-12-09): `ArmorRules`, `Poise`, `ArmorTuning`; it wears the plate set (the knight set), not mail. Still open: enemies' armor, and the HP / swing damage rebalance below.
+
 Elden Ring's model, cut down to one damage type, since all damage is physical today.
 
 - **Absorption** multiplies, so pieces stack with diminishing returns:
