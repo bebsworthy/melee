@@ -15,3 +15,4 @@ logs/
 # Blender bake output (full-size maps) and Python caches
 tools/blender/_bake/
 tools/blender/__pycache__/
+tools/blender/paladin/__pycache__/

@@ -3,9 +3,9 @@ id: MEL-deya
 
 title: Camera auto-recentre behind the player
 
-status: backlog
+status: doing
 closed:
-status_changed: 2026-12-08T11:44:51Z
+status_changed: 2026-12-10T06:10:41Z
 
 theme:
 
@@ -19,7 +19,9 @@ related: []
 
 parent:
 
-rank: 262144
+rank: 65536
+
+assignee: agent:claude for Boyd
 ---
 
 # Description

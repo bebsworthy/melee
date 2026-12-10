@@ -2,16 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://dgj52x8q5lpdu"
-path="res://.godot/imported/knight_part_chest.png-801bdd0fa84cfa424d679f0a720ed8fc.ctex"
+uid="uid://353w1mu7wc86"
+path="res://.godot/imported/paladin_chest_Chest_metal-Chest_rough.jpg-7ffbbe89c8b0387335a566a931cc562e.ctex"
 metadata={
 "vram_texture": false
+}
+generator_parameters={
+"md5": "01121968fd91595d4e54d5eed762e185"
 }
 
 [deps]
 
-source_file="res://inspiration/knight_part_chest.png"
-dest_files=["res://.godot/imported/knight_part_chest.png-801bdd0fa84cfa424d679f0a720ed8fc.ctex"]
+source_file="res://assets/armor/paladin_chest_Chest_metal-Chest_rough.jpg"
+dest_files=["res://.godot/imported/paladin_chest_Chest_metal-Chest_rough.jpg-7ffbbe89c8b0387335a566a931cc562e.ctex"]
 
 [params]
 
@@ -23,7 +26,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

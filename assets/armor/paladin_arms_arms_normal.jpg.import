@@ -2,16 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://qf1qa4eak7nw"
-path="res://.godot/imported/knight_part_arms.png-ee3a54d8316ad26bec5035f4daad6039.ctex"
+uid="uid://4hi3u6q2u4u5"
+path="res://.godot/imported/paladin_arms_arms_normal.jpg-7d6b8dacce163a4df4b9a24787b5ef04.ctex"
 metadata={
 "vram_texture": false
+}
+generator_parameters={
+"md5": "b0cd56f6eec872f34a36bb50a6e199c0"
 }
 
 [deps]
 
-source_file="res://inspiration/knight_part_arms.png"
-dest_files=["res://.godot/imported/knight_part_arms.png-ee3a54d8316ad26bec5035f4daad6039.ctex"]
+source_file="res://assets/armor/paladin_arms_arms_normal.jpg"
+dest_files=["res://.godot/imported/paladin_arms_arms_normal.jpg-7d6b8dacce163a4df4b9a24787b5ef04.ctex"]
 
 [params]
 
@@ -23,7 +26,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

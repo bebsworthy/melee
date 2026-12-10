@@ -2,16 +2,19 @@
 
 importer="texture"
 type="CompressedTexture2D"
-uid="uid://c5i8lwwoxcd57"
-path="res://.godot/imported/knight_part_helmet.png-16b3031e46c4fd0205e97afba094b1c1.ctex"
+uid="uid://pedasdxku133"
+path="res://.godot/imported/paladin_undersuit_Undersuit_metal-Undersuit_rough.jpg-fda2288db80c6cb6090a8bb08c24c35b.ctex"
 metadata={
 "vram_texture": false
+}
+generator_parameters={
+"md5": "7530ad0f2628aa7845f6e7605f8952b1"
 }
 
 [deps]
 
-source_file="res://inspiration/knight_part_helmet.png"
-dest_files=["res://.godot/imported/knight_part_helmet.png-16b3031e46c4fd0205e97afba094b1c1.ctex"]
+source_file="res://assets/armor/paladin_undersuit_Undersuit_metal-Undersuit_rough.jpg"
+dest_files=["res://.godot/imported/paladin_undersuit_Undersuit_metal-Undersuit_rough.jpg-fda2288db80c6cb6090a8bb08c24c35b.ctex"]
 
 [params]
 
@@ -23,7 +26,7 @@ compress/rdo_quality_loss=0.0
 compress/hdr_compression=1
 compress/normal_map=0
 compress/channel_pack=0
-mipmaps/generate=false
+mipmaps/generate=true
 mipmaps/limit=-1
 roughness/mode=0
 roughness/src_normal=""

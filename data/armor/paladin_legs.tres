@@ -1,0 +1,13 @@
+[gd_resource type="Resource" script_class="ArmorData" load_steps=3 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/armor_data.gd" id="1_script"]
+[ext_resource type="PackedScene" path="res://assets/armor/paladin_legs.glb" id="2_scene"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"paladin_legs"
+slot = 3
+scene = ExtResource("2_scene")
+absorb = 0.12
+poise = 10.0
+weight = 10.0
