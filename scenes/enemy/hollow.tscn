@@ -1,10 +1,11 @@
-[gd_scene load_steps=8 format=3]
+[gd_scene load_steps=9 format=3]
 
 [ext_resource type="Script" path="res://scripts/enemy/hollow.gd" id="1_hollow"]
 [ext_resource type="PackedScene" path="res://scenes/player/character_model.tscn" id="2_model"]
 [ext_resource type="Script" path="res://scripts/combat/hurtbox.gd" id="3_hurtbox"]
 [ext_resource type="Resource" path="res://data/enemy/hollow_body.tres" id="4_body"]
 [ext_resource type="Resource" path="res://data/enemy/hollow_ai.tres" id="5_ai"]
+[ext_resource type="Resource" path="res://data/loadouts/hollow.tres" id="9_loadout"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.3
@@ -23,6 +24,8 @@ body_tuning = ExtResource("4_body")
 ai_data = ExtResource("5_ai")
 stance_max = 50.0
 respawn_time = 5.0
+loadout = ExtResource("9_loadout")
+body_color = Color(0.2, 0.19, 0.18, 1)
 
 [node name="Collision" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)

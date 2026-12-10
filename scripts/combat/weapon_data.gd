@@ -34,6 +34,9 @@ enum Hand { RIGHT, LEFT }
 ## The action the skill button (L2 / E) starts while this is in the hand
 ## (the left hand's first: the shield bash); empty = none.
 @export var skill := &""
+## The line a shield strikes with (the bash), a polyline over its face: x
+## across, y up from Socket_Face, m. Empty for weapons.
+@export var strike_line := PackedVector2Array()
 
 
 func hand_bone() -> StringName:

@@ -20,7 +20,9 @@ extends Node3D
 @onready var dummy2: TrainingDummy = $Dummy2
 @onready var dummy3: TrainingDummy = $Dummy3
 @onready var hollow: Hollow = $Hollow
-@onready var knight: Knight = $Knight
+@onready var knight: Hollow = $Knight
+## F8 cycles the player through these loadouts.
+const GEAR: Array[StringName] = [&"player", &"paladin", &"bare"]
 
 var overlay: DebugOverlay
 var input_bar: InputBar
@@ -126,12 +128,20 @@ func _unhandled_input(event: InputEvent) -> void:
 			var acts := e.ai_data.acts
 			var i := acts.find(e.ai_data.act(e.ai.forced))
 			e.ai.forced = acts[(i + 1) % acts.size()].id
+	if event.is_action_pressed(&"debug_gear"):
+		_next_gear()
 	if event.is_action_pressed(&"release_mouse"):
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	elif event is InputEventMouseButton and event.pressed and not panel.is_open \
 			and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		get_viewport().set_input_as_handled()
+
+
+## F8: the player's next gear set.
+func _next_gear() -> bool:
+	var i := GEAR.find(player.loadout.id)
+	return player.set_loadout(load("res://data/loadouts/%s.tres" % GEAR[(i + 1) % GEAR.size()]))
 
 
 func _nearest_enemy() -> Hollow:
@@ -2669,9 +2679,59 @@ func _smoke_armor(fails: PackedStringArray) -> String:
 	var over := await _tap_and_track(Vector2(0, -1), &"backstep")
 	if over.time <= 0.0:
 		fails.append("overloaded: a roll press did not backstep")
-	player.set_armor([])
 	player.input_override = {"move": Vector2.ZERO}
-	return "armor absorb=%.2f flinch_at_hit=%d rolls=%s" % [s.absorb, hits, ",".join(rolls)]
+	var gear := await _smoke_gear(fails)
+	player.set_armor([])
+	return "armor absorb=%.2f flinch_at_hit=%d rolls=%s %s" % [s.absorb, hits, ",".join(rolls), gear]
+
+
+## F8 (MEL-wzrk): the player in each gear set. In the paladin's it holds the
+## longsword and the tower shield, blocks with that shield's numbers, and its
+## bash and light land; refused during an action; the last set has no armor.
+func _smoke_gear(fails: PackedStringArray) -> String:
+	var at := dummy.global_position + dummy.global_basis.z * 1.1
+	await _until(func() -> bool: return player.state == Player.State.LOCO, 3.0)
+	var start: Loadout = player.loadout.duplicate()
+	_next_gear()
+	var m := player.model
+	if player.loadout.id != &"paladin" or m.right_weapon.id != &"longsword" or m.left_weapon.id != &"tower_shield" \
+			or player.stance.id != &"sword_shield" or player.guard_data() != m.left_weapon.guard \
+			or m.armor.size() != 5 or not m.worn.is_empty():
+		fails.append("F8 gear: %s, R %s, L %s, stance %s, %d armor pieces, worn %s" % [player.loadout.id,
+			m.right_weapon.id, m.left_weapon.id if m.left_weapon != null else &"-", player.stance.id,
+			m.armor.size(), m.worn.keys()])
+	var s := player.armor_stats
+	if s.absorb <= 0.3 or player.poise.max_value < s.poise:
+		fails.append("paladin armor: absorb %.2f, poise %.0f" % [s.absorb, player.poise.max_value])
+	var landed := PackedStringArray()
+	for press: StringName in [&"skill", &"light"]:
+		await _reset(at, dummy.rotation.y + PI)
+		player.stamina.value = player.stamina.max_value
+		await _wait(0.3)
+		var h0 := dummy.hits
+		_press(press)
+		await _wait(0.15)
+		if player.set_loadout(start):
+			fails.append("gear changed during %s" % press)
+		await _until(func() -> bool: return dummy.hits > h0, 1.5)
+		if dummy.hits > h0:
+			landed.append(press)
+		await _shot("18_paladin_%s" % press)
+		await _until(func() -> bool: return player.state == Player.State.LOCO, 3.0)
+	if landed.size() != 2:
+		fails.append("paladin gear: only [%s] landed" % ", ".join(landed))
+	player.input_override = {"move": Vector2.ZERO, "guard": true}
+	await _wait(0.5)
+	await _shot("18_paladin_guard")
+	player.input_override = {"move": Vector2.ZERO}
+	await _wait(0.3)
+	_next_gear()
+	if player.loadout.id != &"bare" or not m.armor.is_empty() or player.armor_stats.absorb != 0.0 \
+			or not m.body_mesh().visible:
+		fails.append("F8 bare: %s, %d armor pieces" % [player.loadout.id, m.armor.size()])
+	if not player.set_loadout(start):
+		fails.append("gear: could not change back")
+	return "gear=paladin:%s" % "+".join(landed)
 
 
 func _smoke_jump(fails: PackedStringArray) -> String:

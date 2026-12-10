@@ -1,12 +1,12 @@
 [gd_scene load_steps=10 format=3]
 
-[ext_resource type="Script" path="res://scripts/enemy/knight.gd" id="1_knight"]
+[ext_resource type="Script" path="res://scripts/enemy/hollow.gd" id="1_knight"]
 [ext_resource type="PackedScene" path="res://scenes/player/character_model.tscn" id="2_model"]
 [ext_resource type="Script" path="res://scripts/combat/hurtbox.gd" id="3_hurtbox"]
 [ext_resource type="Resource" path="res://data/enemy/hollow_body.tres" id="4_body"]
 [ext_resource type="Resource" path="res://data/enemy/knight_ai.tres" id="5_ai"]
-[ext_resource type="Resource" path="res://data/weapons/heater_shield.tres" id="6_shield"]
 [ext_resource type="Resource" path="res://data/tuning/crit_tuning.tres" id="7_crit"]
+[ext_resource type="Resource" path="res://data/loadouts/knight.tres" id="9_loadout"]
 
 [sub_resource type="CapsuleShape3D" id="CapsuleShape3D_body"]
 radius = 0.3
@@ -31,13 +31,14 @@ guard_max = 70.0
 guard_arc = 160.0
 guard_regen_guarding = 4.0
 crit = ExtResource("7_crit")
+loadout = ExtResource("9_loadout")
+body_color = Color(0.3, 0.32, 0.38, 1)
 
 [node name="Collision" type="CollisionShape3D" parent="."]
 transform = Transform3D(1, 0, 0, 0, 1, 0, 0, 0, 1, 0, 0.9, 0)
 shape = SubResource("CapsuleShape3D_body")
 
 [node name="Model" parent="." instance=ExtResource("2_model")]
-left_weapon = ExtResource("6_shield")
 
 [node name="AnimationTree" type="AnimationTree" parent="."]
 

@@ -83,7 +83,7 @@ signal hit_landed(ev: HitEvent)
 	set(v):
 		attacks_enabled = v
 		if is_node_ready():
-			model.sword.visible = v
+			_show_sword(v)
 			if not v:
 				_stop_attack(0.2)
 @export var attack_ids: Array[StringName] = [&"dummy_light", &"dummy_heavy"]
@@ -113,6 +113,13 @@ signal hit_landed(ev: HitEvent)
 @export_range(0.0, 3.0, 0.05) var backstab_down_time := 0.4
 @export var backstab_getup := &"ual1/Crawl_Exit"
 @export_range(0.5, 3.0, 0.05) var backstab_getup_speed := 1.3
+@export_group("Gear")
+## What it carries and wears: any loadout the player could have.
+@export var loadout: Loadout
+## Paints the mannequin (not the armor over it), so it doesn't read as a
+## second player.
+@export var body_color := Color(0.55, 0.58, 0.62)
+var gear := Equipment.new()
 ## Who to swing at (the arena sets the player).
 var target: Node3D
 
@@ -165,18 +172,15 @@ var _slide_time := 0.0
 
 func _ready() -> void:
 	model.setup_mixer(anim_tree)
-	model.sword.visible = false
-	# Grey, so it doesn't read as a second player.
+	gear.setup(model, loadout, load("res://data/tuning/armor_tuning.tres"))
 	var mat := StandardMaterial3D.new()
-	mat.albedo_color = _body_color()
+	mat.albedo_color = body_color
 	mat.roughness = 0.8
-	for m in model.find_children("*", "MeshInstance3D", true, false):
-		if not model.sword.is_ancestor_of(m) and not (model.shield != null and model.shield.is_ancestor_of(m)):
-			(m as MeshInstance3D).material_override = mat
+	model.body_mesh().material_override = mat
 	jolt = HitJolt.new()
 	model.skeleton.add_child(jolt)
 	actions = ActionData.load_dir()
-	model.sword.visible = attacks_enabled
+	_show_sword(attacks_enabled)
 	_attack_timer = attack_interval
 	slots = _make_slots()
 	add_to_group(&"lockable")
@@ -187,10 +191,6 @@ func _ready() -> void:
 
 
 # --- hooks (Hollow overrides these) ---------------------------------------------
-
-func _body_color() -> Color:
-	return Color(0.55, 0.58, 0.62)
-
 
 func _make_slots() -> AnimSlots:
 	var s := AnimSlots.new(anim_tree)
@@ -216,7 +216,7 @@ func _animate(_delta: float) -> void:
 ## A hit it takes without reacting (damage and a jolt only): hyperarmor,
 ## unless the hit kills or breaks the stance.
 func _shrugs_off(ev: HitEvent, broke: bool) -> bool:
-	return not broke and runner.is_open(ActionData.Win.HYPERARMOR) and hp - ev.damage > 0.0
+	return not broke and runner.is_open(ActionData.Win.HYPERARMOR) and not _would_kill(ev.damage)
 
 
 ## Turning toward the target during a swing: while its rotation is free.
@@ -239,6 +239,22 @@ func _death_end_step(face_down: bool) -> Dictionary:
 
 func is_dead() -> bool:
 	return hp <= 0.0
+
+
+func _show_sword(on: bool) -> void:
+	if model.sword != null:
+		model.sword.visible = on
+
+
+## Every loss of HP, after the guard: the armor takes its share.
+func _damage(amount: float) -> void:
+	last_damage = gear.through(amount)
+	hp = maxf(hp - last_damage, 0.0)
+
+
+## A hit this strong, past the guard, would kill it.
+func _would_kill(amount: float) -> bool:
+	return hp - gear.through(amount) <= 0.0
 
 
 ## Lock-on: a dead dummy can't be locked (an existing lock breaks).
@@ -295,8 +311,7 @@ func crit_start(kind: CritRules.Kind, by: PhysicsBody3D) -> void:
 func crit_hit(ev: HitEvent) -> void:
 	crits_taken += 1
 	hits += 1
-	last_damage = ev.damage
-	hp = maxf(hp - ev.damage, 0.0)
+	_damage(ev.damage)
 	_stance_idle = 0.0
 	jolt.kick(ev.direction, jolt_heavy)
 	var dead := is_dead()
@@ -361,8 +376,7 @@ func take_hit(ev: HitEvent) -> void:
 	if stagger <= 0.0 and _shrugs_off(ev, broke):
 		jolt.kick(ev.direction, jolt_light)
 		hits += 1
-		last_damage = ev.damage
-		hp -= ev.damage
+		_damage(ev.damage)
 		_update_label()
 		hit_taken.emit(ev)
 		return
@@ -376,13 +390,12 @@ func take_hit(ev: HitEvent) -> void:
 	if is_dead():
 		return
 	hits += 1
-	last_damage = ev.damage
 	# On its back (knocked down, not yet getting up): hits keep it there (a
 	# killing one too). Standing, flinching or mid get-up: a new reaction.
 	var lying := reaction == knockdown
 	var getting_up := reaction == knockdown_getup or reaction == death_getup
 	var blend := getup_interrupt_blend if getting_up else flinch_blend
-	hp = maxf(hp - ev.damage, 0.0)
+	_damage(ev.damage)
 	if is_dead():
 		if lying:
 			_play_steps([{"clip": &"", "time": respawn_time}, _death_end_step(false)])
@@ -587,7 +600,7 @@ func _update_sweep() -> void:
 	if not sweep.active:
 		sweep.begin()
 	var own: Array[RID] = [($Hurtbox as Hurtbox).get_rid()]
-	for h in sweep.sweep(get_world_3d().direct_space_state, model.weapon_line(), own):
+	for h in sweep.sweep(get_world_3d().direct_space_state, model.hit_line(runner.action), own):
 		var ev := HitEvent.new()
 		ev.attacker = self
 		ev.action = runner.action

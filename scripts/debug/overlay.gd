@@ -21,7 +21,7 @@ const HELP := [
 	"LB/RMB guard (tap just before a hit: deflect, parry with the shield; RT/F right after a block: counter)   hold RT/F: charge heavy   X/R heal",
 	"LT/E/Shift+RMB: shield bash (shield in hand)",
 	"RB/LMB on a staggered target in front: riposte; behind an enemy: backstab   D-pad ◀ / Left: shield stow / draw",
-	"F1/View overlay   F2 slow-mo   F3 pause   . step   F4/Menu tuning   F5 dummy attacks   F6 nearest enemy: force next act   F7 inputs   Esc: release mouse   Alt: walk",
+	"F1/View overlay   F2 slow-mo   F3 pause   . step   F4/Menu tuning   F5 dummy attacks   F6 nearest enemy: force next act   F7 inputs   F8 gear   Esc: release mouse   Alt: walk",
 ]
 
 var _label: Label
@@ -127,7 +127,7 @@ func _process(_delta: float) -> void:
 		lines.append(air)
 	var lo := player.loadout
 	var wid := func(w: WeaponData) -> String: return String(w.id) if w != null else "empty"
-	var kit := "stance %s  R %s  L %s  worn %s   arm %4.2f tuck %4.2f grip %4.2f" % [player.stance.id,
+	var kit := "gear %s  stance %s  R %s  L %s  worn %s   arm %4.2f tuck %4.2f grip %4.2f" % [lo.id, player.stance.id,
 		wid.call(lo.held(WeaponData.Hand.RIGHT)), wid.call(lo.held(WeaponData.Hand.LEFT)),
 		", ".join(lo.worn().map(wid)) if not lo.worn().is_empty() else "-",
 		player.arm_weight, player.tuck_weight, player.grip_weight]

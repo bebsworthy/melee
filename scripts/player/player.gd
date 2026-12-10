@@ -81,10 +81,13 @@ const CRITS := {CritRules.Kind.RIPOSTE: &"riposte", CritRules.Kind.BACKSTAB: &"b
 @export var crit: CritTuning
 ## Equip load tiers and base poise (MEL-wejt); null = data/tuning/armor_tuning.tres.
 @export var armor_tuning: ArmorTuning
-## What the hands hold and cycle through (copied at start).
+## What it carries and wears at start; then `gear`'s own copy.
 @export var loadout: Loadout
-## What the worn armor adds up to (`set_armor`).
-var armor_stats := ArmorRules.Stats.new()
+var gear := Equipment.new()
+## What the worn armor adds up to.
+var armor_stats: ArmorRules.Stats:
+	get:
+		return gear.stats
 ## Flinch poise: base + armor; an unguarded hit it survives is shrugged off.
 var poise := Poise.new()
 ## Movement is relative to this camera's yaw. Without one, "forward" is +Z.
@@ -274,8 +277,10 @@ func _ready() -> void:
 	if armor_tuning == null:
 		armor_tuning = load("res://data/tuning/armor_tuning.tres")
 	model.setup_mixer(anim_tree)
-	loadout = loadout.duplicate() if loadout != null else Loadout.new()
+	gear.setup(model, loadout, armor_tuning)
+	loadout = gear.loadout
 	stance = loadout.stance()
+	_update_armor()
 	loco_blend.stance = stance
 	strafe_blend.stance = stance
 	var mix := AnimationNodeBlendTree.new()
@@ -294,7 +299,6 @@ func _ready() -> void:
 	slots.add_layer("grip", stance.grip_clip, upper_body_tracks(sk, stance.grip_from))
 	slots.add_layer("guard", stance.guard_clip, upper_body_tracks(sk, stance.guard_from))
 	slots.add_layer("swap", &"", upper_body_tracks(sk, &"clavicle_l"))
-	_equip_loadout()
 	jolt = HitJolt.new()
 	model.skeleton.add_child(jolt)
 	ragdoll = Ragdoll.new()
@@ -1259,7 +1263,7 @@ func _update_sweep() -> void:
 		return
 	if not sweep.active:
 		sweep.begin()
-	var line := model.shield_line() if runner.action.strike_shield else model.weapon_line()
+	var line := model.hit_line(runner.action)
 	combat_log.sample(self, line, runner.t)
 	var hits := sweep.sweep(get_world_3d().direct_space_state, line, [hurtbox.get_rid()])
 	var swing := runner.action
@@ -1497,7 +1501,7 @@ func _guard_recoil(dir: Vector3, amount: float) -> void:
 
 ## Every hit's damage, after the guard: the armor takes its share.
 func _damage(amount: float, ev: HitEvent) -> void:
-	hp = maxf(hp - amount * (1.0 - armor_stats.absorb), 0.0)
+	hp = maxf(hp - gear.through(amount), 0.0)
 	if hp <= 0.0:
 		_die(ev.direction)
 
@@ -1589,34 +1593,28 @@ func swapping() -> bool:
 	return upper.is_running()
 
 
-## Puts the loadout's held items in the hands (where the model doesn't
-## already hold them) and wears the rest, and its armor on.
-func _equip_loadout() -> void:
-	for hand in [WeaponData.Hand.RIGHT, WeaponData.Hand.LEFT]:
-		var w := loadout.held(hand)
-		var has: WeaponData = model.right_weapon if hand == WeaponData.Hand.RIGHT else model.left_weapon
-		if w != has:
-			model.equip(w, hand)
-	for w in loadout.worn():
-		model.wear(w)
-	set_armor(loadout.armor)
+## Changes everything it carries and wears (F8), standing or moving only;
+## false if it can't now.
+func set_loadout(lo: Loadout) -> bool:
+	if state != State.LOCO or airborne or swapping():
+		return false
+	gear.set_loadout(lo)
+	loadout = gear.loadout
+	_update_armor()
+	set_stance(loadout.stance())
+	return true
 
 
 ## Wears these pieces and nothing else ([] = bare), and their stats
 ## (ArmorRules): absorb, poise (base + armor), the load tier.
 func set_armor(pieces: Array[ArmorData]) -> void:
-	for slot: StringName in model.armor.keys():
-		model.undress(slot)
-	loadout.armor = pieces.duplicate()
-	for a in loadout.armor:
-		if a != null and a.scene != null:
-			model.dress_piece(a)
+	gear.set_armor(pieces)
 	_update_armor()
 
 
-## The worn pieces' stats with the current ArmorTuning (also after an F4 edit).
+## The armor's stats and the poise they give (also after an F4 edit).
 func _update_armor() -> void:
-	armor_stats = ArmorRules.stats(loadout.armor, armor_tuning)
+	gear.update_stats()
 	poise.regen_delay = armor_tuning.poise_regen_delay
 	poise.set_max(armor_tuning.player_poise_base + armor_stats.poise)
 
@@ -1669,11 +1667,7 @@ func _step_swap(delta: float) -> void:
 ## The swap's switch point: the hand takes its next item, the old one goes on
 ## the back, and the stance follows.
 func _switch(hand: WeaponData.Hand) -> void:
-	var old := loadout.held(hand)
-	var now := loadout.cycle(hand)
-	model.equip(now, hand)
-	model.wear(old)
-	model.wear(now, false)
+	gear.cycle(hand)
 	set_stance(loadout.stance())
 
 

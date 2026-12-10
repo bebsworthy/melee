@@ -13,6 +13,7 @@
 
 [resource]
 script = ExtResource("1_script")
+id = &"player"
 right = Array[ExtResource("2_weapon")]([ExtResource("3_sword")])
 left = Array[ExtResource("2_weapon")]([ExtResource("4_shield"), null])
 armor = Array[ExtResource("5_armor")]([ExtResource("6_helm"), ExtResource("7_chest"), ExtResource("8_arms"), ExtResource("9_legs"), ExtResource("10_undersuit")])

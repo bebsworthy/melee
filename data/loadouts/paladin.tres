@@ -1,0 +1,19 @@
+[gd_resource type="Resource" script_class="Loadout" load_steps=11 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/loadout.gd" id="1_script"]
+[ext_resource type="Script" path="res://scripts/combat/weapon_data.gd" id="2_weapon"]
+[ext_resource type="Resource" path="res://data/weapons/longsword.tres" id="r_longsword"]
+[ext_resource type="Resource" path="res://data/weapons/tower_shield.tres" id="l_tower_shield"]
+[ext_resource type="Script" path="res://scripts/combat/armor_data.gd" id="5_armor"]
+[ext_resource type="Resource" path="res://data/armor/paladin_helm.tres" id="helm"]
+[ext_resource type="Resource" path="res://data/armor/paladin_chest.tres" id="chest"]
+[ext_resource type="Resource" path="res://data/armor/paladin_arms.tres" id="arms"]
+[ext_resource type="Resource" path="res://data/armor/paladin_legs.tres" id="legs"]
+[ext_resource type="Resource" path="res://data/armor/paladin_undersuit.tres" id="undersuit"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"paladin"
+right = Array[ExtResource("2_weapon")]([ExtResource("r_longsword")])
+left = Array[ExtResource("2_weapon")]([ExtResource("l_tower_shield"), null])
+armor = Array[ExtResource("5_armor")]([ExtResource("helm"), ExtResource("chest"), ExtResource("arms"), ExtResource("legs"), ExtResource("undersuit")])

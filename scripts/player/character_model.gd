@@ -27,10 +27,6 @@ const ROOT_MOTION_TRACK := ^"Armature/Skeleton3D:root"
 ## Held at start (null: empty hand).
 @export var right_weapon: WeaponData = preload("res://data/weapons/arming_sword.tres")
 @export var left_weapon: WeaponData
-## The shield's hit line in face space (x across, y up; tools/make_shield.gd:
-## 0.56 m wide, top 0.30, point at −0.42).
-const SHIELD_LINE: Array[Vector2] = [Vector2(-0.25, 0.25), Vector2(0.25, 0.25), Vector2(0.25, -0.05),
-	Vector2(-0.25, -0.05), Vector2(0.0, -0.38)]
 ## The right-hand weapon's model (null without one) and the left hand's.
 var sword: Node3D
 var shield: Node3D
@@ -113,7 +109,7 @@ func dress(id: StringName, scene: PackedScene, hides_body := false) -> MeshInsta
 	root.free()
 	armor[id] = m
 	if hides_body:
-		_body_mesh().visible = false
+		body_mesh().visible = false
 		m.set_meta(&"hides_body", true)
 	return m
 
@@ -134,12 +130,13 @@ func undress(id: StringName) -> void:
 	if m == null:
 		return
 	if m.has_meta(&"hides_body"):
-		_body_mesh().visible = true
+		body_mesh().visible = true
 	m.queue_free()
 	armor.erase(id)
 
 
-func _body_mesh() -> MeshInstance3D:
+## The mannequin's own mesh (not the armor, not the weapons).
+func body_mesh() -> MeshInstance3D:
 	for c in skeleton.get_children():
 		if c is MeshInstance3D and not String(c.name).begins_with("Armor_"):
 			return c
@@ -224,15 +221,20 @@ func weapon_line(blade_samples := 4) -> PackedVector3Array:
 	return out
 
 
-## Hit line of the shield (the shield bash) in world space: a zigzag over
-## its face, 2 cm out, so the sweep covers the whole board.
+## The line attack `a` hits with: the held shield's, or the right weapon's.
+func hit_line(a: ActionData) -> PackedVector3Array:
+	return shield_line() if a.strike_shield else weapon_line()
+
+
+## Hit line of the shield (the shield bash) in world space: its strike_line
+## over its face, 2 cm out, so the sweep covers the whole board.
 func shield_line() -> PackedVector3Array:
 	var out := PackedVector3Array()
 	var f := _shield_socket(&"Socket_Face")
 	if f == null:
 		return out
 	var t := f.global_transform
-	for p in SHIELD_LINE:
+	for p in left_weapon.strike_line:
 		out.append(t * Vector3(p.x, p.y, 0.02))
 	return out
 

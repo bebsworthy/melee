@@ -6,6 +6,8 @@
 class_name Loadout
 extends Resource
 
+## Shown on F1.
+@export var id := &""
 @export var right: Array[WeaponData] = []
 @export var left: Array[WeaponData] = []
 @export var right_index := 0

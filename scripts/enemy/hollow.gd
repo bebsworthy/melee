@@ -19,7 +19,11 @@
 ##   after dying it is back at home with full HP;
 ## - (Phase 16, the knight) the stance's arm and grip layers (the shield
 ##   arm), delayed swings (`ActionData.delay_min/max`), roll catches, string
-##   tracking falloff (`track_scale`) and its own riposte (`start_riposte`).
+##   tracking falloff (`track_scale`) and its own riposte (`start_riposte`);
+## - what it carries and wears (`loadout`, MEL-wzrk): any gear the player can
+##   have. A shield blocks with its own numbers and makes blocked hits cost
+##   stance; armor absorbs and adds poise. A knight or a paladin is this
+##   class with other data: no subclass per enemy.
 class_name Hollow
 extends TrainingDummy
 
@@ -30,13 +34,14 @@ extends TrainingDummy
 ## Swings stop their approach this far from the player (m, centre to centre).
 @export_range(0.3, 3.0, 0.05) var strike_spacing := 1.1
 @export_group("Poise")
-@export_range(1.0, 200.0, 1.0) var poise_max := 20.0
+## Its own; the armor's adds to it.
+@export_range(0.0, 200.0, 1.0) var poise_max := 20.0
 @export_range(0.0, 10.0, 0.1) var poise_regen_delay := 2.0
 @export_range(0.0, 1.0, 0.05) var hyperarmor_poise_scale := 0.3
 @export_group("Guard")
 @export_range(1.0, 200.0, 1.0) var guard_max := 40.0
 @export_range(0.0, 5.0, 0.1) var guard_cost_scale := 1.5
-## Share of a blocked hit's damage the guard absorbs.
+## Share of a blocked hit's damage the guard absorbs without a shield.
 @export_range(0.0, 1.0, 0.05) var guard_absorb := 0.8
 @export_range(0.0, 100.0, 1.0) var guard_regen := 15.0
 @export_range(60.0, 360.0, 5.0) var guard_arc := 120.0
@@ -91,6 +96,9 @@ var ripostes := 0
 var guard_stamina := 40.0
 var blocks := 0
 var guard_breaks := 0
+var parries_done := 0
+## When the current string's lights landed (clock, s), oldest first.
+var _lights: Array[float] = []
 var deaths := 0
 var nav: NavigationAgent3D
 var _gizmo: MeshInstance3D
@@ -98,10 +106,10 @@ var _gizmo: MeshInstance3D
 
 func _ready() -> void:
 	super._ready()
-	model.sword.visible = true
+	_show_sword(true)
 	home = global_transform
 	loco = Locomotion.new(body_tuning, rotation.y)
-	poise = Poise.new(poise_max, poise_regen_delay, hyperarmor_poise_scale)
+	poise = Poise.new(poise_max + gear.stats.poise, poise_regen_delay, hyperarmor_poise_scale)
 	guard_stamina = guard_max
 	turn_speed = deg_to_rad(fast_turn)
 	nav = get_node_or_null(^"Nav") as NavigationAgent3D
@@ -112,10 +120,6 @@ func _ready() -> void:
 func set_target(p: Node3D) -> void:
 	target = p
 	ai.watch_player(p)
-
-
-func _body_color() -> Color:
-	return Color(0.2, 0.19, 0.18)
 
 
 func _make_slots() -> AnimSlots:
@@ -129,7 +133,7 @@ func _make_slots() -> AnimSlots:
 	loco_blend.param = "parameters/loco/free"
 	strafe_blend.param = "parameters/loco/strafe"
 	var s := AnimSlots.new(anim_tree, mix)
-	weapon_stance = StanceData.pick(_type(model.right_weapon), _type(model.left_weapon))
+	weapon_stance = gear.loadout.stance()
 	# The shield arm (Phase 16): the stance's arm pose and the fist on the grip.
 	_arm_layers = weapon_stance.arm_clip != &"" and weapon_stance.grip_clip != &""
 	if _arm_layers:
@@ -418,6 +422,14 @@ func take_hit(ev: HitEvent) -> void:
 	if crit_lock or is_dead():
 		super.take_hit(ev)
 		return
+	if ai_data.parry_hits > 0 and _parries(ev):
+		_parry(ev)
+		return
+	_receive(ev)
+
+
+## Past the parry: the guard, else the body.
+func _receive(ev: HitEvent) -> void:
 	if guarding and _in_guard_arc(ev.direction):
 		_block(ev)
 		return
@@ -428,22 +440,67 @@ func take_hit(ev: HitEvent) -> void:
 		ai.on_hit()
 
 
-func _block(ev: HitEvent) -> void:
-	# Stance damage counts when it's the bigger number (the shield bash: 15
-	# stance on 8 damage, × its guard_pressure 2: one bash breaks the guard).
-	var pressure := ev.action.guard_pressure if ev.action != null else 1.0
-	var g := GuardData.held(model, weapon_stance)
-	guard_stamina -= maxf(ev.damage, ev.stance) * guard_cost_scale * pressure * _guard_cost_scale(g)
-	ev.guard = g
+## The parry_hits-th light of a string landing at most parry_gap s apart
+## (HollowRules.parry), while guarding and facing it.
+func _parries(ev: HitEvent) -> bool:
+	var light := ev.tier == ActionData.Tier.LIGHT and ev.action != null and not ev.action.strike_shield \
+			and ev.action.hitbox_end > ev.action.hitbox_start
+	if not light:
+		_lights.clear()
+		return false
+	if guarding and _in_guard_arc(ev.direction) and ev.attacker != null and ev.attacker.has_method(&"parried") \
+			and HollowRules.parry(_lights, clock, ai_data, ai.rng.randf()):
+		return true
+	_lights.append(clock)
+	if _lights.size() > 8:
+		_lights.pop_front()
+	return false
+
+
+## Throws the attacker open (`parried`); the brain ripostes.
+func _parry(ev: HitEvent) -> void:
+	_lights.clear()
+	parries_done += 1
+	ev.result = HitEvent.Result.DEFLECTED
+	_mark_guard(ev)
+	jolt.kick(ev.direction, jolt_light * 0.5)
+	ai._log("PARRY (%s)" % (ev.action.id if ev.action != null else &"?"))
+	ev.attacker.call(&"parried", self)
+	ai.on_parry()
+	_update_label()
+	hit_taken.emit(ev)
+
+
+## The guard that stopped `ev`: its sounds, and sparks at the shield's face.
+func _mark_guard(ev: HitEvent) -> void:
+	ev.guard = GuardData.held(model, weapon_stance)
 	ev.on_shield = GuardData.is_shield(model)
 	if ev.on_shield:
 		var face := model.shield_face()
 		if face != Vector3.INF:
 			ev.position = face
-	var absorb := _guard_absorb(g)
-	hp = maxf(hp - ev.damage * (1.0 - absorb), 0.0)
+
+
+## A held shield blocks with its own absorb and stability, and a blocked hit
+## also costs stance: when that breaks it, the hit goes through (staggered,
+## open to a riposte). A sword blocks with `guard_absorb` and costs none.
+func _block(ev: HitEvent) -> void:
+	var shield := GuardData.is_shield(model)
+	if shield:
+		if ev.stance > 0.0 and stance - ev.stance <= 0.0:
+			guarding = false
+			_receive(ev)
+			return
+		_take_stance(ev.stance)
+	# Stance damage counts when it's the bigger number (the shield bash: 15
+	# stance on 8 damage, × its guard_pressure 2: one bash breaks the guard).
+	var pressure := ev.action.guard_pressure if ev.action != null else 1.0
+	_mark_guard(ev)
+	var g := ev.guard
+	guard_stamina -= maxf(ev.damage, ev.stance) * guard_cost_scale * pressure \
+			* (1.0 - g.stability if shield else 1.0)
+	_damage(ev.damage * (1.0 - (g.absorb if shield else guard_absorb)))
 	hits += 1
-	last_damage = ev.damage * (1.0 - absorb)
 	if guard_stamina > 0.0 or hp <= 0.0:
 		ev.result = HitEvent.Result.BLOCKED
 		blocks += 1
@@ -462,16 +519,6 @@ func _block(ev: HitEvent) -> void:
 	hit_taken.emit(ev)
 
 
-## × a blocked hit's guard cost (the knight: its shield's stability).
-func _guard_cost_scale(_g: GuardData) -> float:
-	return 1.0
-
-
-## Share of a blocked hit's damage the guard absorbs (the knight: its shield's).
-func _guard_absorb(_g: GuardData) -> float:
-	return guard_absorb
-
-
 func _in_guard_arc(dir: Vector3) -> bool:
 	var f := global_basis.z
 	return Vector2(-dir.x, -dir.z).normalized().dot(Vector2(f.x, f.z).normalized()) \
@@ -480,7 +527,7 @@ func _in_guard_arc(dir: Vector3) -> bool:
 
 ## Flinch poise: hits that don't empty it are shrugged off.
 func _shrugs_off(ev: HitEvent, broke: bool) -> bool:
-	if broke or hp - ev.damage <= 0.0:
+	if broke or _would_kill(ev.damage):
 		return false
 	return poise.hit(ev.damage, runner.is_open(ActionData.Win.HYPERARMOR))
 
@@ -646,6 +693,3 @@ func _line(im: ImmediateMesh, a: Vector3, b: Vector3, col: Color) -> void:
 	im.surface_set_color(col)
 	im.surface_add_vertex(b)
 
-
-static func _type(w: WeaponData) -> StringName:
-	return w.type if w != null else &""

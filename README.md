@@ -57,6 +57,7 @@ Debug keys:
 - F5: turns the right dummy's attacks on and off.
 - F6: forces the hollow's next act.
 - F7: the input bar (top right, on by default): your last 6 presses, grey when they fired, yellow while buffered, red when rejected, with the reason. A press with no chip never reached the game. Every press is also logged to `logs/inputs.log`.
+- F8: your gear: the knight set, the paladin set (longsword, tower shield), no armor.
 
 ## Tests
 
