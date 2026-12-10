@@ -23,3 +23,4 @@ hitbox_start = 0.72
 hitbox_end = 0.92
 hyperarmor_start = 0.3
 hyperarmor_end = 0.92
+vocal = &"heavy"

@@ -275,6 +275,7 @@ func _smoke() -> void:
 	var inputs := await _smoke_inputs(fails)
 	var jump := await _smoke_jump(fails)
 	var armor := await _smoke_armor(fails)
+	var vox := await _smoke_voices(fails)
 
 	# Walk (slowest tier, least momentum) up the stairs and the ramp: the top
 	# must be reachable without a lip blocking the capsule.
@@ -287,7 +288,7 @@ func _smoke() -> void:
 
 	if fails.is_empty():
 		print("SMOKE_OK arena run=%.2f sprint=%.2f skid=%.2f lean=%.2f stamina_after_sprint=%.0f arm=%.2f %s %s stairs_y=%.2f ramp_y=%.2f" % [
-			run, sprint, skid_speed, lean, drained, arm, roll, combat + " " + context + " " + lock + " " + defense + " " + charge + " " + crit + " " + hol + " " + kn + " " + fx + " " + ik + " " + stance + " " + shield + " " + inputs + " " + jump + " " + armor,
+			run, sprint, skid_speed, lean, drained, arm, roll, combat + " " + context + " " + lock + " " + defense + " " + charge + " " + crit + " " + hol + " " + kn + " " + fx + " " + ik + " " + stance + " " + shield + " " + inputs + " " + jump + " " + armor + " " + vox,
 			stairs_y, ramp_y])
 	else:
 		print("SMOKE_FAIL arena: " + "; ".join(fails))
@@ -2814,3 +2815,77 @@ func _smoke_jump(fails: PackedStringArray) -> String:
 	await _until(func() -> bool: return player.state == Player.State.LOCO, 4.0)
 	player.hp = t.hp_max
 	return " ".join(out)
+
+
+# --- voices (MEL-kpbc) --------------------------------------------------------------
+
+## Each character has its vocal events (three takes or more, on the Voice
+## bus), and each moment plays its one vocal once: a roll's and a heavy's
+## grunt (a charged heavy's only at the release), a hit's cry, the death cry
+## instead of it on the killing hit, nothing on a block.
+func _smoke_voices(fails: PackedStringArray) -> String:
+	var n := 0
+	for id: String in ["player_effort", "player_heavy", "player_hurt", "player_death", "hollow_heavy",
+			"hollow_hurt", "hollow_death", "knight_heavy", "knight_hurt", "knight_death"]:
+		var e := Sfx.main.event(StringName("vox_" + id))
+		if e == null or e.streams.size() < 3 or e.bus != &"Voice":
+			fails.append("voices: no event vox_%s with 3 takes on the Voice bus" % id)
+		else:
+			n += e.streams.size()
+	var ok := 0
+	# [who, what, want, how, for how long]
+	var light: ActionData = player.actions[&"dummy_light"]
+	var hit := func(who: Node3D, damage: float) -> void:
+		var ev := _hit_event(light)
+		ev.victim = who
+		ev.damage = damage
+		if who != player:
+			ev.attacker = player
+			ev.position = who.global_position + Vector3.UP
+			ev.direction = who.global_basis.z * -1.0
+		who.call(&"take_hit", ev)
+	var cases := [
+		[player, "roll", {&"effort": 1}, func() -> void: _tap(Vector2(0, -1)), 1.0],
+		[player, "heavy", {&"heavy": 1}, func() -> void: _press(&"heavy"), 1.6],
+		[player, "charged heavy", {&"heavy": 1}, func() -> void:
+			player.input_override = {"move": Vector2.ZERO, "heavy": true}, 2.4],
+		[player, "hit", {&"hurt": 1}, hit.bind(player, 5.0), 0.8],
+		[player, "killed", {&"death": 1}, hit.bind(player, 999.0), 0.5],
+	]
+	for e: Hollow in [hollow, knight]:
+		var swing := &"hollow_heavy" if e == hollow else &"knight_heavy_delay"
+		cases.append([e, "heavy", {&"heavy": 1}, e.start_attack.bind(swing), 2.5])
+		cases.append([e, "hit", {&"hurt": 1}, hit.bind(e, 5.0), 0.8])
+		cases.append([e, "killed", {&"death": 1}, hit.bind(e, 999.0), 0.5])
+	for e: Hollow in [hollow, knight]:
+		e.active = false
+		e._respawn_home()
+	await _defense_setup(Vector3(8, 0, -6), 0.0, [])
+	for c in cases:
+		var fx: ActorFx = (c[0] as Node).get_node("Fx")
+		fx.vocals.clear()
+		(c[3] as Callable).call()
+		await _wait(c[4])
+		player.input_override = {"move": Vector2.ZERO}
+		if fx.vocals != c[2]:
+			fails.append("voices: %s %s played %s (want %s)" % [(c[0] as Node).name, c[1], fx.vocals, c[2]])
+		else:
+			ok += 1
+	await _until(func() -> bool: return player.state == Player.State.LOCO, player.tuning.respawn_time + 1.0)
+	# Blocked: the shield's sound only.
+	await _defense_setup(Vector3(-3, 0, 2.5), 0.0, [])
+	var to := dummy.global_position - player.global_position
+	await _reset(player.global_position, atan2(to.x, to.z))
+	player.input_override = {"move": Vector2.ZERO, "guard": true}
+	await _wait(0.6)
+	var pfx: ActorFx = player.get_node("Fx")
+	pfx.vocals.clear()
+	hit.call(player, 5.0)
+	await _wait(0.2)
+	if not pfx.vocals.is_empty():
+		fails.append("voices: a blocked hit played %s" % pfx.vocals)
+	player.input_override = {"move": Vector2.ZERO}
+	for e: Hollow in [hollow, knight]:
+		e._respawn_home()
+	await _wait(0.3)
+	return "voices=%d/%d takes=%d" % [ok, cases.size(), n]

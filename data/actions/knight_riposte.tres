@@ -17,3 +17,4 @@ tier = 1
 effect_at = 0.39
 iframes_start = 0.0
 iframes_end = 1.7
+vocal = &"heavy"

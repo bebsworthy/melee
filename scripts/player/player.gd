@@ -89,6 +89,9 @@ var armor_stats := ArmorRules.Stats.new()
 var poise := Poise.new()
 ## Movement is relative to this camera's yaw. Without one, "forward" is +Z.
 @export var camera_rig: CameraRig
+## Its voice: plays the vocal events `vox_<voice>_…` (MEL-kpbc, ActorFx);
+## empty = silent.
+@export var voice := &"player"
 
 @onready var model: CharacterModel = $Model
 @onready var anim_tree: AnimationTree = $AnimationTree

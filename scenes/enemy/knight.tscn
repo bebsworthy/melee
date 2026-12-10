@@ -23,6 +23,7 @@ script = ExtResource("1_knight")
 body_tuning = ExtResource("4_body")
 ai_data = ExtResource("5_ai")
 max_hp = 300.0
+voice = &"knight"
 stance_max = 80.0
 respawn_time = 5.0
 poise_max = 30.0

@@ -18,7 +18,7 @@ fi
 cd "$(dirname "$0")/.."
 
 GODOT="${GODOT:-$(command -v godot)}"
-TIMEOUT="${TIMEOUT:-300}"
+TIMEOUT="${TIMEOUT:-480}"
 LOGS=".test-logs"
 SMOKE_SCENES=(
   "res://scenes/debug/controller_test.tscn"

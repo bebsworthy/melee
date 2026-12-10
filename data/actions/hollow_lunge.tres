@@ -19,3 +19,4 @@ track_speed = 120.0
 rotation_free_end = 0.25
 hitbox_start = 0.57
 hitbox_end = 0.7
+vocal = &"heavy"

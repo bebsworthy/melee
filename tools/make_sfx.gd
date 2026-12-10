@@ -1,7 +1,8 @@
 ## Generates the combat sounds (Phase 11) as WAV takes in assets/audio/sfx/,
 ## and data/audio/sfx_library.tres if it doesn't exist yet (--library rewrites
 ## it). Synthesized, so they're ours (CC0). Events in RECORDED use Kenney
-## recordings instead (CC0, copied in by tools/import_kenney.sh).
+## recordings instead (CC0, copied in by tools/import_kenney.sh); the vox_*
+## events play recorded voices (CC0, tools/import_voices.sh).
 ##   godot --headless --path . -s res://tools/make_sfx.gd [-- --library]
 ## Then import (godot --headless --path . --import) before using them.
 ##
@@ -34,9 +35,22 @@ const EVENTS := {
 	&"roll_thud": [0, -14.0, 1.1, &"Foley", 0, 2, 0.0],
 	&"body_fall": [5, -6.0, 1.1, &"Foley", 0, 2, 0.0],
 	&"heal": [3, -9.0, 1.05, &"Foley", 2, 1, 0.0],
+	# Voices (MEL-kpbc): vox_<ActorFx's actor.voice>_<ActionData.vocal, hurt, death>.
+	&"vox_player_effort": [0, -15.0, 1.06, &"Voice", 2, 1, 0.0],
+	&"vox_player_heavy": [0, -9.0, 1.06, &"Voice", 2, 1, 0.08],
+	&"vox_player_hurt": [0, -7.0, 1.06, &"Voice", 3, 1, 0.0],
+	&"vox_player_death": [0, -6.0, 1.04, &"Voice", 5, 1, 0.0],
+	&"vox_hollow_heavy": [0, -9.0, 1.08, &"Voice", 2, 2, 0.1],
+	&"vox_hollow_hurt": [0, -9.0, 1.08, &"Voice", 3, 2, 0.0],
+	&"vox_hollow_death": [0, -7.0, 1.05, &"Voice", 5, 2, 0.0],
+	&"vox_knight_heavy": [0, -11.0, 1.06, &"Voice", 2, 2, 0.14],
+	&"vox_knight_hurt": [0, -9.0, 1.06, &"Voice", 3, 2, 0.0],
+	&"vox_knight_death": [0, -9.0, 1.04, &"Voice", 5, 2, 0.0],
 }
 
 const KENNEY := "res://assets/audio/kenney/"
+## Voice takes (tools/import_voices.sh): every <event>_<n>.wav in here.
+const VOICE := "res://assets/audio/voice/"
 ## Recorded takes (file names in KENNEY) for events that have no synthesized ones.
 const RECORDED := {
 	&"block": ["impactMetal_medium_000", "impactMetal_medium_001", "impactMetal_medium_002", "impactMetal_medium_003", "impactMetal_medium_004"],
@@ -350,6 +364,8 @@ func _write_library() -> void:
 			paths.append("%s%s_%d.wav" % [OUT, id, i])
 		for f: String in RECORDED.get(id, []):
 			paths.append(KENNEY + f + ".wav")
+		while FileAccess.file_exists("%s%s_%d.wav" % [VOICE, id, paths.size()]):
+			paths.append("%s%s_%d.wav" % [VOICE, id, paths.size()])
 		var refs := PackedStringArray()
 		for path in paths:
 			ext.append('[ext_resource type="AudioStream" path="%s" id="%d"]' % [path, n])

@@ -45,6 +45,9 @@ signal hit_landed(ev: HitEvent)
 
 @export_range(1.0, 1000.0, 1.0) var max_hp := 200.0
 @export var idle_clip := &"ual1/Idle"
+## Its voice: plays the vocal events `vox_<voice>_…` (MEL-kpbc, ActorFx);
+## empty = silent.
+@export var voice := &""
 @export_group("Reactions")
 ## Flinches by the side the hit came from.
 @export var flinch_front := &"ual1/Hit_Chest"

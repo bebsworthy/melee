@@ -11,8 +11,8 @@ extends Resource
 ## AudioStreamRandomizer.random_pitch: 1.1 = ±10%.
 @export_range(1.0, 2.0, 0.01) var random_pitch := 1.1
 @export var bus := &"Combat"
-## Higher steals voices from lower: deflect 7, guard break 6, player hurt 5,
-## hit 4, block 3, vocal 2, swing 1, foley 0.
+## Higher steals voices from lower: deflect 7, guard break 6, player hurt and
+## death cries 5, hit 4, block and hurt cries 3, grunt 2, swing 1, foley 0.
 @export_range(0, 9, 1) var priority := 0
 ## At most this many voices of this event at once (the oldest is cut).
 @export_range(1, 8, 1) var max_voices := 3

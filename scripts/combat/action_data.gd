@@ -181,6 +181,13 @@ const WINDOW_NAMES := ["iframes", "cancel_roll", "cancel_move", "rotation_free",
 @export_range(0.0, 3.0, 0.01) var charge_start := 0.0
 @export_range(0.0, 3.0, 0.01) var charge_end := 0.0
 
+@export_group("Voice")
+## The grunt it's done with (MEL-kpbc): the vocal event `vox_<voice>_<this>`
+## of who does it (&"effort", &"heavy"; empty = silent). An attack's peaks at
+## the hitbox (a critical's at `effect_at`), never during a held charge;
+## anything else's starts with it.
+@export var vocal := &""
+
 
 ## Every ActionData in `dir` (data/actions/ by default), by id.
 static func load_dir(dir := "res://data/actions") -> Dictionary:

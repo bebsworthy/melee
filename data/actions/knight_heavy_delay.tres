@@ -28,3 +28,4 @@ hyperarmor_start = 0.3
 hyperarmor_end = 0.92
 charge_start = 0.55
 charge_end = 0.65
+vocal = &"heavy"

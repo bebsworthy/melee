@@ -8,7 +8,10 @@
 ##   of that peak;
 ## - footsteps from foot contact (a foot bone coming down near its lowest
 ##   height), with dust; roll and heal sounds and effects; body falls (the
-##   pelvis dropping near the floor).
+##   pelvis dropping near the floor);
+## - its voice (MEL-kpbc, `actor.voice`): a grunt on actions with a `vocal`,
+##   a cry on hits that get through the guard, a longer one on the killing
+##   hit. One at a time: a new one cuts the last.
 class_name ActorFx
 extends Node
 
@@ -37,12 +40,18 @@ var falls := 0
 var landings_heard := 0
 var whooshes := 0
 var whooshes_cut := 0
+## Vocals played, by kind (smoke).
+var vocals := {}
 
 var _action: ActionData
 var _t_prev := 0.0
 var _whoosh_voice := -1
 var _whoosh_peak := -1.0
 var _whoosh_done := false
+var _vocal_done := true
+var _vocal_voice := -1
+var _vocal_id := &""
+var _head := -1
 var _feet: Array[Dictionary] = []
 var _pelvis := -1
 var _pelvis_prev := 1.0
@@ -70,10 +79,13 @@ func _ready() -> void:
 		if i >= 0:
 			_feet.append({"bone": i, "low": INF, "up": false, "prev": 0.0, "falling": false})
 	_pelvis = sk.find_bone(&"pelvis")
+	_head = sk.find_bone(&"head")
 	if actor.has_signal(&"hit_landed"):
 		actor.connect(&"hit_landed", _on_hit_landed)
 	if actor.has_signal(&"landed"):
 		actor.connect(&"landed", _on_landed)
+	if actor.has_signal(&"hit_taken"):
+		actor.connect(&"hit_taken", _on_hit_taken)
 
 
 func _physics_process(delta: float) -> void:
@@ -86,6 +98,7 @@ func _physics_process(delta: float) -> void:
 	_action = a
 	_t_prev = runner.t if a != null else 0.0
 	_swing(a, runner, frozen, delta)
+	_grunt(a, runner)
 	if not frozen:
 		_footsteps(a, delta)
 		_body_fall(delta)
@@ -131,6 +144,7 @@ func _on_hit_landed(_ev: HitEvent) -> void:
 func _on_action(a: ActionData) -> void:
 	_whoosh_done = false
 	_whoosh_voice = -1
+	_vocal_done = a.vocal == &""
 	var feet := actor.global_position
 	match a.id:
 		&"roll":
@@ -162,6 +176,46 @@ func _on_landed(fall: float) -> void:
 			Vfx.main.body_fall(feet)
 		else:
 			Vfx.main.dust(feet, &"roll")
+
+
+# --- voice ---------------------------------------------------------------------------
+
+## The action's grunt: its loudest moment at the blow, else at the start. A
+## charge is held silent (the swing it releases grunts).
+func _grunt(a: ActionData, runner: ActionRunner) -> void:
+	if _vocal_done or a == null or Sfx.main == null:
+		return
+	var at := a.hitbox_start if a.hitbox_end > a.hitbox_start else a.effect_at
+	if at > 0.0:
+		var e := Sfx.main.event(_vocal_event(a.vocal))
+		at = maxf(at - (e.peak if e != null else 0.0), a.charge_end)
+	if runner.t >= at:
+		_vocal_done = true
+		vocal(a.vocal)
+
+
+## Hurt (a hit that got past the guard, a broken guard, a critical) or dead.
+func _on_hit_taken(ev: HitEvent) -> void:
+	if actor.call(&"is_dead"):
+		vocal(&"death")
+	elif ev.result in [HitEvent.Result.HIT, HitEvent.Result.GUARD_BREAK]:
+		vocal(&"hurt")
+
+
+func _vocal_event(kind: StringName) -> StringName:
+	return StringName("vox_%s_%s" % [actor.get(&"voice"), kind])
+
+
+func vocal(kind: StringName) -> void:
+	if Sfx.main == null or actor.get(&"voice") == &"":
+		return
+	Sfx.main.stop_voice(_vocal_voice, [_vocal_id])
+	_vocal_id = _vocal_event(kind)
+	var at := model.skeleton.global_transform * model.skeleton.get_bone_global_pose(_head).origin \
+			if _head >= 0 else actor.global_position + Vector3.UP * 1.6
+	_vocal_voice = Sfx.main.play(_vocal_id, at, own)
+	if _vocal_voice >= 0:
+		vocals[kind] = vocals.get(kind, 0) + 1
 
 
 func _blade_mid() -> Vector3:

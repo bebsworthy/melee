@@ -16,3 +16,4 @@ face_input = false
 stamina_cost = 10.0
 air = true
 foot_ik = 0.0
+vocal = &"effort"
