@@ -28,7 +28,23 @@ if PALADIN not in sys.path:
     sys.path.insert(0, PALADIN)
 
 import armor_kit as K  # noqa: E402
+import armor_shaders  # noqa: E402
 import paladin_kit as PK  # noqa: E402
+
+
+def _wood(g):
+    """Plain haft wood: grain stretched along the object's Z."""
+    vec = armor_shaders._stretch(g, (6.0, 6.0, 0.7))
+    grain = g.noise(40.0, 6.0, 0.75, vector=vec)
+    wear = g.ramp(g.noise(7.0, 5.0, 0.6), 0.0, 1.0, 0.35, 0.75)
+    col = g.mix(grain, (0.115, 0.065, 0.032), (0.048, 0.026, 0.013))
+    col = g.mix(wear, col, (0.07, 0.045, 0.024))
+    g.finish(col, 0.0, g.ramp(grain, 0.55, 0.78), g.bump(grain, 0.25, 0.0012))
+
+
+# Weapons-only material, added beside the knight's (its own entries untouched).
+K.MATERIALS.setdefault("Wood", ((0.35, 0.22, 0.12), 0.0, 0.75))
+armor_shaders.BUILDERS.setdefault("Wood", _wood)
 
 
 def mat(name):

@@ -1,5 +1,5 @@
-"""Builds and exports both weapons: generate -> armor_lod -> armor_bake ->
-weapon_export, writing assets/weapons/longsword.glb and tower_shield.glb.
+"""Builds and exports the weapons: generate -> armor_lod -> armor_bake ->
+weapon_export, writing one .glb per weapon into assets/weapons/.
 Run inside Blender (the MCP session, or blender --background --python).
 Full-size bakes go in the git-ignored tools/blender/_bake/.
 """
@@ -16,20 +16,30 @@ for p in (PARENT, HERE):
 import weapon_kit
 import make_longsword
 import make_tower_shield
+import make_arsenal
 import weapon_export
 import armor_lod
 import armor_bake
 
-for m in (weapon_kit, make_longsword, make_tower_shield, weapon_export,
-          armor_lod, armor_bake):
+for m in (weapon_kit, make_longsword, make_tower_shield, make_arsenal,
+          weapon_export, armor_lod, armor_bake):
     importlib.reload(m)
 
-BUDGET = {"Longsword": 4000, "TowerShield": 3500}
+BUDGET = {
+    "Longsword": 4000, "TowerShield": 3500,
+    "RondelDagger": 900, "Falchion": 1800, "DanishAxe": 2000,
+    "FlangedMace": 2400, "Morningstar": 2800, "WarHammer": 1700,
+    "Flail": 2800, "Spear": 1500, "Halberd": 2400, "Quarterstaff": 700,
+}
+
+MODULES = [make_longsword, make_tower_shield] + make_arsenal.WEAPONS
 
 
-def run():
+def run(only=None):
     out = {}
-    for mod in (make_longsword, make_tower_shield):
+    for mod in MODULES:
+        if only and mod.NAME not in only:
+            continue
         mod.build()
         armor_lod.reduce(mod.COLLECTION, BUDGET[mod.COLLECTION])
         armor_bake.bake_slot(mod.COLLECTION)
