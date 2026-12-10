@@ -26,4 +26,3 @@ cancel_roll_start = 1.2
 cancel_roll_end = 1.5
 hyperarmor_start = 0.2
 hyperarmor_end = 0.56
-vocal = &"heavy"

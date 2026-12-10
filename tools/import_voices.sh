@@ -24,7 +24,6 @@ rm -rf "$TMP"/*/__MACOSX
 # is the yelling pack's third voice: the strain pack has no long take)
 TAKES="
 vox_player_effort  0.88  strain  slightscream-01 slightscream-03 slightscream-08 slightscream-11 slightscream-14
-vox_player_heavy   0.84  strain  slightscream-05 slightscream-06 slightscream-09 slightscream-10
 vox_player_hurt    0.90  strain  slightscream-02 slightscream-04 slightscream-07 slightscream-12 slightscream-13
 vox_player_death   0.88  yell    3yell8 3yell10 3yell12
 vox_knight_heavy   0.82  yell    yell7 yell12 yell13

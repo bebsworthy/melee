@@ -37,7 +37,6 @@ const EVENTS := {
 	&"heal": [3, -9.0, 1.05, &"Foley", 2, 1, 0.0],
 	# Voices (MEL-kpbc): vox_<ActorFx's actor.voice>_<ActionData.vocal, hurt, death>.
 	&"vox_player_effort": [0, -15.0, 1.06, &"Voice", 2, 1, 0.0],
-	&"vox_player_heavy": [0, -9.0, 1.06, &"Voice", 2, 1, 0.08],
 	&"vox_player_hurt": [0, -7.0, 1.06, &"Voice", 3, 1, 0.0],
 	&"vox_player_death": [0, -6.0, 1.04, &"Voice", 5, 1, 0.0],
 	&"vox_hollow_heavy": [0, -9.0, 1.08, &"Voice", 2, 2, 0.1],

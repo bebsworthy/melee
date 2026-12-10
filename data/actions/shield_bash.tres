@@ -27,4 +27,3 @@ chain_end = 1.0
 cancel_roll_start = 0.5
 cancel_roll_end = 1.0
 arm_hold = 0.0
-vocal = &"effort"

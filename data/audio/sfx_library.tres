@@ -1,4 +1,4 @@
-[gd_resource type="Resource" script_class="SfxLibrary" load_steps=149 format=3]
+[gd_resource type="Resource" script_class="SfxLibrary" load_steps=144 format=3]
 
 [ext_resource type="Script" path="res://scripts/fx/sfx_library.gd" id="0_lib"]
 [ext_resource type="Script" path="res://scripts/fx/sfx_event.gd" id="1_ev"]
@@ -89,38 +89,34 @@
 [ext_resource type="AudioStream" path="res://assets/audio/voice/vox_player_effort_2.wav" id="86"]
 [ext_resource type="AudioStream" path="res://assets/audio/voice/vox_player_effort_3.wav" id="87"]
 [ext_resource type="AudioStream" path="res://assets/audio/voice/vox_player_effort_4.wav" id="88"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_player_heavy_0.wav" id="89"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_player_heavy_1.wav" id="90"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_player_heavy_2.wav" id="91"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_player_heavy_3.wav" id="92"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_player_hurt_0.wav" id="93"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_player_hurt_1.wav" id="94"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_player_hurt_2.wav" id="95"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_player_hurt_3.wav" id="96"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_player_hurt_4.wav" id="97"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_player_death_0.wav" id="98"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_player_death_1.wav" id="99"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_player_death_2.wav" id="100"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_hollow_heavy_0.wav" id="101"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_hollow_heavy_1.wav" id="102"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_hollow_heavy_2.wav" id="103"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_hollow_heavy_3.wav" id="104"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_hollow_hurt_0.wav" id="105"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_hollow_hurt_1.wav" id="106"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_hollow_hurt_2.wav" id="107"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_hollow_hurt_3.wav" id="108"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_hollow_death_0.wav" id="109"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_hollow_death_1.wav" id="110"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_hollow_death_2.wav" id="111"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_knight_heavy_0.wav" id="112"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_knight_heavy_1.wav" id="113"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_knight_heavy_2.wav" id="114"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_knight_hurt_0.wav" id="115"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_knight_hurt_1.wav" id="116"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_knight_hurt_2.wav" id="117"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_knight_death_0.wav" id="118"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_knight_death_1.wav" id="119"]
-[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_knight_death_2.wav" id="120"]
+[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_player_hurt_0.wav" id="89"]
+[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_player_hurt_1.wav" id="90"]
+[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_player_hurt_2.wav" id="91"]
+[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_player_hurt_3.wav" id="92"]
+[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_player_hurt_4.wav" id="93"]
+[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_player_death_0.wav" id="94"]
+[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_player_death_1.wav" id="95"]
+[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_player_death_2.wav" id="96"]
+[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_hollow_heavy_0.wav" id="97"]
+[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_hollow_heavy_1.wav" id="98"]
+[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_hollow_heavy_2.wav" id="99"]
+[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_hollow_heavy_3.wav" id="100"]
+[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_hollow_hurt_0.wav" id="101"]
+[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_hollow_hurt_1.wav" id="102"]
+[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_hollow_hurt_2.wav" id="103"]
+[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_hollow_hurt_3.wav" id="104"]
+[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_hollow_death_0.wav" id="105"]
+[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_hollow_death_1.wav" id="106"]
+[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_hollow_death_2.wav" id="107"]
+[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_knight_heavy_0.wav" id="108"]
+[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_knight_heavy_1.wav" id="109"]
+[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_knight_heavy_2.wav" id="110"]
+[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_knight_hurt_0.wav" id="111"]
+[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_knight_hurt_1.wav" id="112"]
+[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_knight_hurt_2.wav" id="113"]
+[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_knight_death_0.wav" id="114"]
+[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_knight_death_1.wav" id="115"]
+[ext_resource type="AudioStream" path="res://assets/audio/voice/vox_knight_death_2.wav" id="116"]
 
 [sub_resource type="Resource" id="ev_hit_flesh"]
 script = ExtResource("1_ev")
@@ -338,22 +334,10 @@ max_voices = 1
 peak = 0.00
 layers = Array[StringName]([])
 
-[sub_resource type="Resource" id="ev_vox_player_heavy"]
-script = ExtResource("1_ev")
-id = &"vox_player_heavy"
-streams = Array[AudioStream]([ExtResource("89"), ExtResource("90"), ExtResource("91"), ExtResource("92")])
-volume_db = -9.0
-random_pitch = 1.06
-bus = &"Voice"
-priority = 2
-max_voices = 1
-peak = 0.08
-layers = Array[StringName]([])
-
 [sub_resource type="Resource" id="ev_vox_player_hurt"]
 script = ExtResource("1_ev")
 id = &"vox_player_hurt"
-streams = Array[AudioStream]([ExtResource("93"), ExtResource("94"), ExtResource("95"), ExtResource("96"), ExtResource("97")])
+streams = Array[AudioStream]([ExtResource("89"), ExtResource("90"), ExtResource("91"), ExtResource("92"), ExtResource("93")])
 volume_db = -7.0
 random_pitch = 1.06
 bus = &"Voice"
@@ -365,7 +349,7 @@ layers = Array[StringName]([])
 [sub_resource type="Resource" id="ev_vox_player_death"]
 script = ExtResource("1_ev")
 id = &"vox_player_death"
-streams = Array[AudioStream]([ExtResource("98"), ExtResource("99"), ExtResource("100")])
+streams = Array[AudioStream]([ExtResource("94"), ExtResource("95"), ExtResource("96")])
 volume_db = -6.0
 random_pitch = 1.04
 bus = &"Voice"
@@ -377,7 +361,7 @@ layers = Array[StringName]([])
 [sub_resource type="Resource" id="ev_vox_hollow_heavy"]
 script = ExtResource("1_ev")
 id = &"vox_hollow_heavy"
-streams = Array[AudioStream]([ExtResource("101"), ExtResource("102"), ExtResource("103"), ExtResource("104")])
+streams = Array[AudioStream]([ExtResource("97"), ExtResource("98"), ExtResource("99"), ExtResource("100")])
 volume_db = -9.0
 random_pitch = 1.08
 bus = &"Voice"
@@ -389,7 +373,7 @@ layers = Array[StringName]([])
 [sub_resource type="Resource" id="ev_vox_hollow_hurt"]
 script = ExtResource("1_ev")
 id = &"vox_hollow_hurt"
-streams = Array[AudioStream]([ExtResource("105"), ExtResource("106"), ExtResource("107"), ExtResource("108")])
+streams = Array[AudioStream]([ExtResource("101"), ExtResource("102"), ExtResource("103"), ExtResource("104")])
 volume_db = -9.0
 random_pitch = 1.08
 bus = &"Voice"
@@ -401,7 +385,7 @@ layers = Array[StringName]([])
 [sub_resource type="Resource" id="ev_vox_hollow_death"]
 script = ExtResource("1_ev")
 id = &"vox_hollow_death"
-streams = Array[AudioStream]([ExtResource("109"), ExtResource("110"), ExtResource("111")])
+streams = Array[AudioStream]([ExtResource("105"), ExtResource("106"), ExtResource("107")])
 volume_db = -7.0
 random_pitch = 1.05
 bus = &"Voice"
@@ -413,7 +397,7 @@ layers = Array[StringName]([])
 [sub_resource type="Resource" id="ev_vox_knight_heavy"]
 script = ExtResource("1_ev")
 id = &"vox_knight_heavy"
-streams = Array[AudioStream]([ExtResource("112"), ExtResource("113"), ExtResource("114")])
+streams = Array[AudioStream]([ExtResource("108"), ExtResource("109"), ExtResource("110")])
 volume_db = -11.0
 random_pitch = 1.06
 bus = &"Voice"
@@ -425,7 +409,7 @@ layers = Array[StringName]([])
 [sub_resource type="Resource" id="ev_vox_knight_hurt"]
 script = ExtResource("1_ev")
 id = &"vox_knight_hurt"
-streams = Array[AudioStream]([ExtResource("115"), ExtResource("116"), ExtResource("117")])
+streams = Array[AudioStream]([ExtResource("111"), ExtResource("112"), ExtResource("113")])
 volume_db = -9.0
 random_pitch = 1.06
 bus = &"Voice"
@@ -437,7 +421,7 @@ layers = Array[StringName]([])
 [sub_resource type="Resource" id="ev_vox_knight_death"]
 script = ExtResource("1_ev")
 id = &"vox_knight_death"
-streams = Array[AudioStream]([ExtResource("118"), ExtResource("119"), ExtResource("120")])
+streams = Array[AudioStream]([ExtResource("114"), ExtResource("115"), ExtResource("116")])
 volume_db = -9.0
 random_pitch = 1.04
 bus = &"Voice"
@@ -448,4 +432,4 @@ layers = Array[StringName]([])
 
 [resource]
 script = ExtResource("0_lib")
-events = Array[ExtResource("1_ev")]([SubResource("ev_hit_flesh"), SubResource("ev_hit_heavy"), SubResource("ev_hurt"), SubResource("ev_block"), SubResource("ev_deflect"), SubResource("ev_deflect_scrape"), SubResource("ev_block_shield"), SubResource("ev_parry"), SubResource("ev_guard_break"), SubResource("ev_guard_break_boom"), SubResource("ev_swing"), SubResource("ev_swing_heavy"), SubResource("ev_footstep"), SubResource("ev_roll"), SubResource("ev_roll_thud"), SubResource("ev_body_fall"), SubResource("ev_heal"), SubResource("ev_vox_player_effort"), SubResource("ev_vox_player_heavy"), SubResource("ev_vox_player_hurt"), SubResource("ev_vox_player_death"), SubResource("ev_vox_hollow_heavy"), SubResource("ev_vox_hollow_hurt"), SubResource("ev_vox_hollow_death"), SubResource("ev_vox_knight_heavy"), SubResource("ev_vox_knight_hurt"), SubResource("ev_vox_knight_death")])
+events = Array[ExtResource("1_ev")]([SubResource("ev_hit_flesh"), SubResource("ev_hit_heavy"), SubResource("ev_hurt"), SubResource("ev_block"), SubResource("ev_deflect"), SubResource("ev_deflect_scrape"), SubResource("ev_block_shield"), SubResource("ev_parry"), SubResource("ev_guard_break"), SubResource("ev_guard_break_boom"), SubResource("ev_swing"), SubResource("ev_swing_heavy"), SubResource("ev_footstep"), SubResource("ev_roll"), SubResource("ev_roll_thud"), SubResource("ev_body_fall"), SubResource("ev_heal"), SubResource("ev_vox_player_effort"), SubResource("ev_vox_player_hurt"), SubResource("ev_vox_player_death"), SubResource("ev_vox_hollow_heavy"), SubResource("ev_vox_hollow_hurt"), SubResource("ev_vox_hollow_death"), SubResource("ev_vox_knight_heavy"), SubResource("ev_vox_knight_hurt"), SubResource("ev_vox_knight_death")])

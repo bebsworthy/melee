@@ -2820,12 +2820,12 @@ func _smoke_jump(fails: PackedStringArray) -> String:
 # --- voices (MEL-kpbc) --------------------------------------------------------------
 
 ## Each character has its vocal events (three takes or more, on the Voice
-## bus), and each moment plays its one vocal once: a roll's and a heavy's
-## grunt (a charged heavy's only at the release), a hit's cry, the death cry
-## instead of it on the killing hit, nothing on a block.
+## bus), and each moment plays its one vocal once: a roll's grunt, an
+## enemy heavy's, a hit's cry, the death cry instead of it on the killing
+## hit. Nothing on a block or on the player's own attacks.
 func _smoke_voices(fails: PackedStringArray) -> String:
 	var n := 0
-	for id: String in ["player_effort", "player_heavy", "player_hurt", "player_death", "hollow_heavy",
+	for id: String in ["player_effort", "player_hurt", "player_death", "hollow_heavy",
 			"hollow_hurt", "hollow_death", "knight_heavy", "knight_hurt", "knight_death"]:
 		var e := Sfx.main.event(StringName("vox_" + id))
 		if e == null or e.streams.size() < 3 or e.bus != &"Voice":
@@ -2846,8 +2846,8 @@ func _smoke_voices(fails: PackedStringArray) -> String:
 		who.call(&"take_hit", ev)
 	var cases := [
 		[player, "roll", {&"effort": 1}, func() -> void: _tap(Vector2(0, -1)), 1.0],
-		[player, "heavy", {&"heavy": 1}, func() -> void: _press(&"heavy"), 1.6],
-		[player, "charged heavy", {&"heavy": 1}, func() -> void:
+		[player, "heavy", {}, func() -> void: _press(&"heavy"), 1.6],
+		[player, "charged heavy", {}, func() -> void:
 			player.input_override = {"move": Vector2.ZERO, "heavy": true}, 2.4],
 		[player, "hit", {&"hurt": 1}, hit.bind(player, 5.0), 0.8],
 		[player, "killed", {&"death": 1}, hit.bind(player, 999.0), 0.5],

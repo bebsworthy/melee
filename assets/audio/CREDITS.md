@@ -5,7 +5,7 @@
 | `sfx/*.wav` (flesh hits, player hurt, guard-break boom, whooshes, body fall, heal) | Synthesized by `tools/make_sfx.gd` in this repo | Ours, CC0 |
 | `kenney/impactMetal_*`, `impactSoft_medium_*`, `impactWood_heavy_*`, `impactPlate_heavy_*`, `footstep_concrete_*` (block, deflect, guard break, shield block and parry, roll thud, footsteps) | Kenney, *Impact Sounds* 1.0 (kenney.nl), peak-normalized | CC0 (`kenney/License-impact-sounds.txt`) |
 | `kenney/drawKnife*`, `cloth*` (deflect scrape, roll cloth) | Kenney, *RPG Audio* (kenney.nl), peak-normalized | CC0 (`kenney/License-rpg-audio.txt`) |
-| `voice/vox_player_{effort,heavy,hurt}_*` | *15 vocal male strain/hurt/pain/jump sounds* by qubodup ([opengameart.org](https://opengameart.org/content/15-vocal-male-strainhurtpainjump-sounds)), pitched, trimmed, peak-normalized | CC0 |
+| `voice/vox_player_{effort,hurt}_*` | *15 vocal male strain/hurt/pain/jump sounds* by qubodup ([opengameart.org](https://opengameart.org/content/15-vocal-male-strainhurtpainjump-sounds)), pitched, trimmed, peak-normalized | CC0 |
 | `voice/vox_player_death_*`, `vox_knight_*` | *Male Grunt/Yelling sounds* by HaelDB ([opengameart.org](https://opengameart.org/content/male-gruntyelling-sounds)), same | CC0 (also offered under OGA-BY 3.0) |
 | `voice/vox_hollow_*` | *Zombies Sound Pack* by artisticdude ([opengameart.org](https://opengameart.org/content/zombies-sound-pack)), same | CC0 |
 

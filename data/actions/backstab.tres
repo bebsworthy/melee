@@ -23,4 +23,3 @@ cancel_roll_start = 1.5
 cancel_roll_end = 1.7
 cancel_move_start = 1.6
 cancel_move_end = 1.7
-vocal = &"heavy"
