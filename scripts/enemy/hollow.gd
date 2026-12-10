@@ -31,7 +31,8 @@ extends TrainingDummy
 @export var ai_data: HollowAIData
 ## Turn rate (deg/s) toward the player while a swing's rotation is free.
 @export_range(30.0, 1440.0, 10.0) var fast_turn := 450.0
-## Swings stop their approach this far from the player (m, centre to centre).
+## Swings stop their approach this far from the player (m, centre to centre),
+## plus what its weapon reaches beyond the arming sword.
 @export_range(0.3, 3.0, 0.05) var strike_spacing := 1.1
 @export_group("Poise")
 ## Its own; the armor's adds to it.
@@ -325,7 +326,7 @@ func _warp(a: ActionData) -> float:
 	var rem := (runner.travel_at(a.hitbox_start) - runner.travel_at(runner.t)).length() * runner.motion_scale()
 	if rem < 0.02:
 		return 1.0
-	return clampf((_flat_to_target().length() - strike_spacing) / rem, 0.0,
+	return clampf((_flat_to_target().length() - strike_spacing - model.extra_reach(a)) / rem, 0.0,
 		ai_data.roll_catch_stretch if caught else 1.0)
 
 
@@ -385,12 +386,8 @@ func _rip_land(a: ActionData) -> void:
 	var v := _rip_victim
 	if v == null or not is_instance_valid(v):
 		return
-	var ev := HitEvent.new()
-	ev.attacker = self
+	var ev := HitEvent.from_attack(self, a, model.right_weapon)
 	ev.victim = v
-	ev.action = a
-	ev.damage = a.damage
-	ev.tier = a.tier
 	ev.position = v.call(&"lock_point") if v.has_method(&"lock_point") else v.global_position + Vector3.UP * 1.2
 	var to := _flat_to_target() if v == target else Vector3(v.global_position.x - global_position.x, 0.0,
 		v.global_position.z - global_position.z)

@@ -72,6 +72,25 @@ How many of each a full bar (100) buys before going into debt (floor -60%); refi
 | shield_bash | 5.0 (20 each) | 5.0 (20 each) | 5.0 (20 each) |
 | refill 0 → full | 2.62 s | 3.01 s | 3.57 s |
 
+## Weapons
+
+The other tables are for the arming sword. *reach*: grip to tip; what it has beyond the arming sword's 0.87 m is added to the striking distances. *per bar*: swings a full bar buys.
+
+| weapon | damage × | impact × | stamina × | reach | extra | light dmg / stance / stam | per bar | heavy dmg / stance / stam | per bar | dmg/stam × |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| arming_sword | 1.00 | 1.00 | 1.00 | 0.87 m | +0.00 | 12.0 / 5.0 / 15.0 | 6.7 | 35.0 / 10.0 / 30.0 | 3.3 | 1.00 |
+| danish_axe | 1.00 | 1.00 | 1.00 | 0.37 m | -0.50 | 12.0 / 5.0 / 15.0 | 6.7 | 35.0 / 10.0 / 30.0 | 3.3 | 1.00 |
+| falchion | 1.00 | 1.00 | 1.00 | 0.85 m | -0.03 | 12.0 / 5.0 / 15.0 | 6.7 | 35.0 / 10.0 / 30.0 | 3.3 | 1.00 |
+| flail | 1.00 | 1.00 | 1.00 | 0.75 m | -0.13 | 12.0 / 5.0 / 15.0 | 6.7 | 35.0 / 10.0 / 30.0 | 3.3 | 1.00 |
+| flanged_mace | 1.00 | 1.00 | 1.00 | 0.61 m | -0.27 | 12.0 / 5.0 / 15.0 | 6.7 | 35.0 / 10.0 / 30.0 | 3.3 | 1.00 |
+| halberd | 1.00 | 1.00 | 1.00 | 1.33 m | +0.46 | 12.0 / 5.0 / 15.0 | 6.7 | 35.0 / 10.0 / 30.0 | 3.3 | 1.00 |
+| longsword | 1.15 | 1.25 | 1.15 | 1.03 m | +0.16 | 13.8 / 6.2 / 17.2 | 5.8 | 40.2 / 12.5 / 34.5 | 2.9 | 1.00 |
+| morningstar | 1.00 | 1.00 | 1.00 | 0.62 m | -0.25 | 12.0 / 5.0 / 15.0 | 6.7 | 35.0 / 10.0 / 30.0 | 3.3 | 1.00 |
+| quarterstaff | 1.00 | 1.00 | 1.00 | 0.95 m | +0.08 | 12.0 / 5.0 / 15.0 | 6.7 | 35.0 / 10.0 / 30.0 | 3.3 | 1.00 |
+| rondel_dagger | 1.00 | 1.00 | 1.00 | 0.28 m | -0.59 | 12.0 / 5.0 / 15.0 | 6.7 | 35.0 / 10.0 / 30.0 | 3.3 | 1.00 |
+| spear | 1.00 | 1.00 | 1.00 | 1.25 m | +0.38 | 12.0 / 5.0 / 15.0 | 6.7 | 35.0 / 10.0 / 30.0 | 3.3 | 1.00 |
+| war_hammer | 1.00 | 1.00 | 1.00 | 0.51 m | -0.36 | 12.0 / 5.0 / 15.0 | 6.7 | 35.0 / 10.0 / 30.0 | 3.3 | 1.00 |
+
 ## Enemy swings vs the player
 
 *early roll*: degrees the swing turns to follow the earliest roll that still dodges it (a later roll is followed less). *punish*: enemy recovery minus the startup of `light_a` / `heavy_a` (≥ 0 lands). *roll*: i-frames (0.43 s) minus active = how early the roll may start; *counter*: rolled as late as possible, then `roll_light` or `light_a`, against the enemy's end (≥ 0 lands first). *in armor*: hits to kill / the hit that flinches, in the player's default armor. *block*: chip damage / stamina, without armor.

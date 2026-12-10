@@ -29,11 +29,7 @@ func _enemy(scene: String, gear: String) -> Hollow:
 
 func _hit(e: Hollow, id: String) -> HitEvent:
 	var a: ActionData = load("res://data/actions/%s.tres" % id)
-	var ev := HitEvent.new()
-	ev.action = a
-	ev.damage = a.damage
-	ev.stance = a.stance_damage
-	ev.tier = a.tier
+	var ev := HitEvent.from_attack(null, a, null)
 	ev.direction = -e.global_basis.z  # from the front
 	return ev
 
@@ -124,3 +120,54 @@ func test_a_blocked_hit_that_breaks_the_stance_goes_through() -> void:
 	assert_bool(ev.stance_break).is_true()
 	assert_bool(e.is_crit_open()).is_true()
 	assert_float(e.max_hp - e.hp).is_equal_approx(ev.damage, 0.01)
+
+
+func test_reach_is_measured_from_the_model() -> void:
+	var arming: WeaponData = load("res://data/weapons/arming_sword.tres")
+	var longsword: WeaponData = load("res://data/weapons/longsword.tres")
+	assert_float(arming.reach()).is_equal_approx(WeaponData.BASE_REACH, 0.001)
+	assert_float(longsword.reach()).is_equal_approx(1.03, 0.005)
+	var light: ActionData = load("res://data/actions/light_a.tres")
+	var bash: ActionData = load("res://data/actions/shield_bash.tres")
+	assert_float(_gear("player").model.extra_reach(light)).is_equal_approx(0.0, 0.001)
+	var paladin := _gear("paladin").model
+	assert_float(paladin.extra_reach(light)).is_equal_approx(0.157, 0.005)
+	assert_float(paladin.extra_reach(bash)).is_equal(0.0)
+
+
+func test_a_weapon_scales_the_hits_made_with_it() -> void:
+	var longsword: WeaponData = load("res://data/weapons/longsword.tres")
+	for id in ["light_a", "heavy_a", "heavy_charged", "riposte", "hollow_heavy"]:
+		var a: ActionData = load("res://data/actions/%s.tres" % id)
+		for w: WeaponData in [load("res://data/weapons/arming_sword.tres"), null]:
+			var plain := HitEvent.from_attack(null, a, w)
+			assert_float(plain.damage).is_equal(a.damage)
+			assert_float(plain.stance).is_equal(a.stance_damage)
+			assert_float(plain.block_stamina).is_equal(a.block_stamina)
+			assert_float(WeaponData.stamina_of(w, a)).is_equal(1.0)
+		var ev := HitEvent.from_attack(null, a, longsword)
+		assert_float(ev.damage).is_equal_approx(a.damage * 1.15, 0.001)
+		assert_float(ev.stance).is_equal_approx(a.stance_damage * 1.25, 0.001)
+		assert_float(ev.block_stamina).is_equal_approx(a.block_stamina * 1.25, 0.001)
+		assert_int(ev.tier).is_equal(a.tier)
+	# The shield's strike and the roll don't care about the sword.
+	var bash: ActionData = load("res://data/actions/shield_bash.tres")
+	var hit := HitEvent.from_attack(null, bash, longsword)
+	assert_float(hit.damage).is_equal(bash.damage)
+	assert_float(hit.stance).is_equal(bash.stance_damage)
+	assert_float(WeaponData.stamina_of(longsword, bash)).is_equal(1.0)
+	assert_float(WeaponData.stamina_of(longsword, load("res://data/actions/roll.tres"))).is_equal(1.0)
+	assert_float(WeaponData.stamina_of(longsword, load("res://data/actions/light_a.tres"))).is_equal_approx(1.15, 0.001)
+
+
+func test_the_sheet_uses_the_same_numbers_as_a_hit() -> void:
+	var longsword: WeaponData = load("res://data/weapons/longsword.tres")
+	for id in ["heavy_a", "shield_bash"]:
+		var a: ActionData = load("res://data/actions/%s.tres" % id)
+		var ev := HitEvent.from_attack(null, a, longsword)
+		var shown := longsword.applied(a)
+		assert_float(shown.damage).is_equal_approx(ev.damage, 0.001)
+		assert_float(shown.stance_damage).is_equal_approx(ev.stance, 0.001)
+		assert_float(shown.block_stamina).is_equal_approx(ev.block_stamina, 0.001)
+		assert_float(shown.stamina_cost).is_equal_approx(
+			a.stamina_cost * WeaponData.stamina_of(longsword, a), 0.001)

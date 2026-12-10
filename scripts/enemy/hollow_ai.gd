@@ -379,7 +379,7 @@ func _run_goal(delta: float, dist: float) -> void:
 	match g.kind:
 		Goal.ATTACK:
 			if not g.get("started", false):
-				if dist > g.reach and g.life > 0.0:
+				if dist > g.reach + body.model.extra_reach(body.actions[g.id]) and g.life > 0.0:
 					body.want = {"dir": _path_dir(body.target.global_position, dist, delta), "walk": true, "face": to2}
 					return
 				var fwd := Vector2(body.global_basis.z.x, body.global_basis.z.z)

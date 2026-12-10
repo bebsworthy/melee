@@ -2,7 +2,7 @@
 
 Ticket: MEL-wzrk. Scope: a new enemy in the paladin armor with the tower shield and the longsword, built so that the player can wear the same gear. Most of the work is the shared gear; the enemy itself is then a scene and data files. The models all exist (`assets/armor/paladin_*`, `assets/weapons/longsword.glb`, `tower_shield.glb`): nothing new is modeled, except longer fittings behind the two shields (§4).
 
-Every value is a **starting value**: it goes in `data/` and is tuned live in F4. Each phase ends with a playtest. **Status:** phase A is built (2026-12-10).
+Every value is a **starting value**: it goes in `data/` and is tuned live in F4. Each phase ends with a playtest. **Status:** phases A and B are built (2026-12-10).
 
 ## 0. Ground rules
 

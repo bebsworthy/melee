@@ -115,6 +115,7 @@ extends Resource
 ## Attack warp while locked: during startup, root motion is scaled so the
 ## swing arrives this far (m, centre to centre) from the target, by at most
 ## `lock_warp_max` × (never pushing in closer).
+## (With the arming sword; a longer weapon adds its extra reach.)
 @export_range(0.5, 3.0, 0.05) var lock_attack_spacing := 1.1
 @export_range(1.0, 4.0, 0.05) var lock_warp_max := 1.8
 

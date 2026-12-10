@@ -27,7 +27,8 @@ enum Kind { ATTACK, STRAFE, APPROACH }
 @export_range(0.0, 100.0, 1.0) var weight_far := 0.0
 @export_range(0.0, 30.0, 0.5) var cooldown := 0.0
 ## ATTACK: walks in until this close (m) before the first swing (at most
-## `reach_time` s, then swings anyway).
+## `reach_time` s, then swings anyway), plus what its weapon reaches beyond
+## the arming sword.
 @export_range(0.5, 10.0, 0.1) var reach := 2.0
 
 

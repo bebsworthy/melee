@@ -885,12 +885,8 @@ func _crit_land(a: ActionData) -> void:
 	var v := _crit_victim
 	if v == null or not is_instance_valid(v):
 		return
-	var ev := HitEvent.new()
-	ev.attacker = self
+	var ev := HitEvent.from_attack(self, a, model.right_weapon)
 	ev.victim = v
-	ev.action = a
-	ev.damage = a.damage
-	ev.tier = a.tier
 	ev.position = v.call(&"lock_point")
 	var to := _flat_to(v.global_position)
 	ev.direction = to.normalized() if to.length() > 0.01 else loco.forward()
@@ -985,7 +981,8 @@ func _start_action(action: ActionData, dir: Vector2) -> void:
 	charging = false
 	_charge_ok = action.charge_to != &"" and _heavy_was
 	if action.stamina_cost > 0.0:
-		stamina.spend(action.stamina_cost * (move_cost_scale() if action.weight_cost else 1.0))
+		stamina.spend(action.stamina_cost * (move_cost_scale() if action.weight_cost else 1.0) \
+				* WeaponData.stamina_of(model.right_weapon, action))
 	_chain_broken = is_attack(action) and stamina.value <= 0.0
 	# Locked on, attacks go at the target whatever the stick says.
 	if lock_target != null and is_attack(action) and _to_target() != Vector2.ZERO:
@@ -1035,6 +1032,7 @@ func _step_action(move_dir: Vector2, delta: float) -> Vector3:
 				* runner.motion_scale()
 		if rem > 0.02:
 			var spacing := a.lock_spacing if a.lock_spacing > 0.0 else tuning.lock_attack_spacing
+			spacing += model.extra_reach(a)
 			var need := _flat_to(lock_target.global_position).length() - spacing
 			warp = clampf(need / rem, 0.0, tuning.lock_warp_max if a.warp_can_stretch else 1.0)
 	# Charge: held through the CHARGE window, the action runs slow; reaching
@@ -1089,7 +1087,7 @@ func _commit_charge(a: ActionData) -> void:
 	var c: ActionData = actions.get(a.charge_to)
 	if c == null:
 		return
-	stamina.spend(maxf(c.stamina_cost - a.stamina_cost, 0.0))
+	stamina.spend(maxf(c.stamina_cost - a.stamina_cost, 0.0) * WeaponData.stamina_of(model.right_weapon, c))
 	runner.swap(c)
 	slots.set_action_speed(c.speed)
 	combat_log.attack_started(self, c)
@@ -1271,12 +1269,7 @@ func _update_sweep() -> void:
 		if state != State.ACTION or runner.action != swing:
 			break  # parried: the swing is over
 		combat_log.hit(runner.t, (h.hurtbox as Hurtbox).actor, h.position)
-		var ev := HitEvent.new()
-		ev.attacker = self
-		ev.action = runner.action
-		ev.damage = runner.action.damage
-		ev.tier = runner.action.tier
-		ev.stance = runner.action.stance_damage
+		var ev := HitEvent.from_attack(self, swing, model.right_weapon)
 		var actor := (h.hurtbox as Hurtbox).actor
 		if crit != null and actor != null and actor.has_method(&"is_crit_open") and actor.call(&"is_crit_open"):
 			ev.damage *= crit.open_bonus
@@ -1329,7 +1322,7 @@ func take_hit(ev: HitEvent) -> void:
 		return
 	var hp0 := hp
 	clear_buffer()
-	var block_cost := ev.action.block_stamina * ev.action.guard_pressure if ev.action != null else ev.damage
+	var block_cost := ev.block_stamina * ev.action.guard_pressure if ev.action != null else ev.damage
 	var g := guard_data()
 	block_cost *= 1.0 - g.stability
 	if guarding and _in_guard_arc(ev.direction):

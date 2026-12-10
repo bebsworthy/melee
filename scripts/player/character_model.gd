@@ -55,6 +55,7 @@ func equip(w: WeaponData, hand: WeaponData.Hand) -> void:
 		m.name = String(w.id)
 		m.transform = w.grip
 		_attach(w.hand_bone()).add_child(m)
+		w.reach(m)
 	if right:
 		right_weapon = w
 		sword = m
@@ -219,6 +220,12 @@ func weapon_line(blade_samples := 4) -> PackedVector3Array:
 	for k in blade_samples:
 		out.append(grip.lerp(tip, float(k) / (blade_samples - 1)))
 	return out
+
+
+## How much further than the arming sword attack `a` reaches (m, negative =
+## shorter): added to the distances it is made from. 0 for a shield's strike.
+func extra_reach(a: ActionData) -> float:
+	return right_weapon.reach() - WeaponData.BASE_REACH if right_weapon != null and not a.strike_shield else 0.0
 
 
 ## The line attack `a` hits with: the held shield's, or the right weapon's.

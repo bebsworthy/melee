@@ -601,11 +601,7 @@ func _update_sweep() -> void:
 		sweep.begin()
 	var own: Array[RID] = [($Hurtbox as Hurtbox).get_rid()]
 	for h in sweep.sweep(get_world_3d().direct_space_state, model.hit_line(runner.action), own):
-		var ev := HitEvent.new()
-		ev.attacker = self
-		ev.action = runner.action
-		ev.damage = runner.action.damage
-		ev.tier = runner.action.tier
+		var ev := HitEvent.from_attack(self, runner.action, model.right_weapon)
 		ev.position = h.position
 		var to: Vector3 = (h.hurtbox as Node3D).global_position - global_position
 		to.y = 0.0

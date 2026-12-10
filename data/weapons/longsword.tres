@@ -10,3 +10,6 @@ type = &"sword"
 scene = ExtResource("2_scene")
 node = NodePath("Sword")
 grip = Transform3D(0.92857224, 0.37041166, 0.023424488, 0.37081805, -0.9232128, -0.10085609, -0.015732491, 0.10233839, -0.9946252, -0.037777826, 0.10489249, 0.021017404)
+damage_scale = 1.15
+impact_scale = 1.25
+stamina_scale = 1.15

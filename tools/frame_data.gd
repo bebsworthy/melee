@@ -64,8 +64,11 @@ func _sheet(logs: PackedStringArray) -> void:
 	var crits: Array[ActionData] = []
 	for id in ids:
 		var a: ActionData = actions[id]
-		if FrameData.is_attack(a):
-			(enemy_atk if FrameData.is_enemy(a) else player_atk).append(a)
+		if FrameData.is_enemy(a):
+			for used in _as_used(a):
+				(enemy_atk if FrameData.is_attack(a) else crits).append(used)
+		elif FrameData.is_attack(a):
+			player_atk.append(a)
 		elif a.damage > 0.0:
 			crits.append(a)
 
@@ -80,6 +83,7 @@ func _sheet(logs: PackedStringArray) -> void:
 	_section_chains(actions, t, enemies)
 	_section_crits(crits, enemies, t)
 	_section_stamina(actions, t, guards)
+	_section_weapons(actions, t)
 	_section_enemy(enemy_atk, actions, t, guards)
 	_section_flags(player_atk, enemy_atk, actions, t)
 	if not logs.is_empty():
@@ -189,6 +193,32 @@ func _section_stamina(actions: Dictionary, t: PlayerTuning, guards: Dictionary) 
 		var rate := t.stamina_regen * (guards[name] as GuardData).stamina_regen_scale
 		refill.append("%s s" % _f(t.stamina_regen_delay + t.stamina_max / maxf(rate, 0.01)))
 	_row(refill)
+	_line("")
+
+
+## What each weapon makes of the light and heavy (`WeaponData`'s scales), and
+## its reach.
+func _section_weapons(actions: Dictionary, t: PlayerTuning) -> void:
+	_line("## Weapons")
+	_line("")
+	_line(("The other tables are for the arming sword. *reach*: grip to tip; what it has beyond the arming " +
+		"sword's %s m is added to the striking distances. *per bar*: swings a full bar buys.") % \
+		_f(WeaponData.BASE_REACH))
+	_line("")
+	_table(["weapon", "damage ×", "impact ×", "stamina ×", "reach", "extra", "light dmg / stance / stam",
+		"per bar", "heavy dmg / stance / stam", "per bar", "dmg/stam ×"])
+	for f in ResourceLoader.list_directory("res://data/weapons"):
+		var w := load("res://data/weapons".path_join(f)) as WeaponData if f.ends_with(".tres") else null
+		if w == null or w.guard != null:
+			continue
+		var r := [w.id, _f(w.damage_scale), _f(w.impact_scale), _f(w.stamina_scale), "%s m" % _f(w.reach()),
+			_signed(w.reach() - WeaponData.BASE_REACH)]
+		for id in [&"light_a", &"heavy_a"]:
+			var a := w.applied(actions[id])
+			r.append("%s / %s / %s" % [_f1(a.damage), _f1(a.stance_damage), _f1(a.stamina_cost)])
+			r.append(_f1(t.stamina_max / a.stamina_cost))
+		r.append(_f(w.damage_scale / w.stamina_scale))
+		_row(r)
 	_line("")
 
 
@@ -344,6 +374,46 @@ func _guards() -> Dictionary:
 			if w != null and w.guard != null:
 				out[f.get_basename()] = w.guard
 	return out
+
+
+## An enemy's action as each enemy that uses it makes it: the action itself
+## for the arming sword (or any weapon at ×1), else a copy with the weapon's
+## numbers, named after it.
+func _as_used(a: ActionData) -> Array[ActionData]:
+	var out: Array[ActionData] = []
+	var seen := {}
+	for name in ENEMY_SCENES:
+		if not a.id in _enemy_actions(name):
+			continue
+		var lo := _scene_value(ENEMY_SCENES[name], "loadout") as Loadout
+		var w := lo.held(WeaponData.Hand.RIGHT) if lo != null else null
+		var used := w.applied(a) if w != null else a
+		var same := used.damage == a.damage and used.block_stamina == a.block_stamina
+		var key := &"" if same else w.id
+		if seen.has(key):
+			continue
+		seen[key] = true
+		if not same:
+			used.id = StringName("%s (%s)" % [a.id, w.id])
+		out.append(a if same else used)
+	if out.is_empty() and a.damage > 0.0:
+		out.append(a)
+	return out
+
+
+## Every action id an enemy can start: its act table and riposte (the dummy:
+## its timer swings).
+func _enemy_actions(name: String) -> Array[StringName]:
+	var ids: Array[StringName] = []
+	var ai := _scene_value(ENEMY_SCENES[name], "ai_data") as HollowAIData
+	if ai == null:
+		ids.assign(_scene_value(ENEMY_SCENES[name], "attack_ids"))
+		return ids
+	ids.append(ai.riposte)
+	for act in ai.acts:
+		ids.append_array(act.actions)
+		ids.append_array([act.alt, act.extra])
+	return ids
 
 
 ## A property of a scene's root as saved (overrides, else the base scene's,

@@ -99,6 +99,10 @@ func _ready() -> void:
 		panel.resources.append(StanceData.load_id(id))
 	for id in ids:
 		panel.resources.append(player.actions[id])
+	for g in GEAR:
+		var w: WeaponData = (load("res://data/loadouts/%s.tres" % g) as Loadout).held(WeaponData.Hand.RIGHT)
+		if not panel.resources.has(w):
+			panel.resources.append(w)
 	add_child(panel)
 	add_child(TimeControls.new())
 	panel.opened_changed.connect(_on_panel_opened)
@@ -1434,12 +1438,8 @@ func _defense_setup(at: Vector3, yaw: float, ids: Array[StringName]) -> void:
 
 
 func _hit_event(a: ActionData) -> HitEvent:
-	var ev := HitEvent.new()
-	ev.attacker = dummy
+	var ev := HitEvent.from_attack(dummy, a, dummy.model.right_weapon)
 	ev.victim = player
-	ev.action = a
-	ev.damage = a.damage
-	ev.tier = a.tier
 	ev.position = player.global_position + Vector3.UP
 	var d := player.global_position - dummy.global_position
 	d.y = 0.0
@@ -2720,6 +2720,7 @@ func _smoke_gear(fails: PackedStringArray) -> String:
 		await _until(func() -> bool: return player.state == Player.State.LOCO, 3.0)
 	if landed.size() != 2:
 		fails.append("paladin gear: only [%s] landed" % ", ".join(landed))
+	var long := await _locked_light()
 	player.input_override = {"move": Vector2.ZERO, "guard": true}
 	await _wait(0.5)
 	await _shot("18_paladin_guard")
@@ -2731,7 +2732,48 @@ func _smoke_gear(fails: PackedStringArray) -> String:
 		fails.append("F8 bare: %s, %d armor pieces" % [player.loadout.id, m.armor.size()])
 	if not player.set_loadout(start):
 		fails.append("gear: could not change back")
-	return "gear=paladin:%s" % "+".join(landed)
+	# The longsword (MEL-wzrk §3): its damage, stance and stamina, and locked on
+	# it strikes from further out by its extra reach.
+	var short := await _locked_light()
+	var a: ActionData = player.actions[&"light_a"]
+	var w: WeaponData = load("res://data/weapons/longsword.tres")
+	for c: Array in [["arming", short, a], ["longsword", long, w.applied(a)]]:
+		var got: Dictionary = c[1]
+		var want: ActionData = c[2]
+		if absf(got.damage - want.damage) > 0.01 or absf(got.stance - want.stance_damage) > 0.5 \
+				or absf(got.stamina - want.stamina_cost) > 0.5:
+			fails.append("%s light: %s (want %.1f damage, %.1f stance, %.1f stamina)" % [c[0], got,
+				want.damage, want.stance_damage, want.stamina_cost])
+	if absf(long.gap - short.gap - (w.reach() - WeaponData.BASE_REACH)) > 0.08:
+		fails.append("longsword spacing: hit at %.2f m, arming sword %.2f (want %.2f more)" % [long.gap, short.gap,
+			w.reach() - WeaponData.BASE_REACH])
+	return "gear=paladin:%s light=%.1f/%.1f@%.2fm longsword=%.1f/%.1f@%.2fm" % ["+".join(landed), short.damage,
+		short.stamina, short.gap, long.damage, long.stamina, long.gap]
+
+
+## A light at the dummy locked on from `from` m (from 2 m the warp runs out
+## before either sword's striking distance): {damage, stance, stamina, gap (m,
+## when it lands)}.
+func _locked_light(from := 1.5) -> Dictionary:
+	await _until(func() -> bool: return player.state == Player.State.LOCO, 3.0)
+	await _reset(dummy.global_position + dummy.global_basis.z * from, dummy.rotation.y + PI)
+	dummy.reset()
+	player.stamina.value = player.stamina.max_value
+	player._set_lock(dummy)
+	await _wait(0.2)
+	var out := {"damage": 0.0, "stance": 0.0, "stamina": 0.0, "gap": 0.0}
+	var s0 := dummy.stance
+	await _press(&"light")
+	await _until(func() -> bool: return player.is_action(&"light_a"), 0.5)
+	out.stamina = player.stamina.max_value - player.stamina.value
+	if await _until(func() -> bool: return dummy.hits > 0, 1.5):
+		out.damage = dummy.last_damage
+		out.stance = s0 - dummy.stance
+		out.gap = _flat_dist(dummy)
+	player._set_lock(null)
+	await _until(func() -> bool: return player.state == Player.State.LOCO, 3.0)
+	dummy.reset()
+	return out
 
 
 func _smoke_jump(fails: PackedStringArray) -> String:

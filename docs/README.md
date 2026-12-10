@@ -12,7 +12,7 @@
 - [06 M2 spec](design/06-m2-spec.md): rules, starting values, clips and tests for Phases 7–12
 - [07 M3 spec](design/07-m3-spec.md): a runnable public build, loadouts and stances (shield on / off), the shield in combat, an elite knight (Phases 13–16)
 - [08 Armor spec](design/08-armor-spec.md) (draft): mix-and-match armor in four slots for the player and enemies, body regions and part tags, rigid plates and skinned shells built in code, absorption / poise / equip load
-- [09 Paladin spec](design/09-paladin-spec.md) (MEL-wzrk, phase A built): gear any character can wear, weapon stats, the shields over plate arms, and a tower-shield enemy
+- [09 Paladin spec](design/09-paladin-spec.md) (MEL-wzrk, phases A and B built): gear any character can wear, weapon stats, the shields over plate arms, and a tower-shield enemy
 - Playtest logs: [docs/playtests/](playtests/). Playtest 1 (locomotion + camera): [2026-12-05-playtest-1.md](playtests/2026-12-05-playtest-1.md)
 
 ## Licence

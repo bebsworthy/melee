@@ -16,8 +16,11 @@ var position := Vector3.ZERO
 ## Attacker → victim on the ground plane (world, normalized).
 var direction := Vector3.FORWARD
 var result := Result.HIT
-## Stance damage carried (the attack's stance_damage).
+## Stance damage carried (the attack's stance_damage × the weapon's impact).
 var stance := 0.0
+## Stamina it costs to block (before the guard's stability and the attack's
+## guard_pressure).
+var block_stamina := 0.0
 ## The victim's stance broke on this hit (set in take_hit).
 var stance_break := false
 ## The guard that met it (set in take_hit when blocked, deflected or broken;
@@ -26,3 +29,17 @@ var stance_break := false
 var guard: GuardData
 ## That guard was a held shield: the sparks come from its face.
 var on_shield := false
+
+
+## What attack `a` by `by` carries, made with weapon `w` (`WeaponData`'s
+## scales; null = none): every hit and critical starts here, so receivers
+## read the event, not the action's numbers.
+static func from_attack(by: Node3D, a: ActionData, w: WeaponData) -> HitEvent:
+	var ev := HitEvent.new()
+	ev.attacker = by
+	ev.action = a
+	ev.tier = a.tier
+	ev.damage = a.damage * WeaponData.of(w, a, &"damage_scale")
+	ev.stance = a.stance_damage * WeaponData.of(w, a, &"impact_scale")
+	ev.block_stamina = a.block_stamina * WeaponData.of(w, a, &"impact_scale")
+	return ev
