@@ -6,8 +6,8 @@ hand grip on the back.
 Godot shield space (as data/weapons/ expects): the face centre at the origin,
 +Z out of the face, +Y up, the wearer's forearm along X on the back, hand
 toward -X. The back fittings sit where the heater shield's do (grip at
-x -0.08, strap at x 0.12, grip bar 0.042 off the back), so its fitted grip
-and back transforms carry over. Flat board: a curved one came back into the
+x -0.12, strap at x 0.12, the same distances off the back), so both are
+fitted the same way (anim_viewer --shield-grip). Flat board: a curved one came back into the
 hanging arm (Playtest 12).
 """
 import math
@@ -27,8 +27,14 @@ TOP = 0.54
 BOTTOM = -0.52
 CORNER = 0.07
 THICK = 0.015
-GRIP_X = -0.08
+GRIP_X = -0.12
+GRIP_Y = 0.02  # where the fist closes
 ARM_X = 0.12
+# Room for plate arms, as on the heater (tools/make_shield.gd has the why).
+GRIP_OFF = 0.116
+ARM_OFF = 0.12
+STRAP_SLACK = 0.043
+PAD_THICK = 0.028
 
 
 def outline(scale=1.0, n_corner=7):
@@ -151,26 +157,39 @@ def _back(col):
     zb = -THICK
     # Forearm strap: a leather loop along Y at ARM_X.
     pts = []
-    for i in range(15):
-        th = math.pi * i / 14.0
+    for i in range(19):
+        th = math.pi * i / 18.0
         pts.append(Vector((ARM_X, 0.075 * math.cos(th),
-                           zb - 0.065 * math.sin(th) ** 0.6)))
+                           zb - (ARM_OFF + STRAP_SLACK) * math.sin(th) ** 0.6)))
     W.tube("Strap", pts, 0.012, col, "PLeather", sides=4)
+    # The pad the forearm leans on.
+    rings = []
+    for k in range(5):
+        a = math.pi * 0.5 * k / 4.0
+        inset = 0.02 * (1.0 - math.cos(a))
+        ring = []
+        for t in W.angles(20):
+            c, s = math.cos(t), math.sin(t)
+            ring.append(Vector((ARM_X + math.copysign(abs(c) ** 0.45, c) * (0.05 - inset),
+                                math.copysign(abs(s) ** 0.45, s) * (0.06 - inset),
+                                zb + 0.001 - PAD_THICK * math.sin(a))))
+        rings.append(ring)
+    W.loft("Pad", rings, col, "PLeather", caps=True)
     # Hand grip: a leather bar along Y at GRIP_X on two posts.
-    zc = zb - 0.042
-    W.tube("GripBar", [Vector((GRIP_X, y, zc)) for y in (-0.062, -0.02, 0.02, 0.062)],
+    zc = zb - GRIP_OFF
+    W.tube("GripBar", [Vector((GRIP_X, GRIP_Y + y, zc)) for y in (-0.062, -0.02, 0.02, 0.062)],
            0.0135, col, "PLeather", sides=8)
     for y in (-0.062, 0.062):
         W.tube("Post_%s" % ("l" if y < 0 else "r"),
-               [Vector((GRIP_X, y, zc)), Vector((GRIP_X, y * 1.08, zb + 0.002))],
+               [Vector((GRIP_X, GRIP_Y + y, zc)), Vector((GRIP_X, GRIP_Y + y * 1.08, zb + 0.002))],
                0.011, col, "PLeather", sides=4)
 
 
 def sockets():
     zb = -THICK
     return {
-        "Socket_Grip": (GRIP_X, 0.0, zb - 0.042),
-        "Socket_Arm": (ARM_X, 0.0, zb - 0.045),
+        "Socket_Grip": (GRIP_X, GRIP_Y, zb - GRIP_OFF),
+        "Socket_Arm": (ARM_X, 0.0, zb - ARM_OFF),
         "Socket_Face": (0.0, 0.0, 0.0),
         "Socket_Back": (0.0, 0.0, zb),
     }

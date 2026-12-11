@@ -2,7 +2,7 @@
 
 Ticket: MEL-wzrk. Scope: a new enemy in the paladin armor with the tower shield and the longsword, built so that the player can wear the same gear. Most of the work is the shared gear; the enemy itself is then a scene and data files. The models all exist (`assets/armor/paladin_*`, `assets/weapons/longsword.glb`, `tower_shield.glb`): nothing new is modeled, except longer fittings behind the two shields (§4).
 
-Every value is a **starting value**: it goes in `data/` and is tuned live in F4. Each phase ends with a playtest. **Status:** phases A and B are built (2026-12-10).
+Every value is a **starting value**: it goes in `data/` and is tuned live in F4. Each phase ends with a playtest. **Status:** phases A, B and C are built (2026-12-10).
 
 ## 0. Ground rules
 
@@ -76,6 +76,8 @@ The boards are about 15 mm thick, so the plates come out through the front. The 
 - **If only the elbow wing is at fault**, shortening the left one is the smaller change, but it edits the armor model: ask first.
 - **The tower shield rides sideways** outside the guard (seen in phase A's renders): it is strapped to the forearm, and the idle and run arm pose holds that level. Guarding, it stands upright. A fix needs an arm pose per shield, since the stance has one for all shields.
 - `--shield-clash` gets a `--armor` column in the asset notes, and stops assuming the heater's board thickness.
+
+**Built (2026-12-10):** only the elbow plate was far out (the rest of the arm stands about 2 cm past the board), so the boards are 5 cm further from the arm at the strap and turned 9.5°, their elbow end further out, instead of 7 cm further all along. Both armors with both shields: 0 mm in everything but the bash, where the upper arm touches the board's corner for 0.1 s (6–14 mm, short of the face). The tower shield has its own stance and a built carry pose that stands it upright at the front left; it leans with the body in a sprint. The grip bars moved into the fist. Not done: a shield **on the back** goes 3 cm into a cloak, more into the knight's collar.
 
 **Done when:** at most 5 mm in idle, guard, walk, sprint, roll and bash for both armors with both shields, and renders look right with a bare arm too (the gap is wider there).
 

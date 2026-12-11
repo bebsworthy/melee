@@ -45,8 +45,15 @@ const CAM_PRESETS := {
 	"shield": {"yaw": 60.0, "pitch": -15.0, "dist": 1.6, "target": Vector3(0.25, 0.9, 0)},
 }
 
+## The shields' fit (`shield_grip`, MEL-wzrk §4): the forearm's axis behind the
+## board's back at the strap (m; `ARM_OFF` in both generators) and the board's
+## tilt off the forearm (rad). Both armors clear the board by a few mm.
+const SHIELD_CLEAR := 0.12
+const SHIELD_TILT := deg_to_rad(9.5)
+
 var _model: CharacterModel
 var _player: AnimationPlayer
+var _clash: ShieldClash  # --shield-clash, made at the first shot
 var _camera: Camera3D
 var _label: Label
 var _clips: PackedStringArray = []
@@ -425,10 +432,12 @@ func _grip_transform(snap: Dictionary) -> Transform3D:
 
 ## Shield transform in its bone's space (the left forearm) from the posed
 ## arm: the forearm along shield +X (the hand toward -X), its axis `clear` m
-## behind the board's back at the strap; the wrist `wrist_in` m from the grip
-## toward the elbow. Shield +Y follows the fist (pinky → index), so the board
-## stands as the fist holds the bar. The face (+Z) follows.
-static func shield_grip(sk: Skeleton3D, w: WeaponData, clear := 0.05, wrist_in := 0.07) -> Transform3D:
+## behind the board's back at the strap (Socket_Arm), the board's elbow end
+## `tilt` rad further out than its hand end (room for an elbow plate); the
+## wrist `wrist_in` m from the grip toward the elbow. Shield +Y follows the
+## fist (pinky → index), so the board stands as the fist holds the bar. The
+## face (+Z) follows.
+static func shield_grip(sk: Skeleton3D, w: WeaponData, clear := SHIELD_CLEAR, tilt := SHIELD_TILT, wrist_in := 0.105) -> Transform3D:
 	var arm := sk.get_bone_global_pose(sk.find_bone(w.hand_bone()))
 	var inv := arm.affine_inverse()
 	var hand := sk.get_bone_global_pose(sk.find_bone("hand_l"))
@@ -441,14 +450,16 @@ static func shield_grip(sk: Skeleton3D, w: WeaponData, clear := 0.05, wrist_in :
 	var x := -wrist.normalized()  # the elbow is the bone's origin
 	var y: Vector3 = loop.call("index") - loop.call("pinky")
 	y = (y - x * y.dot(x)).normalized()
-	var b := Basis(x, y, x.cross(y))
+	# The board turned about Y, its +X (elbow) end toward the face.
+	var b := Basis(x, y, x.cross(y)) * Basis(Vector3.UP, -tilt)
 	var m := w.scene.instantiate()
 	var sock := func(n: String) -> Vector3: return (m.get_node(String(w.node) + "/" + n) as Node3D).position
 	var grip: Vector3 = sock.call("Socket_Grip")
 	var strap: Vector3 = sock.call("Socket_Arm")
+	var back: Vector3 = sock.call("Socket_Back")
 	m.free()
-	# Socket_Arm sits 0.045 m behind the board's back.
-	var at := Vector3(grip.x + wrist_in, 0.0, strap.z + 0.045 - clear)
+	var wrist_x := grip.x + wrist_in
+	var at := Vector3(wrist_x, 0.0, back.z - clear - (wrist_x - strap.x) * tan(tilt))
 	return Transform3D(b, wrist - b * at)
 
 
@@ -589,16 +600,16 @@ func _screenshots(args: PackedStringArray) -> void:
 			_model.sword.transform = (await _fit_grip()).xf
 		if "--shield-grip" in args and _model.shield != null and not _model.shield.has_meta(&"fitted"):
 			_model.shield.set_meta(&"fitted", true)  # fitted on the first shot, kept for the rest
-			var clear := 0.05
-			for a in args:
-				if a.begins_with("--clear="):
-					clear = float(a.trim_prefix("--clear="))
-			_model.shield.transform = shield_grip(_model.skeleton, _model.left_weapon, clear)
+			_model.shield.transform = shield_grip(_model.skeleton, _model.left_weapon,
+				float(_arg_value(args, "--clear=", str(SHIELD_CLEAR))),
+				deg_to_rad(float(_arg_value(args, "--tilt=", str(rad_to_deg(SHIELD_TILT))))))
 			print("SHIELD_GRIP %s = %s" % [shot, var_to_str(_model.shield.transform)])
 		if "--shield-clash" in args and _model.shield != null:
-			var c := shield_clash(_model.skeleton, _model.shield)
-			print("CLASH %s depth=%.1fmm at %s (%d of %d arm verts in the board)" % [shot,
-				c.depth * 1000.0, c.bone, c.inside, c.verts])
+			if _clash == null:
+				_clash = ShieldClash.new(_model)
+			var c := _clash.sample()
+			print("CLASH %s depth=%.1fmm at %s %s (%d of %d arm verts in the board)" % [shot,
+				c.depth * 1000.0, c.mesh, c.bone, c.inside, c.verts])
 		if cam.begins_with("fist") or cam.begins_with("lfist"):
 			_aim_fist_camera(cam)
 		await get_tree().process_frame
@@ -626,72 +637,6 @@ func _apply_holds(holds: Array) -> void:
 				sk.set_bone_pose_rotation(b, anim.rotation_track_interpolate(ri, t))
 			if pi >= 0:
 				sk.set_bone_pose_position(b, anim.position_track_interpolate(pi, t))
-
-
-## How far the left arm's skin (upperarm_l and below) reaches through the
-## shield's board: {depth (m, worst vertex past the back face, inside the
-## outline), bone (that vertex's main bone), inside, verts}. Shield space is
-## the board's mesh space (flat board: back face at z = -0.012).
-static func shield_clash(sk: Skeleton3D, shield: Node3D) -> Dictionary:
-	var board: MeshInstance3D = shield.find_children("*", "MeshInstance3D", true, false)[0]
-	var back := -0.012  # flat board (tools/make_shield.gd): face at z = 0
-	var outline := PackedVector2Array()
-	for v in board.mesh.get_faces():
-		if v.z > back - 0.008:  # the board and rim, not the strap and grip behind it
-			outline.append(Vector2(v.x, v.y))
-	outline = Geometry2D.convex_hull(outline)
-	var to_board := board.global_transform.affine_inverse() * sk.global_transform
-	var root := sk.find_bone("upperarm_l")
-	var out := {"depth": 0.0, "bone": "-", "inside": 0, "verts": 0}
-	var poses: Array[Transform3D] = []
-	for i in sk.get_bone_count():
-		poses.append(sk.get_bone_global_pose(i))
-	for node in sk.get_parent().find_children("*", "MeshInstance3D", true, false):
-		var mi := node as MeshInstance3D
-		if mi.skin == null or mi.mesh == null:
-			continue
-		var bind_bone: Array[int] = []
-		var bind_xf: Array[Transform3D] = []
-		for b in mi.skin.get_bind_count():
-			var bi := mi.skin.get_bind_bone(b)
-			if bi < 0:
-				bi = sk.find_bone(mi.skin.get_bind_name(b))
-			bind_bone.append(bi)
-			bind_xf.append(poses[bi] * mi.skin.get_bind_pose(b))
-		for si in mi.mesh.get_surface_count():
-			var arr := mi.mesh.surface_get_arrays(si)
-			var verts: PackedVector3Array = arr[Mesh.ARRAY_VERTEX]
-			var bones: PackedInt32Array = arr[Mesh.ARRAY_BONES]
-			var weights: PackedFloat32Array = arr[Mesh.ARRAY_WEIGHTS]
-			if verts.is_empty() or bones.is_empty():
-				continue
-			var n := bones.size() / verts.size()
-			for v in verts.size():
-				var pos := Vector3.ZERO
-				var top_w := 0.0
-				var top := -1
-				for k in n:
-					var w := weights[v * n + k]
-					if w <= 0.0:
-						continue
-					pos += w * (bind_xf[bones[v * n + k]] * verts[v])
-					if w > top_w:
-						top_w = w
-						top = bind_bone[bones[v * n + k]]
-				var b := top
-				while b >= 0 and b != root:
-					b = sk.get_bone_parent(b)
-				if b != root:
-					continue
-				out.verts += 1
-				var q := to_board * pos
-				if q.z <= back or not Geometry2D.is_point_in_polygon(Vector2(q.x, q.y), outline):
-					continue
-				out.inside += 1
-				if q.z - back > out.depth:
-					out.depth = q.z - back
-					out.bone = sk.get_bone_name(top)
-	return out
 
 
 func _close_search() -> void:

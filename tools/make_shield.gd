@@ -11,7 +11,7 @@
 ## pale stripe, the back plain wood with a leather forearm strap and a grip.
 ##
 ## Nodes: Shield (MeshInstance3D) with the markers Socket_Grip (hand grip
-## centre), Socket_Arm (forearm strap centre), Socket_Face (face centre,
+## centre), Socket_Arm (the forearm's axis at the strap), Socket_Face (face centre,
 ## facing +Z), Socket_Back (back centre: where it sits when worn on the back).
 extends SceneTree
 
@@ -31,8 +31,22 @@ const RIM_IN := 0.016
 const RIM_OUT := 0.004
 const RIVET_STEP := 0.065
 ## Back fittings along X: the hand grip and the forearm strap.
-const GRIP_X := -0.08
+const GRIP_X := -0.12
+## The bar's centre is a little above the forearm's line, where the fist closes.
+const GRIP_Y := 0.02
 const ARM_X := 0.12
+## How far behind the back the grip bar's centre and, at the strap, the
+## forearm's axis sit (MEL-wzrk §4: room for plate arms, whose elbow stands
+## 14 cm off the axis). The board is fitted tilted (`SHIELD_TILT` in
+## scripts/debug/anim_viewer.gd), its elbow end further out than the hand's, so
+## the strap is much longer than the grip's posts. The tower shield has the
+## same numbers (tools/blender/weapons/make_tower_shield.py).
+const GRIP_OFF := 0.116
+const ARM_OFF := 0.12
+## The strap's loop passes this far behind the axis (a bare forearm's radius).
+const STRAP_SLACK := 0.043
+## The leather pad between the board and the forearm.
+const PAD_THICK := 0.028
 
 var _arc_r := 0.0
 var _arc_cx := 0.0
@@ -61,6 +75,7 @@ func _initialize() -> void:
 	MeshKit.commit(mesh, _board(outline, false), wood)
 	var straps := SurfaceTool.new()
 	straps.begin(Mesh.PRIMITIVE_TRIANGLES)
+	_pad(straps, ARM_X)
 	_strap(straps, ARM_X)
 	_grip(straps, GRIP_X)
 	MeshKit.commit(mesh, straps, leather)
@@ -72,8 +87,8 @@ func _initialize() -> void:
 	mi.mesh = mesh
 	root.add_child(mi)
 	mi.owner = root
-	for s in [["Socket_Grip", Vector3(GRIP_X, 0, _back_z(GRIP_X) - 0.042)],
-			["Socket_Arm", Vector3(ARM_X, 0, _back_z(ARM_X) - 0.045)],
+	for s in [["Socket_Grip", Vector3(GRIP_X, GRIP_Y, _back_z(GRIP_X) - GRIP_OFF)],
+			["Socket_Arm", Vector3(ARM_X, 0, _back_z(ARM_X) - ARM_OFF)],
 			["Socket_Face", Vector3.ZERO], ["Socket_Back", Vector3(0, 0, _back_z(0.0))]]:
 		var m := Node3D.new()
 		m.name = s[0]
@@ -280,7 +295,7 @@ func _dome(st: SurfaceTool, at: Vector3, up: Vector3, r: float) -> void:
 func _strap(st: SurfaceTool, x: float) -> void:
 	var zb := _back_z(x)
 	var half := 0.075
-	var reach := 0.07
+	var reach := ARM_OFF + STRAP_SLACK
 	var w := 0.019
 	var t := 0.0025
 	var rings: Array[PackedVector3Array] = []
@@ -301,14 +316,35 @@ func _strap(st: SurfaceTool, x: float) -> void:
 		MeshKit.quads(st, rings[i - 1], rings[i], false)
 
 
+## The pad the forearm leans on: a leather cushion, its edges rolled.
+func _pad(st: SurfaceTool, x: float) -> void:
+	var zb := _back_z(x)
+	var half := Vector2(0.05, 0.06)
+	var rings: Array[PackedVector3Array] = []
+	for k in 5:
+		var a := PI * 0.5 * k / 4.0
+		var inset := 0.02 * (1.0 - cos(a))
+		var z := zb + 0.001 - PAD_THICK * sin(a)
+		var ring := PackedVector3Array()
+		for c in 24:
+			# A rounded rectangle (superellipse).
+			var t := -TAU * c / 24.0
+			var p := Vector2(signf(cos(t)) * pow(absf(cos(t)), 0.45), signf(sin(t)) * pow(absf(sin(t)), 0.45))
+			ring.append(Vector3(x + p.x * (half.x - inset), p.y * (half.y - inset), z))
+		rings.append(ring)
+	for k in range(1, rings.size()):
+		MeshKit.quads(st, rings[k - 1], rings[k], false, true, false, Vector3(x, 0, zb + 0.02))
+	MeshKit.cap(st, rings[-1], Vector3(0, 0, -1), true)
+
+
 ## The hand grip: a leather-wrapped bar along Y at x on two posts.
 func _grip(st: SurfaceTool, x: float) -> void:
 	var zb := _back_z(x)
-	var zc := zb - 0.042
+	var zc := zb - GRIP_OFF
 	var r := 0.0135
 	var rows: Array[PackedVector3Array] = []
 	for i in 13:
-		var y := lerpf(-0.06, 0.06, i / 12.0)
+		var y := GRIP_Y + lerpf(-0.06, 0.06, i / 12.0)
 		var row := PackedVector3Array()
 		for s in 14:
 			var a := TAU * s / 14.0
@@ -325,6 +361,6 @@ func _grip(st: SurfaceTool, x: float) -> void:
 			var ring := PackedVector3Array()
 			for c: Vector2 in [Vector2(0.012, 0.01), Vector2(-0.012, 0.01), Vector2(-0.012, -0.01),
 					Vector2(0.012, -0.01)]:
-				ring.append(Vector3(x + c.x, y + signf(y) * 0.004 + c.y, z))
+				ring.append(Vector3(x + c.x, GRIP_Y + y + signf(y) * 0.004 + c.y, z))
 			post.append(ring)
 		MeshKit.quads(st, post[0], post[1], false)

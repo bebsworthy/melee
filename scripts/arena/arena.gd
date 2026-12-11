@@ -2695,7 +2695,7 @@ func _smoke_gear(fails: PackedStringArray) -> String:
 	_next_gear()
 	var m := player.model
 	if player.loadout.id != &"paladin" or m.right_weapon.id != &"longsword" or m.left_weapon.id != &"tower_shield" \
-			or player.stance.id != &"sword_shield" or player.guard_data() != m.left_weapon.guard \
+			or player.stance.id != &"sword_tower_shield" or player.guard_data() != m.left_weapon.guard \
 			or m.armor.size() != 5 or not m.worn.is_empty():
 		fails.append("F8 gear: %s, R %s, L %s, stance %s, %d armor pieces, worn %s" % [player.loadout.id,
 			m.right_weapon.id, m.left_weapon.id if m.left_weapon != null else &"-", player.stance.id,

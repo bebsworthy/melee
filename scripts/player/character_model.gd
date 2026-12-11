@@ -19,6 +19,9 @@ static var _custom_lib: AnimationLibrary
 ## left hand's weapon swaps reach over the left shoulder.
 const MIRRORED := {&"Sword_Exit": &"ual1/Sword_Exit", &"Sword_Enter": &"ual1/Sword_Enter"}
 static var _mirror_lib: AnimationLibrary
+## Arm poses built by tools/make_poses.gd, as "pose/<name>".
+const POSES := ["shield_carry"]
+static var _pose_lib: AnimationLibrary
 
 const ROOT_MOTION_TRACK := ^"Armature/Skeleton3D:root"
 
@@ -170,6 +173,8 @@ func setup_mixer(mixer: AnimationMixer) -> void:
 		mixer.add_animation_library(&"custom", custom_library())
 	if not mixer.has_animation_library(&"mirror"):
 		mixer.add_animation_library(&"mirror", mirror_library(mixer))
+	if not mixer.has_animation_library(&"pose"):
+		mixer.add_animation_library(&"pose", pose_library())
 	mixer.root_node = mixer.get_path_to(body)
 	mixer.root_motion_track = ROOT_MOTION_TRACK
 
@@ -192,6 +197,18 @@ func mirror_library(mixer: AnimationMixer) -> AnimationLibrary:
 		for name: StringName in MIRRORED:
 			_mirror_lib.add_animation(name, ClipMirror.mirror(mixer.get_animation(MIRRORED[name]), skeleton))
 	return _mirror_lib
+
+
+## The "pose" library: data/poses/ (a missing file is skipped: make_poses
+## builds it).
+static func pose_library() -> AnimationLibrary:
+	if _pose_lib == null:
+		_pose_lib = AnimationLibrary.new()
+		for name: String in POSES:
+			var path := "res://data/poses/%s.tres" % name
+			if ResourceLoader.exists(path):
+				_pose_lib.add_animation(name, load(path) as Animation)
+	return _pose_lib
 
 
 ## Ground speed (m/s) a root-motion clip was authored at: root travel / length.
