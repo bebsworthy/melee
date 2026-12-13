@@ -17,3 +17,6 @@ tools/blender/_bake/
 tools/blender/__pycache__/
 tools/blender/paladin/__pycache__/
 .test-logs.lock/
+tools/blender/weapons/__pycache__/
+# Blender working files (sources for the generated assets; too big for the repo)
+blend/
