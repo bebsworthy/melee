@@ -29,6 +29,9 @@ var stance_break := false
 var guard: GuardData
 ## That guard was a held shield: the sparks come from its face.
 var on_shield := false
+## What the victim did, for the combat log (set in take_hit): "flinch",
+## "stagger 0.40 s", "shrugged off (poise)", "blocked (guard 38)", ...
+var reaction := ""
 
 
 ## What attack `a` by `by` carries, made with weapon `w` (`WeaponData`'s

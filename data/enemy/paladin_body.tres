@@ -1,0 +1,12 @@
+[gd_resource type="Resource" script_class="PlayerTuning" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/tuning/player_tuning.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+turn_rate_max = 110.0
+walk_speed = 1.3
+run_speed = 3.2
+sprint_speed = 4.0
+lock_walk_speed = 1.3
+lock_run_speed = 1.8

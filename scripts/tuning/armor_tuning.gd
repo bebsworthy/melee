@@ -21,3 +21,13 @@ extends Resource
 ## The player's poise with no armor (0: every unguarded hit reacts).
 @export_range(0.0, 100.0, 1.0) var player_poise_base := 0.0
 @export_range(0.0, 10.0, 0.1) var poise_regen_delay := 2.0
+
+@export_group("Forced stagger")
+## A forced stagger (ActionData.stagger: the shield bash) goes through poise,
+## but armor shortens it: its time × (1 − armor poise / stagger_poise), none
+## at all from this much poise up.
+@export_range(1.0, 200.0, 1.0) var stagger_poise := 80.0
+## × this during hyperarmor.
+@export_range(0.0, 1.0, 0.05) var stagger_hyper_scale := 0.3
+## Shorter than this (s), it doesn't stagger: an ordinary hit (poise, hyperarmor).
+@export_range(0.0, 1.0, 0.05) var stagger_min := 0.2

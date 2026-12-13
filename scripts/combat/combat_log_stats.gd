@@ -21,6 +21,7 @@ var enemy := {}
 var parried := 0
 var files := 0
 
+var _re_stamp := RegEx.create_from_string("^\\[\\s*[\\d.]+\\] ")
 var _re_attack := RegEx.create_from_string("^#\\d+ (\\S+) (start|HIT|MISS|ended)\\b")
 var _re_swing := RegEx.create_from_string("^\\S+: swing (\\S+)")
 var _re_took := RegEx.create_from_string("^took (\\S+) from \\S+: (\\S+) (\\d+(?:\\.\\d+)?) damage")
@@ -33,6 +34,9 @@ func add_text(text: String) -> void:
 
 
 func _add_line(line: String) -> void:
+	var s := _re_stamp.search(line)  # "[ 123.45] " (logs from 2026-12-13 on)
+	if s != null:
+		line = line.substr(s.get_end())
 	var m := _re_attack.search(line)
 	if m != null:
 		var p := _player(m.get_string(1))

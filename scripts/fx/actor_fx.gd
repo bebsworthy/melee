@@ -111,7 +111,7 @@ func _swing(a: ActionData, runner: ActionRunner, frozen: bool, delta: float) -> 
 	var attack := a != null and a.hitbox_end > a.hitbox_start
 	if trail != null and t != null:
 		var heavy := attack and a.tier == ActionData.Tier.HEAVY
-		var on := attack and runner.t >= a.hitbox_start - t.trail_lead and runner.t <= a.hitbox_end
+		var on := attack and not a.strike_shield and runner.t >= a.hitbox_start - t.trail_lead and runner.t <= a.hitbox_end
 		var seg := model.blade_segment()
 		trail.color = t.trail_color
 		trail.subdiv = t.trail_subdiv

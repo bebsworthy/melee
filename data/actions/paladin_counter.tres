@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="ActionData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/action_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"paladin_counter"
+clip = &"ual2/Sword_Heavy_B"
+clip_rec = &"ual2/Sword_Heavy_B_Rec"
+speed = 0.6
+blend_in = 0.15
+blend_out = 0.35
+duration = 1.75
+face_input = false
+damage = 26.0
+tier = 1
+block_stamina = 45.0
+track_until = 0.4
+track_speed = 90.0
+hitbox_start = 0.6
+hitbox_end = 0.77
+hyperarmor_start = 0.3
+hyperarmor_end = 0.77
+vocal = &"heavy"

@@ -58,4 +58,5 @@ reach = 2.0
 
 [resource]
 script = ExtResource("1_data")
+wake_roll = 0.75
 acts = Array[ExtResource("2_act")]([SubResource("act_light"), SubResource("act_combo"), SubResource("act_heavy"), SubResource("act_lunge"), SubResource("act_strafe"), SubResource("act_approach")])

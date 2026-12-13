@@ -5,6 +5,10 @@
 ## MISS with the blade's closest approach to each hurtbox capsule (geometry,
 ## independent of the physics rays). Closest approach <= 0 on a MISS means the
 ## blade did pass through the capsule and the ray sweep failed to see it.
+## After each hit, what it did to the victim ("#12 light_a → Paladin: BLOCKED
+## 0 damage, 5 stance, blocked (guard 38) (hp …)"); every hit the player takes
+## ("took …", Player.take_hit) with its reaction and what the player was doing.
+## Every line after the header starts with the game clock: "[ 123.45] ".
 class_name CombatLog
 extends RefCounted
 
@@ -25,7 +29,7 @@ func _init() -> void:
 	var abs_path := ProjectSettings.globalize_path(SCRIPTED_PATH if scripted else PATH)
 	DirAccess.make_dir_recursive_absolute(abs_path.get_base_dir())
 	_f = FileAccess.open(abs_path, FileAccess.WRITE)
-	_write("# combat log %s" % Time.get_datetime_string_from_system())
+	_write("# combat log %s" % Time.get_datetime_string_from_system(), false)
 
 
 func attack_started(player: Node3D, action: ActionData) -> void:
@@ -76,6 +80,29 @@ func hit(t: float, victim: Node, position: Vector3) -> void:
 	last = "#%d %s HIT" % [_attack.n, _attack.id]
 
 
+## What a landed hit did to `victim` (after its take_hit; `hp0` / `stance0`
+## before): the result, HP and stance lost, its reaction (HitEvent.reaction)
+## and its state after.
+func outcome(ev: HitEvent, victim: Node, hp0: float, stance0: float) -> void:
+	if victim == null or ev.action == null:
+		return
+	var hp1: Variant = victim.get(&"hp")
+	var stance1: Variant = victim.get(&"stance")
+	var line := "#%d %s → %s: %s" % [_attack.get("n", count), ev.action.id, victim.name,
+		HitEvent.Result.keys()[ev.result]]
+	if hp1 is float:
+		line += " %.0f damage" % (hp0 - hp1)
+	if stance1 is float:
+		line += ", %.0f stance" % maxf(stance0 - stance1, 0.0)
+	if ev.stance_break:
+		line += ", STANCE BREAK"
+	if ev.reaction != "":
+		line += ", " + ev.reaction
+	if victim.has_method(&"debug_state"):
+		line += " (%s)" % victim.call(&"debug_state")
+	_write(line)
+
+
 ## Hitbox window closed (or the action ended / was cancelled).
 func window_closed(t: float) -> void:
 	if _attack.is_empty() or _attack.hit:
@@ -98,9 +125,9 @@ func note(text: String) -> void:
 	_write(text)
 
 
-func _write(line: String) -> void:
+func _write(line: String, stamp := true) -> void:
 	if _f != null:
-		_f.store_line(line)
+		_f.store_line("[%7.2f] %s" % [Time.get_ticks_msec() / 1000.0, line] if stamp else line)
 		_f.flush()
 
 

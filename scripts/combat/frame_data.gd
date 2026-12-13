@@ -9,7 +9,7 @@
 class_name FrameData
 extends RefCounted
 
-const ENEMY_PREFIXES := ["hollow_", "knight_", "dummy_"]
+const ENEMY_PREFIXES := ["hollow_", "knight_", "paladin_", "dummy_"]
 
 
 static func is_enemy(a: ActionData) -> bool:

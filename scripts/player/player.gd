@@ -214,6 +214,8 @@ var crit_lock := false
 var _crit_by: PhysicsBody3D
 ## Times parried / riposted (smoke, overlay).
 var parried_count := 0
+## Our shield bashes that bounced off a shield (bounced).
+var bounced_count := 0
 var crits_taken := 0
 ## The stance of what the hands hold (Phase 14).
 var stance: StanceData
@@ -1277,7 +1279,10 @@ func _update_sweep() -> void:
 		var to: Vector3 = (h.hurtbox as Node3D).global_position - global_position
 		to.y = 0.0
 		ev.direction = to.normalized() if to.length() > 0.01 else loco.forward()
+		var hp0: Variant = actor.get(&"hp") if actor != null else null
+		var stance0: Variant = actor.get(&"stance") if actor != null else null
 		(h.hurtbox as Hurtbox).receive(ev)
+		combat_log.outcome(ev, actor, hp0 if hp0 is float else 0.0, stance0 if stance0 is float else 0.0)
 		if ev.stance_break:
 			_log_defense("STANCE BREAK")
 		hit_landed.emit(ev)
@@ -1321,6 +1326,7 @@ func take_hit(ev: HitEvent) -> void:
 	if state == State.DEAD:
 		return
 	var hp0 := hp
+	var doing := _doing()
 	clear_buffer()
 	var block_cost := ev.block_stamina * ev.action.guard_pressure if ev.action != null else ev.damage
 	var g := guard_data()
@@ -1332,8 +1338,20 @@ func take_hit(ev: HitEvent) -> void:
 			var face := model.shield_face()
 			if face != Vector3.INF:
 				ev.position = face
-		if perfect_guard.is_active(clock):
+		if ev.action != null and ev.action.strike_shield and g.stops_bash:
+			# A shield bash bounces off a shield that stops it (the tower).
 			ev.result = HitEvent.Result.DEFLECTED
+			ev.reaction = "bash bounced"
+			_guard_recoil(ev.direction, 0.5)
+			if ev.attacker != null:
+				var bounce := &"bounced" if ev.attacker.has_method(&"bounced") else &"deflected"
+				if ev.attacker.has_method(bounce):
+					ev.attacker.call(bounce, self)
+			_log_defense("BASH BOUNCED")
+			_gc_until = clock + tuning.guard_counter_window
+		elif perfect_guard.is_active(clock):
+			ev.result = HitEvent.Result.DEFLECTED
+			ev.reaction = "parry" if g.parry else "deflect"
 			perfect_guard.close()
 			_guard_recoil(ev.direction, 0.5)
 			# A shield parries: the attacker is thrown open (longer than a
@@ -1347,6 +1365,7 @@ func take_hit(ev: HitEvent) -> void:
 			_gc_until = clock + tuning.guard_counter_window
 		elif stamina.absorb(block_cost):
 			ev.result = HitEvent.Result.BLOCKED
+			ev.reaction = "blocked (%.0f stamina, %.0f left)" % [block_cost, stamina.value]
 			_damage(ev.damage * (1.0 - g.absorb), ev)
 			if state != State.DEAD:
 				_guard_recoil(ev.direction, 1.0)
@@ -1355,6 +1374,7 @@ func take_hit(ev: HitEvent) -> void:
 				_gc_until = clock + tuning.guard_counter_window
 		else:
 			ev.result = HitEvent.Result.GUARD_BREAK
+			ev.reaction = "guard broken"
 			_damage(ev.damage * (1.0 - g.absorb), ev)
 			if state != State.DEAD:
 				_react(actions.get(&"guard_break"), ev)
@@ -1365,21 +1385,29 @@ func take_hit(ev: HitEvent) -> void:
 		ev.result = HitEvent.Result.HIT
 		crit_open_until = -1.0  # a normal hit uses up the opening
 		_damage(ev.damage, ev)
+		# A staggering hit (a shield bash) goes through hyperarmor and poise,
+		# unless the armor cuts it short (ArmorRules.stagger).
+		var stagger := ev.action != null and gear.stagger(ev.action.stagger,
+				state == State.ACTION and (runner.is_open(ActionData.Win.HYPERARMOR) or charging)) > 0.0
 		if state == State.DEAD:
-			pass
-		elif state == State.ACTION and (runner.is_open(ActionData.Win.HYPERARMOR) or charging):
+			ev.reaction = "killed"
+		elif not stagger and state == State.ACTION and (runner.is_open(ActionData.Win.HYPERARMOR) or charging):
+			ev.reaction = "shrugged off (hyperarmor)"
 			jolt.kick(ev.direction, 0.25)
 		elif airborne:
+			ev.reaction = "in the air (knockdown on landing)"
 			_air_hit = ev  # knocked down on landing
 			jolt.kick(ev.direction, 0.25)
-		elif poise.hit(ev.damage):
+		elif not stagger and poise.hit(ev.damage):
+			ev.reaction = "shrugged off (poise %.0f left)" % poise.value
 			jolt.kick(ev.direction, 0.25)  # armor poise: shrugged off
 		else:
 			var heavy := ev.tier == ActionData.Tier.HEAVY
+			ev.reaction = "knockdown" if heavy else ("staggered" if stagger else "flinch")
 			_react(actions.get(&"knockdown" if heavy else &"flinch"), ev)
 			if not heavy:
 				loco.set_velocity(ev.direction * tuning.flinch_push)
-	_log_taken(ev, HitEvent.Result.keys()[ev.result], hp0)
+	_log_taken(ev, HitEvent.Result.keys()[ev.result], hp0, doing)
 	hit_taken.emit(ev)
 
 
@@ -1400,6 +1428,22 @@ func parried(by: Node3D) -> void:
 	crit_open_until = clock + tuning.crit_open_time
 	_log_defense("PARRIED")
 	combat_log.note("parried by %s" % (by.name if by != null else &"?"))
+
+
+## Our shield bash bounced off a shield that stops it (the paladin's tower):
+## thrown back as by a parry, but not open to a riposte.
+func bounced(by: Node3D) -> void:
+	if state == State.DEAD or crit_lock:
+		return
+	bounced_count += 1
+	clear_buffer()
+	guarding = false
+	var to := _flat_to(by.global_position) if by != null else loco.forward()
+	_start_action(actions.get(&"parried"), Vector2(to.x, to.z).normalized())
+	combo_hits = 0
+	jolt.kick(-to.normalized(), 0.3)
+	_log_defense("BOUNCED")
+	combat_log.note("bash bounced off %s" % (by.name if by != null else &"?"))
 
 
 ## Our swing was deflected (an enemy's sword guard): as a parry.
@@ -1450,12 +1494,44 @@ func crit_hit(ev: HitEvent) -> void:
 
 ## One combat-log line per hit taken (CombatLogStats reads it: what each
 ## enemy swing does to the player).
-func _log_taken(ev: HitEvent, result: String, hp0: float) -> void:
+## After the HP: the reaction (HitEvent.reaction) and what the player was
+## doing when it came (`_doing()`, read before the hit).
+func _log_taken(ev: HitEvent, result: String, hp0: float, doing := "") -> void:
 	if combat_log == null:
 		return
-	combat_log.note("took %s from %s: %s %.0f damage (hp %.0f)" % [
+	var line := "took %s from %s: %s %.0f damage (hp %.0f)" % [
 		ev.action.id if ev.action != null else &"?",
-		ev.attacker.name if ev.attacker != null else &"?", result, hp0 - hp, hp])
+		ev.attacker.name if ev.attacker != null else &"?", result, hp0 - hp, hp]
+	if ev.reaction != "":
+		line += ", " + ev.reaction
+	if doing != "":
+		line += ", during " + doing
+	if ev.attacker != null:
+		var to := _flat_to(ev.attacker.global_position)
+		line += " (%.1f m, %+.0f°)" % [to.length(),
+			rad_to_deg(loco.forward().signed_angle_to(to, Vector3.UP)) if to.length() > 0.01 else 0.0]
+	if state == State.DEAD:
+		line += " — DIED"
+	combat_log.note(line)
+
+
+## What the player is doing, for the combat log: the action (and its phase),
+## else guarding / sprinting / in the air / moving / standing.
+func _doing() -> String:
+	if state == State.DEAD:
+		return "dead"
+	if state == State.ACTION and runner.is_running():
+		var a := runner.action
+		var phase := "recovery" if runner.t >= a.hitbox_end and a.hitbox_end > a.hitbox_start \
+				else ("hitbox" if runner.is_open(ActionData.Win.HITBOX) else "wind-up") \
+				if a.hitbox_end > a.hitbox_start else "%.2f s" % runner.t
+		return "%s (%s)" % [a.id, phase]
+	if airborne:
+		return "air"
+	if guarding:
+		return "guard"
+	var v := Vector2(velocity.x, velocity.z).length()
+	return "standing" if v < 0.3 else ("moving %.1f m/s" % v)
 
 
 func _crit_victim_end() -> void:

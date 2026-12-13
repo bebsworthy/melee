@@ -26,6 +26,9 @@ extends Resource
 @export_range(0.01, 1.0, 0.01) var decel_time := 0.1
 ## Facing smoothing time constant (s): smaller turns snappier.
 @export_range(0.01, 0.5, 0.005) var turn_time := 0.07
+## Fastest it turns while moving or standing (deg/s); 0 = no limit. The
+## paladin's: run round it and you are behind it.
+@export_range(0.0, 720.0, 5.0) var turn_rate_max := 0.0
 @export_range(1.0, 60.0, 0.5) var gravity := 20.0
 
 @export_group("Input")

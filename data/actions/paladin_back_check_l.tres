@@ -1,0 +1,24 @@
+[gd_resource type="Resource" script_class="ActionData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/action_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"paladin_back_check_l"
+clip = &"pose/back_check_l"
+clip_rec = &"ual2/Sword_Heavy_C_Rec"
+blend_in = 0.12
+blend_out = 0.35
+duration = 1.6
+root_motion_scale = 0.5
+face_input = false
+damage = 24.0
+tier = 1
+block_stamina = 45.0
+track_until = 0.6
+track_speed = 360.0
+hitbox_start = 0.77
+hitbox_end = 0.93
+hyperarmor_start = 0.2
+hyperarmor_end = 0.93
+vocal = &"heavy"

@@ -62,6 +62,7 @@ signal hit_landed(ev: HitEvent)
 ## Knocked down, it gets up with `knockdown_getup` after `down_time`.
 @export var knockdown := &"ual2/Hit_Knockback"
 @export var knockdown_getup := &"ual2/KipUp"
+@export_range(0.5, 2.0, 0.05) var knockdown_getup_speed := 1.0
 @export_range(0.0, 3.0, 0.05) var down_time := 0.6
 @export var death := &"ual1/Death01"
 ## After `respawn_time` down, HP refills and it gets up with this.
@@ -138,6 +139,8 @@ var slots: AnimSlots
 var _steps: Array[Dictionary] = []
 var _step_t := 0.0
 var _step_len := 0.0
+## The running step is a get-up (`"rise"`: after a knockdown or a critical).
+var getting_up := false
 var _on_step := Callable()
 var jolt: HitJolt
 var _chest := -1
@@ -151,6 +154,7 @@ var deflects := 0
 var parries := 0
 ## Staggers forced by an attack's `stagger` (the shield bash).
 var staggers := 0
+var knockdowns := 0
 var _attack_i := 0
 var _attack_timer := 0.0
 var stance := 35.0
@@ -276,6 +280,11 @@ func is_down() -> bool:
 	return reaction in [knockdown, knockdown_getup, death, death_getup] or is_dead()
 
 
+## Getting up behind its guard (an enemy's `wake_guard`).
+func rising() -> bool:
+	return false
+
+
 func is_crit_open() -> bool:
 	return crit_open > 0.0 and not crit_lock
 
@@ -326,8 +335,8 @@ func crit_hit(ev: HitEvent) -> void:
 					refill.call()
 			_play_steps([{"clip": knockdown, "time": _len(knockdown) + respawn_time}, up], 0.08)
 		else:
-			_play_steps([{"clip": knockdown, "time": _len(knockdown) + down_time},
-				_crit_getup_step(knockdown_getup, 1.0)], 0.08)
+			_play_steps([{"clip": knockdown, "time": _len(knockdown) + _floor_time(down_time)},
+				_crit_getup_step(knockdown_getup, knockdown_getup_speed)], 0.08)
 	else:
 		var up := _crit_getup_step(backstab_getup, backstab_getup_speed)
 		up["align"] = backstab_fall
@@ -335,14 +344,30 @@ func crit_hit(ev: HitEvent) -> void:
 		if dead:
 			up = _death_end_step(true)
 		_play_steps([{"clip": backstab_fall, "speed": backstab_fall_speed,
-			"time": _len(backstab_fall) / backstab_fall_speed + (respawn_time if dead else backstab_down_time)},
+			"time": _len(backstab_fall) / backstab_fall_speed + (respawn_time if dead else _floor_time(backstab_down_time))},
 			up], 0.08)
 	_update_label()
 	hit_taken.emit(ev)
 
 
 func _crit_getup_step(clip: StringName, speed: float) -> Dictionary:
-	return {"clip": clip, "time": _len(clip) / speed, "speed": speed, "on_start": _crit_end}
+	return {"clip": clip, "time": _len(clip) / speed, "speed": speed, "on_start": _crit_end, "rise": true}
+
+
+## Seconds on the floor before getting up (an enemy varies them).
+func _floor_time(base: float) -> float:
+	return base
+
+
+## Getting up with `clip` starts: true if it does something else instead (the
+## hollow's roll).
+func _rise(_clip: StringName) -> bool:
+	return false
+
+
+## Each tick of a reaction step (an enemy turns while it gets up).
+func _reacting(_delta: float) -> void:
+	pass
 
 
 func _crit_end_refilled() -> void:
@@ -369,11 +394,14 @@ func take_hit(ev: HitEvent) -> void:
 	# A normal hit uses up a crit opening (the attacker added the open bonus).
 	crit_open = 0.0
 	var broke := _take_stance(ev.stance)
-	# A staggering hit (the shield bash) goes through poise and hyperarmor.
-	var stagger := ev.action.stagger if ev.action != null else 0.0
+	# A staggering hit (the shield bash) goes through poise and hyperarmor,
+	# shortened by armor (none from a heavy set in hyperarmor).
+	var stagger := gear.stagger(ev.action.stagger, runner.is_open(ActionData.Win.HYPERARMOR)) \
+			if ev.action != null else 0.0
 	# Hyperarmor: damage and a jolt, the swing goes on (unless it kills or
 	# breaks the stance).
 	if stagger <= 0.0 and _shrugs_off(ev, broke):
+		ev.reaction = "shrugged off (%s)" % ("hyperarmor" if runner.is_open(ActionData.Win.HYPERARMOR) else "poise")
 		jolt.kick(ev.direction, jolt_light)
 		hits += 1
 		_damage(ev.damage)
@@ -393,33 +421,41 @@ func take_hit(ev: HitEvent) -> void:
 	# On its back (knocked down, not yet getting up): hits keep it there (a
 	# killing one too). Standing, flinching or mid get-up: a new reaction.
 	var lying := reaction == knockdown
-	var getting_up := reaction == knockdown_getup or reaction == death_getup
-	var blend := getup_interrupt_blend if getting_up else flinch_blend
+	var mid_getup := reaction == knockdown_getup or reaction == death_getup
+	var blend := getup_interrupt_blend if mid_getup else flinch_blend
 	_damage(ev.damage)
 	if is_dead():
+		ev.reaction = "killed"
 		if lying:
 			_play_steps([{"clip": &"", "time": respawn_time}, _death_end_step(false)])
 		else:
 			_play_steps([{"clip": death, "time": _len(death) + respawn_time}, _death_end_step(false)],
 					0.1)
 	elif lying:
-		pass
+		ev.reaction = "on the floor"
 	elif broke:
+		ev.reaction = "stance broken %.1f s" % stance_break_time
 		ev.stance_break = true
 		stance_breaks += 1
 		crit_open = stance_break_time
 		_play_steps([{"clip": stance_break_clip, "time": stance_break_time}], blend)
 	elif stagger > 0.0:
+		ev.reaction = "stagger %.2f s" % stagger
 		staggers += 1
 		_play_steps([{"clip": heavy_stagger, "time": stagger, "speed": heavy_stagger_speed}], blend)
 	elif ev.tier == ActionData.Tier.HEAVY and not (ev.action != null and ev.action.knockdown):
+		ev.reaction = "stagger %.2f s" % heavy_stagger_time
 		_play_steps([{"clip": heavy_stagger, "time": heavy_stagger_time,
 			"speed": heavy_stagger_speed}], blend)
 	elif ev.tier == ActionData.Tier.HEAVY:
-		_play_steps([{"clip": knockdown, "time": _len(knockdown) + down_time},
-			{"clip": knockdown_getup, "time": _len(knockdown_getup)}], blend)
+		ev.reaction = "knockdown"
+		knockdowns += 1
+		_play_steps([{"clip": knockdown, "time": _len(knockdown) + _floor_time(down_time)},
+			{"clip": knockdown_getup, "time": _len(knockdown_getup) / knockdown_getup_speed,
+				"speed": knockdown_getup_speed, "rise": true}], blend)
 	else:
 		var clip := _flinch_for(ev.direction)
+		ev.reaction = "flinch"
 		_play_steps([{"clip": clip, "time": _len(clip) - 0.15}], blend)
 	_update_label()
 	hit_taken.emit(ev)
@@ -428,7 +464,7 @@ func take_hit(ev: HitEvent) -> void:
 ## Takes stance damage; true if the stance breaks (it refills at once). None
 ## while down, staggered or dead.
 func _take_stance(amount: float) -> bool:
-	if amount <= 0.0 or is_dead() or is_down() or reaction == stance_break_clip:
+	if amount <= 0.0 or is_dead() or (is_down() and not rising()) or reaction == stance_break_clip:
 		return false
 	stance -= amount
 	_stance_idle = 0.0
@@ -458,6 +494,13 @@ func deflected(_by: Node3D) -> void:
 func parried(_by: Node3D) -> void:
 	parries += 1
 	_thrown(parried_time)
+
+
+## Its shield bash bounced off a shield that stops it (GuardData.stops_bash):
+## thrown back as by a deflect, but not open to a riposte.
+func bounced(_by: Node3D) -> void:
+	_thrown(deflected_time)
+	crit_open = 0.0
 
 
 func _thrown(time: float) -> void:
@@ -515,7 +558,8 @@ func _physics_process(delta: float) -> void:
 		_update_label()
 	if reaction != &"" or not _steps.is_empty() or _step_len > 0.0:
 		_step_t += delta
-		if _step_t >= _step_len:
+		_reacting(delta)
+		if _step_t >= _step_len and (reaction != &"" or not _steps.is_empty() or _step_len > 0.0):
 			_next_step(step_blend)
 	elif not runner.is_running():
 		_idle_attack(delta)
@@ -629,6 +673,7 @@ func _play_steps(steps: Array[Dictionary], blend := 0.12) -> void:
 
 
 func _next_step(blend: float) -> void:
+	getting_up = false
 	if _steps.is_empty():
 		reaction = &""
 		_step_len = 0.0
@@ -638,6 +683,9 @@ func _next_step(blend: float) -> void:
 		return
 	var step: Dictionary = _steps.pop_front()
 	blend = step.get("blend", blend)
+	if step.get("rise", false) and _rise(step.clip):
+		return
+	getting_up = step.get("rise", false)
 	if step.has("align"):
 		_align_pelvis(step.align, step.clip, blend)
 	_step_t = 0.0

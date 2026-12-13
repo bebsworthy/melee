@@ -57,3 +57,13 @@ func test_knight_set_is_the_spec_plate() -> void:
 	assert_float(s.poise).is_equal(40.0)
 	assert_float(s.weight).is_equal(38.0)
 	assert_int(s.tier).is_equal(ArmorRules.Tier.MEDIUM)
+
+
+func test_forced_stagger_shortened_by_armor() -> void:
+	var t := ArmorTuning.new()  # stagger_poise 80, × 0.3 in hyperarmor, none under 0.2 s
+	assert_float(ArmorRules.stagger(0.8, 0.0, false, t)).is_equal_approx(0.8, 0.0001)
+	assert_float(ArmorRules.stagger(0.8, 40.0, false, t)).is_equal_approx(0.4, 0.0001)
+	assert_float(ArmorRules.stagger(0.8, 0.0, true, t)).is_equal_approx(0.24, 0.0001)
+	assert_float(ArmorRules.stagger(0.8, 40.0, true, t)).is_equal(0.0)  # 0.12 s: an ordinary hit
+	assert_float(ArmorRules.stagger(0.8, 80.0, false, t)).is_equal(0.0)
+	assert_float(ArmorRules.stagger(0.0, 0.0, false, t)).is_equal(0.0)

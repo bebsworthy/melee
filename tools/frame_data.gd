@@ -11,6 +11,7 @@ const ENEMY_SCENES := {
 	"dummy": "res://scenes/dummy/dummy.tscn",
 	"hollow": "res://scenes/enemy/hollow.tscn",
 	"knight": "res://scenes/enemy/knight.tscn",
+	"paladin": "res://scenes/enemy/paladin.tscn",
 }
 const DEFAULT_LOG := "res://logs/combat.log"
 ## Flag a swing that turns further than this after an early roll (deg).
@@ -52,10 +53,16 @@ func _sheet(logs: PackedStringArray) -> void:
 	var guards := _guards()
 	var enemies := {}
 	for name in ENEMY_SCENES:
+		var lo := _scene_value(ENEMY_SCENES[name], "loadout") as Loadout
+		var armor := ArmorRules.stats(lo.armor if lo != null else [] as Array[ArmorData],
+			load("res://data/tuning/armor_tuning.tres"))
+		var own: Variant = _scene_value(ENEMY_SCENES[name], "poise_max")
 		enemies[name] = {
 			"hp": float(_scene_value(ENEMY_SCENES[name], "max_hp")),
 			"stance": float(_scene_value(ENEMY_SCENES[name], "stance_max")),
-			"poise": _scene_value(ENEMY_SCENES[name], "poise_max"),
+			"poise": own + armor.poise if own != null else null,
+			"absorb": armor.absorb,
+			"ai": _scene_value(ENEMY_SCENES[name], "ai_data") as HollowAIData,
 		}
 	var ids := actions.keys()
 	ids.sort_custom(func(x, y): return String(x) < String(y))
@@ -100,19 +107,45 @@ func _section_bodies(t: PlayerTuning, enemies: Dictionary, guards: Dictionary) -
 		_n(t.stamina_max), _n(t.stamina_regen), _f(t.stamina_regen_delay), _n(t.flask_heal)]])
 	for name in enemies:
 		var e: Dictionary = enemies[name]
-		_row([name, _n(e.hp), _n(e.stance), _n(e.poise) if e.poise != null else "—", ""])
+		var notes := PackedStringArray()
+		if e.absorb > 0.0:
+			notes.append("armor absorbs %s" % _pct(e.absorb))
+		notes.append_array(_aim_notes(e.ai))
+		_row([name, _n(e.hp), _n(e.stance), _n(e.poise) if e.poise != null else "—", "; ".join(notes)])
 	_line("")
-	_table(["guard", "absorb", "stability", "parry", "regen ×", "move cost ×"])
+	_table(["guard", "absorb", "stability", "parry", "bash", "regen ×", "move cost ×"])
 	for name in guards:
 		var g: GuardData = guards[name]
 		_row([name, _pct(g.absorb), _pct(g.stability), "yes" if g.parry else "no",
-			_f(g.stamina_regen_scale), _f(g.move_cost_scale)])
+			"bounces" if g.stops_bash else "lands", _f(g.stamina_regen_scale), _f(g.move_cost_scale)])
 	_line("")
 	_table(["player armor", "absorb", "poise", "load", "regen ×", "move cost ×", "roll speed ×"])
 	var s := _player_armor()
 	_row(["default loadout", _pct(s.absorb), _n(s.poise), "%s (%s)" % [_pct(s.load), s.tier_name()],
 		_f(s.regen_scale), _f(s.move_cost_scale), _f(s.roll_speed) if s.can_roll() else "backstep only"])
 	_line("")
+
+
+## How an enemy aims (HollowAIData): tracking × (the swings' early-roll turns
+## below are at × 1), aiming ahead, turning late in a recovery, the back-check.
+func _aim_notes(ai: HollowAIData) -> PackedStringArray:
+	var out := PackedStringArray()
+	if ai == null:
+		return out
+	if not is_equal_approx(ai.track_mult, 1.0):
+		out.append("tracks × %s" % _f(ai.track_mult))
+	if ai.lead > 0.0:
+		out.append("aims %s× ahead (≤ %s s)" % [_f(ai.lead), _f(ai.lead_max)])
+	if ai.recover_turn > 0.0:
+		out.append("turns %s°/s from %s s after a hit" % [_n(ai.recover_turn), _f(ai.recover_turn_after)])
+	if ai.guard_windup:
+		out.append("shield up through its wind-ups")
+	elif ai.guard_moving and ai.guard_drop > 0.0:
+		out.append("guard drops %s s before a swing" % _f(ai.guard_drop))
+	if ai.flank_time > 0.0:
+		out.append("back-check after %s s ≥ %s° off within %s m" % [_f(ai.flank_time), _n(ai.flank_angle),
+			_f(ai.flank_range)])
+	return out
 
 
 ## Stats of the armor in the player's default loadout.
@@ -125,7 +158,8 @@ func _section_player(atk: Array[ActionData], enemies: Dictionary) -> void:
 	_line("## Player attacks")
 	_line("")
 	_line("*roll out*: from the last active frame until a roll can cancel. *cycle*: time per " +
-			"swing when chaining. *hits*: to kill / to break stance (dummy · hollow · knight).")
+			"swing when chaining. *hits*: to kill / to break stance (%s), past the guard and through its armor." % \
+			" · ".join(enemies.keys()))
 	_line("")
 	_table(["action", "tier", "startup", "active", "recovery", "roll out", "cycle", "dmg",
 		"stance", "stamina", "dmg/s", "dmg/stam", "hits to kill", "hits to break"])
@@ -401,7 +435,8 @@ func _as_used(a: ActionData) -> Array[ActionData]:
 	return out
 
 
-## Every action id an enemy can start: its act table and riposte (the dummy:
+## Every action id an enemy can start: its act table, riposte, counter and
+## back-check (the dummy:
 ## its timer swings).
 func _enemy_actions(name: String) -> Array[StringName]:
 	var ids: Array[StringName] = []
@@ -409,7 +444,7 @@ func _enemy_actions(name: String) -> Array[StringName]:
 	if ai == null:
 		ids.assign(_scene_value(ENEMY_SCENES[name], "attack_ids"))
 		return ids
-	ids.append(ai.riposte)
+	ids.append_array([ai.riposte, ai.counter_action, ai.flank_left, ai.flank_right])
 	for act in ai.acts:
 		ids.append_array(act.actions)
 		ids.append_array([act.alt, act.extra])
@@ -448,7 +483,8 @@ static func _metric(metric: String, a: ActionData) -> float:
 func _per_enemy(enemies: Dictionary, key: String, per_hit: float) -> String:
 	var parts := PackedStringArray()
 	for name in enemies:
-		var n := FrameData.hits_to(enemies[name][key], per_hit)
+		var through := 1.0 - float(enemies[name].absorb) if key == "hp" else 1.0
+		var n := FrameData.hits_to(enemies[name][key], per_hit * through)
 		parts.append(str(n) if n > 0 else "—")
 	return " · ".join(parts)
 

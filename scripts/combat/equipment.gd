@@ -61,3 +61,8 @@ func cycle(hand: WeaponData.Hand) -> void:
 ## What gets through the armor of a hit's damage (after the guard).
 func through(damage: float) -> float:
 	return damage * (1.0 - stats.absorb)
+
+
+## A forced stagger of `base` s, after the armor (ArmorRules.stagger); 0 = none.
+func stagger(base: float, hyper: bool) -> float:
+	return ArmorRules.stagger(base, stats.poise, hyper, tuning)

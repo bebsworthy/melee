@@ -75,3 +75,15 @@ static func stats(pieces: Array, t: ArmorTuning) -> Stats:
 
 static func _at(a: PackedFloat32Array, i: int) -> float:
 	return a[mini(i, a.size() - 1)] if not a.is_empty() else 1.0
+
+
+## How long a forced stagger (`ActionData.stagger`, the shield bash) holds on
+## an actor wearing `poise` of armor: shorter the heavier the armor, shorter
+## still in hyperarmor; 0 under `stagger_min` (it is an ordinary hit then).
+static func stagger(base: float, poise: float, hyper: bool, t: ArmorTuning) -> float:
+	if base <= 0.0:
+		return 0.0
+	var s := base * clampf(1.0 - poise / maxf(t.stagger_poise, 0.001), 0.0, 1.0)
+	if hyper:
+		s *= t.stagger_hyper_scale
+	return s if s >= t.stagger_min else 0.0

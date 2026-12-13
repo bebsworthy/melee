@@ -51,6 +51,7 @@ reach = 2.0
 
 [resource]
 script = ExtResource("1_data")
+wake_guard = 1.0
 guard_chance = 0.6
 turtle_act = &"heavy"
 punish_close = &"string"

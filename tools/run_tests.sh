@@ -30,6 +30,7 @@ SMOKE_SCENES=(
   "res://scenes/debug/crossfade_spike.tscn"
   "res://scenes/debug/mocap_viewer.tscn"
   "res://scenes/arena/arena.tscn"
+  "res://scenes/arena/arena.tscn --only=gear"
 )
 ERROR_PATTERN='SCRIPT ERROR|Parse Error|^ERROR:|^\s*ERROR:'
 

@@ -19,8 +19,8 @@ static var _custom_lib: AnimationLibrary
 ## left hand's weapon swaps reach over the left shoulder.
 const MIRRORED := {&"Sword_Exit": &"ual1/Sword_Exit", &"Sword_Enter": &"ual1/Sword_Enter"}
 static var _mirror_lib: AnimationLibrary
-## Arm poses built by tools/make_poses.gd, as "pose/<name>".
-const POSES := ["shield_carry"]
+## Poses and clips built by tools/make_poses.gd, as "pose/<name>".
+const POSES := ["shield_carry", "roll_back", "back_check_l", "back_check_r"]
 static var _pose_lib: AnimationLibrary
 
 const ROOT_MOTION_TRACK := ^"Armature/Skeleton3D:root"

@@ -98,8 +98,19 @@ var guard_stamina := 40.0
 var blocks := 0
 var guard_breaks := 0
 var parries_done := 0
+## Shield bashes that bounced off its shield (GuardData.stops_bash).
+var bounces := 0
 ## When the current string's lights landed (clock, s), oldest first.
 var _lights: Array[float] = []
+## When the last hits were blocked (clock, s), oldest first.
+var _blocked: Array[float] = []
+var counters := 0
+var wake_rolls := 0
+## Was on the floor and hasn't acted since (`take_wake`).
+var _woke := false
+var _roll_due := false
+## Get-ups draw from their own generator (seeding `ai.rng` replays fights).
+var wake_rng := RandomNumberGenerator.new()
 var deaths := 0
 var nav: NavigationAgent3D
 var _gizmo: MeshInstance3D
@@ -296,7 +307,9 @@ func _window_dt(a: ActionData, delta: float) -> float:
 	return out + real
 
 
-## Fast while rotation is free, then track_speed until track_until, then none.
+## Fast while rotation is free, then track_speed (× ai_data.track_mult) until
+## track_until, aimed where the player will be at the hit (ai_data.lead); then
+## none, until ai_data.recover_turn late in the recovery.
 func _track(delta: float) -> void:
 	if not _target_ok():
 		return
@@ -305,28 +318,57 @@ func _track(delta: float) -> void:
 		return
 	# A roll catch turns fast to the landing until the hit.
 	if runner.is_open(ActionData.Win.ROTATION_FREE) or (caught and runner.t < a.hitbox_start):
-		_turn_at(fast_turn, delta)
+		_turn_at(fast_turn, delta, aim_to(to_hit(a)))
 	elif runner.t < a.track_until and a.track_speed > 0.0:
-		_turn_at(a.track_speed * track_scale, delta)
+		_turn_at(a.track_speed * track_scale * ai_data.track_mult, delta, aim_to(to_hit(a)))
+	elif ai_data.recover_turn > 0.0 and a.hitbox_end > a.hitbox_start \
+			and runner.t >= a.hitbox_end + ai_data.recover_turn_after:
+		_turn_at(ai_data.recover_turn, delta)
 
 
-func _turn_at(deg_per_s: float, delta: float) -> void:
+## Seconds (real time) until `a`'s hitbox opens, with a delayed swing's hold.
+func to_hit(a: ActionData) -> float:
+	var left := maxf(a.hitbox_start - (runner.t if runner.action == a else 0.0), 0.0)
+	if swing_delay > 0.0 and runner.action == a and runner.t < a.charge_end:
+		left += swing_delay * (a.charge_end - maxf(runner.t, a.charge_start)) \
+				/ maxf(a.charge_end - a.charge_start, 0.001)
+	return left
+
+
+## Flat offset to where the target will be in `ahead` s (ai_data.lead × its
+## velocity, at most lead_max s ahead); where it is now with lead 0.
+func aim_to(ahead: float) -> Vector3:
 	var dd := _flat_to_target()
+	if ai_data.lead <= 0.0 or ahead <= 0.0:
+		return dd
+	var v: Variant = target.get(&"velocity")
+	if not v is Vector3:
+		return dd
+	var p := dd + Vector3(v.x, 0.0, v.z) * minf(ahead, ai_data.lead_max) * ai_data.lead
+	return p if p.length() > 0.3 else dd
+
+
+func _turn_at(deg_per_s: float, delta: float, dd := Vector3.INF) -> void:
+	if dd == Vector3.INF:
+		dd = _flat_to_target()
 	if dd.length() < 0.05:
 		return
 	var step := deg_to_rad(deg_per_s) * delta
 	rotation.y += clampf(angle_difference(rotation.y, atan2(dd.x, dd.z)), -step, step)
 
 
-## Root-motion scale before the hitbox: the approach stops at strike_spacing
+## Root-motion scale before the hitbox (or the action's warp_until: the bash's
+## dash): the approach stops at strike_spacing, or the action's lock_spacing
 ## (never stretched).
 func _warp(a: ActionData) -> float:
-	if not _target_ok() or a.hitbox_end <= a.hitbox_start or runner.t >= a.hitbox_start:
+	var until := a.warp_until if a.warp_until > 0.0 else a.hitbox_start
+	if not _target_ok() or a.hitbox_end <= a.hitbox_start or runner.t >= until:
 		return 1.0
-	var rem := (runner.travel_at(a.hitbox_start) - runner.travel_at(runner.t)).length() * runner.motion_scale()
+	var rem := (runner.travel_at(until) - runner.travel_at(runner.t)).length() * runner.motion_scale()
 	if rem < 0.02:
 		return 1.0
-	return clampf((_flat_to_target().length() - strike_spacing - model.extra_reach(a)) / rem, 0.0,
+	var spacing := a.lock_spacing if a.lock_spacing > 0.0 else strike_spacing
+	return clampf((_flat_to_target().length() - spacing - model.extra_reach(a)) / rem, 0.0,
 		ai_data.roll_catch_stretch if caught else 1.0)
 
 
@@ -409,10 +451,90 @@ func is_invulnerable() -> bool:
 	return crit_lock or runner.is_open(ActionData.Win.IFRAMES)
 
 
+# --- getting up (MEL-wzrk) ------------------------------------------------------------
+
+func _floor_time(base: float) -> float:
+	if not active or ai_data.down_max <= 0.0:
+		return base
+	return wake_rng.randf_range(ai_data.down_min, maxf(ai_data.down_max, ai_data.down_min))
+
+
+func _rise(clip: StringName) -> bool:
+	_woke = active
+	_roll_due = active and clip == knockdown_getup and _target_ok() and wake_rng.randf() < ai_data.wake_roll
+	return _wake_roll()
+
+
+## The roll drawn by _rise, once the player is on the side it faces (floored
+## from behind: once it has turned, early in the get-up).
+func _wake_roll() -> bool:
+	if not _roll_due or not _target_ok() or _flat_to_target().dot(global_basis.z) <= 0.0:
+		return false
+	_roll_due = false
+	_steps.clear()
+	reaction = &""
+	_step_len = 0.0
+	getting_up = false
+	if crit_lock:
+		_crit_end()
+	if not start_attack(ai_data.wake_action):
+		return false
+	wake_rolls += 1
+	ai.on_wake_roll()
+	return true
+
+
+func rising() -> bool:
+	return ai_data.wake_guard > 0.0 and active and getting_up and _step_t >= ai_data.wake_guard_from
+
+
+## It turns to face the player while it gets up (from wake_turn_from s, at
+## wake_turn deg/s), pivoting on the pelvis so the body doesn't slide: floored
+## from behind, it comes up facing you (and its shield too).
+func _reacting(delta: float) -> void:
+	if not (getting_up and active and ai_data.wake_turn > 0.0 and _step_t >= ai_data.wake_turn_from \
+			and _target_ok()):
+		return
+	if _roll_due and (_step_t > ai_data.wake_roll_by or _wake_roll()):
+		_roll_due = false
+		return
+	var dd := _flat_to_target()
+	if dd.length() < 0.05:
+		return
+	var step := deg_to_rad(ai_data.wake_turn) * delta
+	var turn := clampf(angle_difference(rotation.y, atan2(dd.x, dd.z)), -step, step)
+	if absf(turn) < 0.0001:
+		return
+	var sk := model.skeleton
+	var pelvis := sk.find_bone(&"pelvis")
+	var pivot := global_position
+	if pelvis >= 0:
+		pivot = sk.global_transform * sk.get_bone_global_pose(pelvis).origin
+		pivot.y = global_position.y
+	rotation.y += turn
+	loco.yaw = rotation.y
+	global_position = pivot + (global_position - pivot).rotated(Vector3.UP, turn)
+
+
+## True once after it was on the floor: the brain's first choice on its feet.
+func take_wake() -> bool:
+	var w := _woke
+	_woke = false
+	return w
+
+
 # --- defense -------------------------------------------------------------------------
 
 func set_guard(on: bool) -> void:
-	guarding = on and not is_attacking() and reaction == &"" and not is_dead()
+	guarding = on and (not is_attacking() or winding_up_guarded()) and (reaction == &"" or rising()) \
+			and not is_dead()
+
+
+## Mid-swing behind the shield (ai_data.guard_windup): until the hitbox opens.
+func winding_up_guarded() -> bool:
+	var a := runner.action
+	return ai_data.guard_windup and runner.is_running() and a != null and not a.strike_shield \
+			and a.hitbox_end > a.hitbox_start and to_hit(a) > 0.0
 
 
 func take_hit(ev: HitEvent) -> void:
@@ -428,7 +550,10 @@ func take_hit(ev: HitEvent) -> void:
 ## Past the parry: the guard, else the body.
 func _receive(ev: HitEvent) -> void:
 	if guarding and _in_guard_arc(ev.direction):
-		_block(ev)
+		if ev.action != null and ev.action.strike_shield and GuardData.held(model, weapon_stance).stops_bash:
+			_bounce(ev)
+		else:
+			_block(ev)
 		return
 	var r0 := reaction
 	super.take_hit(ev)
@@ -445,7 +570,8 @@ func _parries(ev: HitEvent) -> bool:
 	if not light:
 		_lights.clear()
 		return false
-	if guarding and _in_guard_arc(ev.direction) and ev.attacker != null and ev.attacker.has_method(&"parried") \
+	if guarding and not is_attacking() and _in_guard_arc(ev.direction) and ev.attacker != null \
+			and ev.attacker.has_method(&"parried") \
 			and HollowRules.parry(_lights, clock, ai_data, ai.rng.randf()):
 		return true
 	_lights.append(clock)
@@ -459,11 +585,33 @@ func _parry(ev: HitEvent) -> void:
 	_lights.clear()
 	parries_done += 1
 	ev.result = HitEvent.Result.DEFLECTED
+	ev.reaction = "parried"
 	_mark_guard(ev)
 	jolt.kick(ev.direction, jolt_light * 0.5)
 	ai._log("PARRY (%s)" % (ev.action.id if ev.action != null else &"?"))
 	ev.attacker.call(&"parried", self)
 	ai.on_parry()
+	_update_label()
+	hit_taken.emit(ev)
+
+
+## A shield bash into a shield that stops it (GuardData.stops_bash): it
+## bounces off at no cost, the basher is thrown back (`bounced`) and, out of
+## a swing, it answers with its guard counter.
+func _bounce(ev: HitEvent) -> void:
+	bounces += 1
+	ev.result = HitEvent.Result.DEFLECTED
+	ev.reaction = "bash bounced" + (" mid-swing" if is_attacking() else "")
+	_mark_guard(ev)
+	jolt.kick(ev.direction, jolt_light * 0.5)
+	ai._log("BASH BOUNCED (%s)" % ev.action.id)
+	if ev.attacker != null:
+		var hook := &"bounced" if ev.attacker.has_method(&"bounced") else &"deflected"
+		if ev.attacker.has_method(hook):
+			ev.attacker.call(hook, self)
+	if active and hp > 0.0 and not is_attacking() and ai_data.counter_action != &"" and ai.on_counter():
+		counters += 1
+		_blocked.clear()
 	_update_label()
 	hit_taken.emit(ev)
 
@@ -487,6 +635,7 @@ func _block(ev: HitEvent) -> void:
 		if ev.stance > 0.0 and stance - ev.stance <= 0.0:
 			guarding = false
 			_receive(ev)
+			ev.reaction = "guard broken through: " + ev.reaction
 			return
 		_take_stance(ev.stance)
 	# Stance damage counts when it's the bigger number (the shield bash: 15
@@ -500,10 +649,13 @@ func _block(ev: HitEvent) -> void:
 	hits += 1
 	if guard_stamina > 0.0 or hp <= 0.0:
 		ev.result = HitEvent.Result.BLOCKED
+		ev.reaction = "blocked%s (guard %.0f)" % [" mid-swing" if is_attacking() else "", guard_stamina]
 		blocks += 1
 		jolt.kick(ev.direction, jolt_light * 0.5)
+		_counter()
 	else:
 		ev.result = HitEvent.Result.GUARD_BREAK
+		ev.reaction = "guard broken %.1f s" % guard_break_time
 		guard_breaks += 1
 		guarding = false
 		guard_stamina = guard_max
@@ -514,6 +666,24 @@ func _block(ev: HitEvent) -> void:
 		ai.on_hit()
 	_update_label()
 	hit_taken.emit(ev)
+
+
+## A hit was blocked: answers a quick run of them (HollowRules.guard_counter).
+func _counter() -> void:
+	if ai_data.counter_hits <= 0 or not active or hp <= 0.0 or is_attacking():
+		return
+	if HollowRules.guard_counter(_blocked, clock, ai_data, ai.rng.randf()) and ai.on_counter():
+		counters += 1
+		_blocked.clear()
+		return
+	_blocked.append(clock)
+	if _blocked.size() > 8:
+		_blocked.pop_front()
+
+
+## Its last block is recent enough that another hit could bring the counter.
+func blocked_lately() -> bool:
+	return ai_data.counter_hits > 0 and not _blocked.is_empty() and clock - _blocked[-1] <= ai_data.counter_gap
 
 
 func _in_guard_arc(dir: Vector3) -> bool:
@@ -600,6 +770,11 @@ func at_home() -> void:
 	_refill()
 	poise.reset()
 	guard_stamina = guard_max
+	_lights.clear()
+	_blocked.clear()
+	_woke = false
+	_roll_due = false
+	getting_up = false
 
 
 ## Line of sight (eye to chest) to a node, through level geometry only.

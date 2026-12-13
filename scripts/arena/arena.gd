@@ -21,6 +21,9 @@ extends Node3D
 @onready var dummy3: TrainingDummy = $Dummy3
 @onready var hollow: Hollow = $Hollow
 @onready var knight: Hollow = $Knight
+@onready var paladin: Hollow = $Paladin
+## The enemies with a brain.
+@onready var enemies: Array[Hollow] = [hollow, knight, paladin]
 ## F8 cycles the player through these loadouts.
 const GEAR: Array[StringName] = [&"player", &"paladin", &"bare"]
 
@@ -51,10 +54,10 @@ func _ready() -> void:
 	# character's own (trail, whoosh, footsteps, falls).
 	add_child(Sfx.new())
 	add_child(Vfx.new())
-	for a in [player, dummy, dummy2, dummy3, hollow, knight]:
+	for a in [player, dummy, dummy2, dummy3, hollow, knight, paladin]:
 		ActorFx.attach(a)
 	# Foot IK and head look-at (Phase 12): the player and the enemies.
-	for a in [player, hollow, knight]:
+	for a in [player, hollow, knight, paladin]:
 		BodyIK.attach(a)
 	feedback = HitFeedback.new()
 	feedback.rig = rig
@@ -70,14 +73,14 @@ func _ready() -> void:
 	# The hollow (Phase 10) fights on the navmesh baked from the level. Scripted
 	# runs take it out of the scene until their hollow section.
 	_bake_navmesh()
-	# The knight (Phase 16) likewise, until its own section.
-	for e: Hollow in [hollow, knight]:
+	# The knight (Phase 16) and the paladin (MEL-wzrk) likewise.
+	for e in enemies:
 		e.set_target(player)
 		e.hit_landed.connect(feedback.play)
 		if scripted:
 			e.active = false
 			remove_child(e)
-	overlay.enemies = [hollow, knight]
+	overlay.enemies = enemies
 	hud = Hud.new()
 	hud.player = player
 	hud.dummy = dummy
@@ -86,16 +89,16 @@ func _ready() -> void:
 	ids.sort()
 	panel.resources = [player.tuning, player.crit, player.armor_tuning, rig.tuning, feedback.tuning, Vfx.main.tuning,
 		(player.get_node(^"IK") as BodyIK).tuning, Sfx.main.library, hollow.ai_data, knight.ai_data,
-		hollow.body_tuning]
+		paladin.ai_data, hollow.body_tuning, paladin.body_tuning]
 	for e in Sfx.main.library.events:
 		panel.resources.append(e)
 	if Sfx.main.overrides != null:
 		panel.resources.append(Sfx.main.overrides)
 		for e in Sfx.main.overrides.events:
 			panel.resources.append(e)
-	for act in hollow.ai_data.acts + knight.ai_data.acts:
+	for act in hollow.ai_data.acts + knight.ai_data.acts + paladin.ai_data.acts:
 		panel.resources.append(act)
-	for id in ["sword_shield", "sword"]:
+	for id in ["sword_shield", "sword_tower_shield", "sword"]:
 		panel.resources.append(StanceData.load_id(id))
 	for id in ids:
 		panel.resources.append(player.actions[id])
@@ -106,7 +109,9 @@ func _ready() -> void:
 	add_child(panel)
 	add_child(TimeControls.new())
 	panel.opened_changed.connect(_on_panel_opened)
-	if "--smoke" in OS.get_cmdline_user_args():
+	if "--only=gear" in OS.get_cmdline_user_args():
+		_smoke_gear_run()
+	elif "--smoke" in OS.get_cmdline_user_args():
 		_smoke()
 	elif "--hitgrid" in OS.get_cmdline_user_args():
 		_hitgrid()
@@ -150,7 +155,7 @@ func _next_gear() -> bool:
 
 func _nearest_enemy() -> Hollow:
 	var best: Hollow = null
-	for e: Hollow in [hollow, knight]:
+	for e in enemies:
 		if e.is_inside_tree() and (best == null or _flat_dist(e) < _flat_dist(best)):
 			best = e
 	return best
@@ -185,15 +190,36 @@ func _bake_navmesh() -> void:
 var _worn: Array[ArmorData] = []
 
 
-func _smoke() -> void:
-	var t := player.tuning
-	var fails := PackedStringArray()
-	# Every check but _smoke_armor measures the rules without armor: a bare
-	# body at a medium load, whose tier scales are all 1.
+## Every check but the armor and gear ones measures the rules without armor:
+## a bare body at a medium load, whose tier scales are all 1.
+func _wear_ballast() -> void:
 	_worn = player.loadout.armor.duplicate()
 	var ballast := ArmorData.new()
 	ballast.weight = player.armor_tuning.equip_load_max * player.armor_tuning.light_below
 	player.set_armor([ballast])
+
+
+## `--smoke --only=gear`: the gear sets and the paladin (MEL-wzrk), in a run of
+## their own: the full one is close to the test script's time limit.
+func _smoke_gear_run() -> void:
+	var fails := PackedStringArray()
+	_wear_ballast()
+	await _wait(0.5)
+	var gear := await _smoke_gear(fails)
+	var pal := await _smoke_paladin(fails)
+	var ups := await _smoke_getups(fails)
+	if fails.is_empty():
+		print("SMOKE_OK arena gear: %s %s %s" % [gear, pal, ups])
+	else:
+		print("SMOKE_FAIL arena gear: " + "; ".join(fails))
+	await _quiet()
+	get_tree().quit(0 if fails.is_empty() else 1)
+
+
+func _smoke() -> void:
+	var t := player.tuning
+	var fails := PackedStringArray()
+	_wear_ballast()
 	await _wait(0.5)
 	if not player.is_on_floor():
 		fails.append("not on floor after spawn (y=%.2f)" % player.global_position.y)
@@ -1037,6 +1063,10 @@ func _climb(from: Vector3, seconds: float, tag: String) -> float:
 ## Silences the sound pool and lets the audio server drop its playbacks
 ## before a scripted run quits.
 func _quiet() -> void:
+	# An enemy this run left out of the scene would leak: back in to be freed.
+	for e in enemies:
+		if not e.is_inside_tree():
+			add_child(e)
 	if Sfx.main != null:
 		Sfx.main.silence()
 	for i in 3:
@@ -1850,12 +1880,6 @@ func _smoke_knight(fails: PackedStringArray) -> String:
 	knight.active = true
 	knight.ai.rng.seed = 11
 	var home := knight.home
-	# Each enemy can be fought alone: one at the end of its leash is still out
-	# of the other's sight from home.
-	var apart := home.origin.distance_to(hollow.home.origin)
-	var reach := maxf(d.leash_fight + hollow.ai_data.sight_range, hollow.ai_data.leash_fight + d.sight_range)
-	if apart <= reach:
-		fails.append("hollow and knight homes %.1f m apart (want > %.1f)" % [apart, reach])
 	var G := HollowAI.Goal
 	var saved := [d.parry_chance, d.guard_chance, d.hold_min, d.hold_max]
 
@@ -1985,17 +2009,548 @@ func _smoke_knight(fails: PackedStringArray) -> String:
 	return " ".join(out)
 
 
-## The knight at home (idle, full HP); the player at `at` facing it.
-## `battle`: it starts fighting at once.
 func _knight_reset(at: Vector3, battle := false) -> void:
-	knight._respawn_home()
-	knight.active = true
+	await _enemy_reset(knight, at, battle)
+
+
+## `e` at home (idle, full HP); the player at `at` facing it. `battle`: it
+## starts fighting at once.
+func _enemy_reset(e: Hollow, at: Vector3, battle := false) -> void:
+	e.active = false  # it would start on the player while they are put in place
+	e._respawn_home()
 	player.hp = player.tuning.hp_max
-	var to := knight.home.origin - at
+	var to := e.home.origin - at
 	await _defense_setup(at, atan2(to.x, to.z), [])
-	knight._respawn_home()
+	e._respawn_home()
+	e.active = true
 	if battle:
-		knight.ai.on_hit()
+		e.ai.on_hit()
+
+
+# --- the paladin (MEL-wzrk) -----------------------------------------------------------
+
+## The paladin: the shield stays up while it walks in; a blocked heavy costs
+## stance, not HP; two quick blocked lights bring the counter (chance forced to
+## 1), late enough to roll; its bash breaks a held guard within two and
+## staggers through armor; sprinting round it gets behind; it dies to the
+## heavies its armor says.
+func _smoke_paladin(fails: PackedStringArray) -> String:
+	var out := PackedStringArray()
+	var d := paladin.ai_data
+	# Each enemy can be fought alone: one at the end of its leash is still out
+	# of the others' sight from home.
+	for i in enemies.size():
+		for j in range(i + 1, enemies.size()):
+			var a := enemies[i]
+			var b := enemies[j]
+			var apart := a.home.origin.distance_to(b.home.origin)
+			var reach := maxf(a.ai_data.leash_fight + b.ai_data.sight_range,
+				b.ai_data.leash_fight + a.ai_data.sight_range)
+			if apart <= reach:
+				fails.append("%s and %s homes %.1f m apart (want > %.1f)" % [a.name, b.name, apart, reach])
+	add_child(paladin)
+	paladin.ai.rng.seed = 11
+	var home := paladin.home
+	var dt := 1.0 / Engine.physics_ticks_per_second
+	var G := HollowAI.Goal
+	var saved := [d.counter_chance, d.guard_chance, d.hold_min, d.hold_max]
+
+	# 1. It walks in from 9 m behind the shield.
+	await _enemy_reset(paladin, home * Vector3(0, 0, 9.0), true)
+	var ticks := 0
+	var up := 0
+	var t := 0.0
+	while t < 3.5:
+		paladin.ai.goals = [{"kind": G.APPROACH, "life": 1.0}] as Array[Dictionary]
+		await get_tree().physics_frame
+		t += dt
+		if t > 0.4:
+			ticks += 1
+			up += 1 if paladin.guarding else 0
+	var walked := paladin.global_position.distance_to(home.origin)
+	await _shot("19a_paladin_walks_in")
+	if up < ticks or walked < 3.5 * paladin.body_tuning.walk_speed * 0.8:
+		fails.append("paladin walk-in: guard up %d of %d ticks, %.1f m" % [up, ticks, walked])
+	out.append("paladin_walk_in=%.1fm" % walked)
+
+	# A steady target: it guards in place.
+	d.guard_chance = 1.0
+	d.hold_min = 0.5
+	d.hold_max = 2.5
+	d.counter_chance = 0.0
+
+	# 2. A blocked heavy costs stance and no HP.
+	await _paladin_guards(1.6)
+	var heavy := player.action(&"heavy_a")
+	var b0 := paladin.blocks
+	_press(&"heavy")
+	await _until(func() -> bool: return paladin.blocks > b0 or paladin.hits > 0, 2.5)
+	var lost := paladin.stance_max - paladin.stance
+	if paladin.blocks != b0 + 1 or absf(lost - heavy.stance_damage) > 0.5 or paladin.hp < paladin.max_hp:
+		fails.append("paladin block: blocks %d, stance lost %.1f (want %.0f), hp %.0f / %.0f" % [
+			paladin.blocks - b0, lost, heavy.stance_damage, paladin.hp, paladin.max_hp])
+
+	# 3. Two quick lights into the shield: the counter. Standing there it lands;
+	# a roll once the second light lets go dodges it.
+	d.counter_chance = 1.0
+	var counter: ActionData = paladin.model.right_weapon.applied(paladin.actions[&"paladin_counter"])
+	for roll: bool in [false, true]:
+		await _paladin_guards(1.6)
+		b0 = paladin.blocks
+		var c0 := paladin.counters
+		_press(&"light")
+		await _wait(0.45)
+		_press(&"light")
+		var came := await _until(func() -> bool: return paladin.counters > c0, 1.5)
+		var blocked := paladin.blocks - b0
+		t = 0.0
+		var rolled := false
+		while t < 2.0 and came and not paladin.runner.is_open(ActionData.Win.HITBOX):
+			if roll and not rolled and t > counter.hitbox_start - 0.15:
+				rolled = true
+				_tap(Vector2(1, 0))
+			await get_tree().physics_frame
+			t += dt
+		await _shot("19b_paladin_counter%s" % ("_rolled" if roll else ""))
+		await _until(func() -> bool: return not paladin.is_attacking(), 2.0)
+		var took := player.tuning.hp_max - player.hp
+		var want := 0.0 if roll else counter.damage
+		if not came or blocked != 2 or t < 0.55 or absf(took - want) > 0.5:
+			fails.append("paladin counter (%s): came %s after %d blocks, hits %.2f s later, took %.1f (want %.1f)" % [
+				"rolled" if roll else "stood", came, blocked, t, took, want])
+		out.append("paladin_counter%s=%.0f@%.2fs" % ["_rolled" if roll else "", took, t])
+		player._set_lock(null)
+		await _until(func() -> bool: return player.state == Player.State.LOCO, 4.0)
+	d.counter_chance = saved[0]
+	d.guard_chance = saved[1]
+	d.hold_min = saved[2]
+	d.hold_max = saved[3]
+
+	# 4. Its bash into a held guard: the first is held, the second breaks it
+	# and a riposte follows.
+	await _enemy_reset(paladin, home * Vector3(0, 0, 1.4), true)
+	player._set_lock(paladin)
+	player.input_override = {"move": Vector2.ZERO, "guard": true}
+	var bash: ActionData = paladin.actions[&"paladin_bash"]
+	var results := PackedStringArray()
+	var left := PackedStringArray()
+	var on_hit := func(ev: HitEvent) -> void:
+		results.append(HitEvent.Result.keys()[ev.result])
+		left.append("%.0f" % player.stamina.value)
+	player.hit_taken.connect(on_hit)
+	var crits := player.crits_taken
+	t = 0.0
+	while t < 8.0 and not "GUARD_BREAK" in results:
+		paladin.ai.forced = &"bash"
+		await get_tree().physics_frame
+		t += dt
+		if paladin.is_attacking() and paladin.runner.action == bash and paladin.runner.t > 0.04 \
+				and paladin.runner.t < 0.05 and results.is_empty():
+			await _shot("19c_paladin_bash_windup")
+	await _shot("19d_paladin_bash_break")
+	player.input_override = {"move": Vector2.ZERO}
+	var riposted := await _until(func() -> bool: return player.crits_taken > crits, 2.5)
+	player.hit_taken.disconnect(on_hit)
+	player._set_lock(null)
+	if Array(results.slice(0, 2)) != ["BLOCKED", "GUARD_BREAK"] or not riposted:
+		fails.append("paladin bash into a guard: %s (stamina %s), riposted %s" % [results, left, riposted])
+	out.append("paladin_bash=%s stamina=%s" % ["+".join(results.slice(0, 2)), "/".join(left.slice(0, 2))])
+
+	# 5. Unguarded, in armor: it staggers through the poise.
+	await _until(func() -> bool: return player.state == Player.State.LOCO, 5.0)
+	player.set_armor(_worn)
+	await _enemy_reset(paladin, home * Vector3(0, 0, 1.4), true)
+	paladin.active = false
+	paladin.start_attack(bash.id)
+	t = 0.0
+	while t < 2.0 and player.hp == player.tuning.hp_max and paladin.is_attacking():
+		await get_tree().physics_frame
+		t += dt
+	var hurt := player.tuning.hp_max - player.hp
+	var want := bash.damage * (1.0 - player.armor_stats.absorb)
+	if absf(hurt - want) > 0.1 or not player.is_action(&"flinch") or t < 0.4:
+		fails.append("paladin bash in armor: took %.1f (want %.1f), flinch %s, after %.2f s" % [
+			hurt, want, player.is_action(&"flinch"), t])
+	out.append("paladin_bash_lands=%.2fs" % t)
+	_wear_ballast()
+
+	# 6. Sprinting round it gets to its side (then the back-check cuts);
+	# circling it locked on doesn't.
+	var bc0 := paladin.ai.back_checks
+	var sprint := await _paladin_circle(true)
+	var circled := paladin.ai.back_checks - bc0
+	var locked := await _paladin_circle(false)
+	if sprint < 90.0 or locked > 90.0:
+		fails.append("paladin turn: %.0f° off its front sprinting round it (want > 90), %.0f° locked on (want < 90)" % [
+			sprint, locked])
+	# ... and circling it brings the back-check.
+	if circled < 1:
+		fails.append("paladin: sprinting round it for 3 s brought no back-check")
+	out.append("paladin_flank=%.0f°/%.0f° back_checks=%d" % [sprint, locked, circled])
+
+	# 6b. Staying behind it brings the back-check: it turns and cuts; a roll
+	# timed on the cut gets through.
+	for roll: bool in [false, true]:
+		await _enemy_reset(paladin, home * Vector3(0.15, 0, -1.3), true)
+		paladin.ai.goals = [{"kind": HollowAI.Goal.GUARD, "life": 0.2}]
+		var checks := paladin.ai.back_checks
+		var waited := 0.0
+		while paladin.ai.back_checks == checks and waited < 2.0:
+			await get_tree().physics_frame
+			waited += 1.0 / Engine.physics_ticks_per_second
+		var act := paladin.runner.action
+		if paladin.ai.back_checks == checks or act == null or act.id != d.flank_left:
+			fails.append("paladin back-check: none after %.1f s behind its left (%s)" % [waited,
+				act.id if act != null else &"-"])
+			break
+		if roll:
+			# Just before the cut (its roll catch holds a swing rolled early).
+			await _until(func() -> bool: return paladin.runner.t >= act.hitbox_start - 0.15, 1.0)
+			var away := _flat(player.global_position - paladin.global_position).normalized()
+			var stick := away.rotated(Vector3.UP, -rig.yaw)
+			_tap(Vector2(stick.x, stick.z))
+		else:
+			await _until(func() -> bool: return paladin.runner.t >= act.hitbox_start, 1.0)
+			var to := _flat(player.global_position - paladin.global_position)
+			var off := rad_to_deg(paladin.global_basis.z.angle_to(to))
+			if off > 30.0:
+				fails.append("paladin back-check: %.0f° off the player at its hit (want 30)" % off)
+		await _until(func() -> bool: return not paladin.is_attacking(), 2.0)
+		var taken := player.tuning.hp_max - player.hp
+		if (taken > 0.0) == roll:
+			fails.append("paladin back-check%s: took %.0f" % [" rolled" if roll else "", taken])
+		out.append("paladin_back_check%s=%.1fs/%.0f" % ["_rolled" if roll else "", waited, taken])
+		paladin.active = false
+	player.input_override = {"move": Vector2.ZERO}
+
+	# 6c. Strafing round it close, locked on, never attacking (a playtest's
+	# loop: it swung straight past, then stood in its recovery while the
+	# player walked to its back). Without its aim (lead, track_mult,
+	# recover_turn) and with it: aimed, its swings land and the back is rare.
+	var aim_saved := [d.lead, d.track_mult, d.recover_turn]
+	d.lead = 0.0
+	d.track_mult = 1.0
+	d.recover_turn = 0.0
+	var plain := await _paladin_strafe(1.3, 10.0)
+	d.lead = aim_saved[0]
+	d.track_mult = aim_saved[1]
+	d.recover_turn = aim_saved[2]
+	var aimed := await _paladin_strafe(1.3, 10.0)
+	if aimed.hits < 2 or aimed.err > 25.0 or aimed.backs > 1 or aimed.backs >= maxi(plain.backs, 1):
+		fails.append("paladin strafed round: %s (without its aim: %s), want >= 2 hits, err <= 25°, <= 1 back" % [
+			aimed, plain])
+	out.append("paladin_strafed=%d/%d hits err=%.0f° backs=%d (no aim: %d/%d err=%.0f° backs=%d)" % [
+		aimed.hits, aimed.swings, aimed.err, aimed.backs, plain.hits, plain.swings, plain.err, plain.backs])
+
+	# 6d. The shield bash against it (a playtest's loop: a bash cancelled its
+	# swings, a heavy followed in the stagger). Its shield stays up through a
+	# wind-up and a bash bounces off it, the player thrown back; into its idle
+	# guard, the bounce brings its counter. From the side the bash lands, but
+	# its plate cuts the stagger: none in hyperarmor, half before.
+	var pbash := player.action(&"shield_bash")
+	var overhead: ActionData = paladin.actions[&"hollow_heavy"]
+	for guarded: bool in [false, true]:
+		if guarded:
+			await _paladin_guards(1.4)
+		else:
+			await _enemy_reset(paladin, home * Vector3(0, 0, 1.4), true)
+			player._set_lock(paladin)
+			var waited := 0.0
+			while not paladin.is_attacking() and waited < 2.0:
+				paladin.ai.forced = &"overhead"
+				await get_tree().physics_frame
+				waited += dt
+		var bo0 := paladin.bounces
+		var pb0 := player.bounced_count
+		var co0 := paladin.counters
+		var swing := paladin.runner.action
+		await _press(&"skill")
+		await _until(func() -> bool: return paladin.bounces > bo0 or paladin.hits > 0, 1.0)
+		await _shot("19f_paladin_bash_bounced%s" % ("_guard" if guarded else "_windup"))
+		var still := paladin.is_attacking() and paladin.runner.action == swing
+		if paladin.bounces != bo0 + 1 or player.bounced_count != pb0 + 1 or not player.is_action(&"parried") \
+				or (not guarded and not still) or (guarded and paladin.counters != co0 + 1):
+			fails.append("paladin bash bounce (%s): bounces %d, player bounced %d (%s), swing goes on %s, counters %d" % [
+				"guard" if guarded else "wind-up", paladin.bounces - bo0, player.bounced_count - pb0,
+				player.runner.action.id if player.runner.action != null else &"-", still, paladin.counters - co0])
+		out.append("paladin_bounce_%s=%s" % ["guard" if guarded else "windup",
+			"counter" if paladin.counters > co0 else ("swing on" if still else "-")])
+		player._set_lock(null)
+		await _until(func() -> bool: return not paladin.is_attacking(), 3.0)
+		await _until(func() -> bool: return player.state == Player.State.LOCO, 4.0)
+	var staggered := PackedStringArray()
+	for at: float in [0.45, 0.1]:  # in hyperarmor (0.3+), then before it
+		await _enemy_reset(paladin, home * Vector3(0, 0, 1.4), false)
+		paladin.active = false
+		paladin.start_attack(overhead.id)
+		await _until(func() -> bool: return paladin.runner.t >= at, 1.0)
+		var hyper := paladin.runner.is_open(ActionData.Win.HYPERARMOR)
+		var act := paladin.runner.action
+		var ev := HitEvent.from_attack(player, pbash, player.model.left_weapon)
+		ev.victim = paladin
+		ev.position = paladin.global_position + Vector3.UP
+		ev.direction = paladin.global_basis.x  # from its side, past the shield
+		paladin.take_hit(ev)
+		var held := 0.0
+		while paladin.reaction == paladin.heavy_stagger and held < 2.0:
+			await get_tree().physics_frame
+			held += dt
+		var want_s := ArmorRules.stagger(pbash.stagger, paladin.gear.stats.poise, hyper, paladin.gear.tuning)
+		staggered.append("%.2f" % held)
+		if absf(held - want_s) > 0.1 or hyper != (at > 0.3) or (want_s == 0.0 and paladin.runner.action != act):
+			fails.append("paladin side bash at %.2f s: staggered %.2f s (want %.2f), swing %s" % [at, held, want_s,
+				paladin.runner.action.id if paladin.runner.action != null else &"stopped"])
+	if staggered[1] == "0.00":
+		fails.append("paladin side bash before its hyperarmor didn't stagger it")
+	out.append("paladin_side_bash=%ss" % "/".join(staggered))
+
+	# 7. Heavies in the back until it falls: as many as its HP and armor say.
+	await _enemy_reset(paladin, home * Vector3(0, 0, -2.0), false)
+	paladin.active = false
+	var n := 0
+	while not paladin.is_dead() and n < 30:
+		var ev := HitEvent.from_attack(player, heavy, player.model.right_weapon)
+		ev.victim = paladin
+		ev.position = paladin.global_position + Vector3.UP
+		ev.direction = paladin.global_basis.z
+		paladin.take_hit(ev)
+		n += 1
+		await get_tree().physics_frame
+	var want_n := ceili(paladin.max_hp / (heavy.damage * (1.0 - paladin.gear.stats.absorb)))
+	if n != want_n or want_n != 12:
+		fails.append("paladin died to %d heavies (its armor says %d, want 12)" % [n, want_n])
+	out.append("paladin_heavies=%d" % n)
+	paladin._respawn_home()
+	player.input_override = {"move": Vector2.ZERO}
+	return " ".join(out)
+
+
+# --- getting up (MEL-wzrk) ------------------------------------------------------------
+
+## A charged heavy can't be repeated on an enemy's get-up, with no immunity
+## behind it: hit early in the get-up or from behind it falls again; the knight
+## and the paladin block one once the shield is up (and pay stance); the hollow
+## rolls out of reach and can be hit in the roll. Floored from behind, each
+## turns to face the player as it gets up. Then the player's own charged
+## heavies, at the timing that looped the old get-up, from in front and behind.
+func _smoke_getups(fails: PackedStringArray) -> String:
+	var out := PackedStringArray()
+	var charged := player.action(&"heavy_charged")
+	for e: Hollow in [hollow, knight, paladin]:
+		if e.get_parent() == null:
+			add_child(e)
+		for x in enemies:
+			x.active = false
+		AttackTokens.reset()
+		var d := e.ai_data
+		var id := String(e.name).to_lower()
+		var front := e.home * Vector3(0, 0, 1.3)
+		var saved := d.wake_roll
+
+		# 1. A hit on the get-up, from each side, early and late.
+		d.wake_roll = 0.0
+		for c: Array in [["early", 0.1, 1.0], ["late", 0.6, 1.0], ["behind", 0.6, -1.0]]:
+			await _enemy_reset(e, front, true)
+			_floor(e, charged, 1.0)
+			await _until(func() -> bool: return e.reaction == e.knockdown_getup and e._step_t >= c[1], 4.0)
+			var hp := e.hp
+			var stance := e.stance
+			_floor(e, charged, c[2])
+			var blocks: bool = d.wake_guard > 0.0 and c[0] == "late"
+			var fell := e.reaction == e.knockdown
+			if fell == blocks or (blocks and (e.hp < hp or stance - e.stance < charged.stance_damage - 0.5)) \
+					or (not blocks and e.hp >= hp):
+				fails.append("%s get-up hit %s: fell %s, hp -%.0f, stance -%.0f (want %s)" % [id, c[0], fell,
+					hp - e.hp, stance - e.stance, "a block" if blocks else "a fall"])
+
+		# 2. The hollow's roll: out of reach, and a hit in it lands.
+		if saved > 0.0:
+			d.wake_roll = 1.0
+			for hit: bool in [false, true]:
+				await _enemy_reset(e, front, true)
+				_floor(e, charged, 1.0)
+				var rolls := e.wake_rolls
+				await _until(func() -> bool: return e.wake_rolls > rolls, 4.0)
+				var from := e.global_position
+				if hit:
+					await _wait(0.3)
+					var hp := e.hp
+					_floor(e, charged, 1.0)
+					if e.hp >= hp or e.reaction == &"" or e.is_attacking():
+						fails.append("%s roll: a hit in it did %.0f, %s" % [id, hp - e.hp, e.debug_state()])
+				else:
+					await _until(func() -> bool: return not e.is_attacking(), 2.0)
+					var away := (e.global_position - from).dot(-e.home.basis.z)
+					if away < 1.8:
+						fails.append("%s roll: %.1f m away (want 1.8)" % [id, away])
+					out.append("%s_roll=%.1fm" % [id, away])
+			# After a riposte too: it lets go of the critical and rolls.
+			await _enemy_reset(e, front, true)
+			var r0 := e.wake_rolls
+			e.crit_start(CritRules.Kind.RIPOSTE, player)
+			var ev := HitEvent.from_attack(player, player.action(&"riposte"), player.model.right_weapon)
+			ev.victim = e
+			ev.direction = -e.global_basis.z
+			e.crit_hit(ev)
+			await _until(func() -> bool: return e.wake_rolls > r0, 4.0)
+			if e.wake_rolls == r0 or e.crit_lock:
+				fails.append("%s after a riposte: rolled %s, crit-locked %s" % [id, e.wake_rolls > r0, e.crit_lock])
+		d.wake_roll = saved
+
+		# 3. Floored from behind: it turns while it gets up and stands facing
+		# the player; the knight and the paladin block a hit late in it.
+		var back := e.home * Vector3(0, 0, -1.3)
+		d.wake_roll = 0.0
+		for late: bool in [false, true]:
+			await _enemy_reset(e, back, true)
+			_floor(e, charged, -1.0)
+			await _until(func() -> bool: return e.getting_up and e._step_t >= 0.95, 4.0)
+			if late:
+				var hp := e.hp
+				_floor_at(e, charged, _flat(e.global_position - player.global_position).normalized())
+				var fell := e.reaction == e.knockdown
+				if d.wake_guard > 0.0 and (fell or e.hp < hp):
+					fails.append("%s floored from behind: a hit late in the get-up went through (fell %s, hp -%.0f)"
+						% [id, fell, hp - e.hp])
+				continue
+			await _until(func() -> bool: return not e.getting_up, 2.0)
+			var to := _flat(player.global_position - e.global_position)
+			var off := rad_to_deg(absf(angle_difference(e.rotation.y, atan2(to.x, to.z))))
+			if off > 20.0:
+				fails.append("%s floored from behind: stood %.0f° off the player (want 20)" % [id, off])
+			out.append("%s_turned=%.0f°" % [id, 180.0 - off])
+		d.wake_roll = saved
+
+		# 4. The loop: after each fall, the next charged heavy at one timing,
+		# from in front and from behind.
+		var falls := 6
+		for side: float in [1.0, -1.0]:
+			var again := 0
+			e.wake_rng.seed = 5
+			for i in falls:
+				await _enemy_reset(e, front if side > 0.0 else back, true)
+				player._set_lock(e)
+				player.stamina.value = player.stamina.max_value
+				var k0 := e.knockdowns
+				_floor(e, charged, side)
+				await _wait(1.25)
+				player.input_override = {"move": Vector2.ZERO, "heavy": true}
+				await _wait(1.05)
+				player.input_override = {"move": Vector2.ZERO}
+				await _wait(0.8)
+				again += e.knockdowns - k0 - 1
+				player._set_lock(null)
+				await _until(func() -> bool: return player.state == Player.State.LOCO, 4.0)
+			var where := "" if side > 0.0 else " from behind"
+			if again > falls / 2:
+				fails.append("%s: %d of %d repeated charged heavies%s floored it again" % [id, again, falls, where])
+			out.append("%s_refloored%s=%d/%d" % [id, "" if side > 0.0 else "_behind", again, falls])
+		e.active = false
+		e._respawn_home()
+	player.input_override = {"move": Vector2.ZERO}
+	return " ".join(out)
+
+
+## A charged heavy lands on `e`, from in front (1) or behind it (-1).
+func _floor(e: Hollow, a: ActionData, side: float) -> void:
+	_floor_at(e, a, -e.global_basis.z * side)
+
+
+## A charged heavy lands on `e` going `dir` (attacker → victim).
+func _floor_at(e: Hollow, a: ActionData, dir: Vector3) -> void:
+	var ev := HitEvent.from_attack(player, a, player.model.right_weapon)
+	ev.victim = e
+	ev.position = e.global_position + Vector3.UP
+	ev.direction = dir
+	if e.reaction == &"":
+		e.guarding = false
+	e.take_hit(ev)
+
+
+## The paladin behind its shield `from` m from the player, who is locked on.
+func _paladin_guards(from: float) -> void:
+	await _enemy_reset(paladin, paladin.home * Vector3(0, 0, from), true)
+	paladin.ai.goals = [{"kind": HollowAI.Goal.GUARD, "life": 10.0}]
+	player._set_lock(paladin)
+	await _until(func() -> bool: return paladin.guard_weight > 0.9, 1.0)
+
+
+## The player circles the paladin (which strafes in place) for 3 s, sprinting
+## from 2.2 m or locked on from 2 m; returns the most it got off its front (deg).
+func _paladin_circle(sprint: bool) -> float:
+	var r := 2.2 if sprint else 2.0
+	await _enemy_reset(paladin, paladin.home * Vector3(0, 0, r), true)
+	if not sprint:
+		player._set_lock(paladin)
+	var most := 0.0
+	var t := 0.0
+	while t < 3.0:
+		paladin.ai.goals = [{"kind": HollowAI.Goal.GUARD, "life": 1.0}]
+		var to := _flat(player.global_position - paladin.global_position)
+		var tangent := to.normalized().cross(Vector3.UP)
+		var dir := (tangent - to.normalized() * (to.length() - r)).normalized()
+		var stick := dir.rotated(Vector3.UP, -rig.yaw)
+		player.input_override = {"move": Vector2(stick.x, stick.z), "roll": sprint}
+		await get_tree().physics_frame
+		t += 1.0 / Engine.physics_ticks_per_second
+		to = _flat(player.global_position - paladin.global_position)
+		most = maxf(most, rad_to_deg(paladin.global_basis.z.angle_to(to)))
+	if sprint:
+		await _shot("19e_paladin_flanked")
+	player._set_lock(null)
+	player.input_override = {"move": Vector2.ZERO}
+	return most
+
+
+## The player strafes round the paladin locked on, `r` m out, for `secs` s and
+## never attacks; the paladin fights as it likes. Returns {swings, hits (taken),
+## err: median degrees between its front and the player at each swing's hitbox,
+## backs: times the player got into backstab position}. HP is topped up.
+func _paladin_strafe(r: float, secs: float) -> Dictionary:
+	await _enemy_reset(paladin, paladin.home * Vector3(0, 0, r), true)
+	player._set_lock(paladin)
+	var swings0: int = paladin.ai.swings
+	var hits := 0
+	var backs := 0
+	var was_back := false
+	var errs: Array[float] = []
+	var cur: ActionData = null
+	var done := false
+	var last_t := 0.0
+	var t := 0.0
+	while t < secs:
+		var to := _flat(player.global_position - paladin.global_position)
+		var tangent := to.normalized().cross(Vector3.UP)
+		var dir := (tangent - to.normalized() * (to.length() - r)).normalized()
+		var stick := dir.rotated(Vector3.UP, -rig.yaw)
+		player.input_override = {"move": Vector2(stick.x, stick.z)}
+		var hp := player.hp
+		await get_tree().physics_frame
+		t += 1.0 / Engine.physics_ticks_per_second
+		if player.hp < hp:
+			hits += 1
+			player.hp = player.tuning.hp_max
+		var a := paladin.runner.action if paladin.is_attacking() else null
+		if a != cur or (a != null and paladin.runner.t < last_t):
+			cur = a
+			done = false
+		if a != null:
+			last_t = paladin.runner.t
+		if cur != null and not done and cur.hitbox_end > cur.hitbox_start \
+				and paladin.runner.t >= cur.hitbox_start:
+			to = _flat(player.global_position - paladin.global_position)
+			errs.append(rad_to_deg(paladin.global_basis.z.angle_to(to)))
+			done = true
+		var back := player.crit_kind_for(paladin) == CritRules.Kind.BACKSTAB
+		if back and not was_back:
+			backs += 1
+		was_back = back
+	player._set_lock(null)
+	player.input_override = {"move": Vector2.ZERO}
+	paladin.active = false
+	errs.sort()
+	return {"swings": paladin.ai.swings - swings0, "hits": hits,
+		"err": errs[errs.size() / 2] if not errs.is_empty() else 180.0, "backs": backs}
 
 
 # --- sound and effects (Phase 11) -------------------------------------------------
@@ -2680,9 +3235,8 @@ func _smoke_armor(fails: PackedStringArray) -> String:
 	if over.time <= 0.0:
 		fails.append("overloaded: a roll press did not backstep")
 	player.input_override = {"move": Vector2.ZERO}
-	var gear := await _smoke_gear(fails)
 	player.set_armor([])
-	return "armor absorb=%.2f flinch_at_hit=%d rolls=%s %s" % [s.absorb, hits, ",".join(rolls), gear]
+	return "armor absorb=%.2f flinch_at_hit=%d rolls=%s" % [s.absorb, hits, ",".join(rolls)]
 
 
 ## F8 (MEL-wzrk): the player in each gear set. In the paladin's it holds the

@@ -79,11 +79,57 @@ extends Resource
 ## turns first (after a get-up with you behind it, say).
 @export_range(5.0, 180.0, 5.0) var swing_face_angle := 30.0
 
+@export_group("Aim")
+## It aims its swings where the player will be at the hit: their velocity ×
+## the time left to the hitbox (at most lead_max s) × lead (0 = where they
+## are now). The swing also starts only once that spot is in front of it.
+@export_range(0.0, 1.5, 0.05) var lead := 0.0
+@export_range(0.0, 1.0, 0.05) var lead_max := 0.5
+## × every swing's track_speed (its wind-up's turn to follow the player).
+@export_range(0.25, 4.0, 0.05) var track_mult := 1.0
+## Late in a swing's recovery, from recover_turn_after s after its hitbox, it
+## turns to the player again at recover_turn deg/s (0 = not until the swing
+## ends): the punish window stays, a free walk round to its back doesn't.
+@export_range(0.0, 720.0, 10.0) var recover_turn := 0.0
+@export_range(0.0, 1.5, 0.05) var recover_turn_after := 0.35
+
 @export_group("After an attack")
 ## AdjustSpace: a backstep (this chance) or a short strafe.
 @export_range(0.0, 1.0, 0.05) var backstep_chance := 0.4
 @export_range(0.1, 3.0, 0.1) var adjust_min := 0.5
 @export_range(0.1, 3.0, 0.1) var adjust_max := 1.0
+
+@export_group("Getting up")
+## Seconds on the floor after a knockdown or a critical, drawn each time: a
+## charged heavy can't be timed on the get-up (down_max 0 = always the body's
+## own `down_time`).
+@export_range(0.0, 5.0, 0.05) var down_min := 0.3
+@export_range(0.0, 5.0, 0.05) var down_max := 1.5
+## It gets up behind its shield: guarding from wake_guard_from s into the
+## get-up until wake_guard s after it stands (0 = doesn't).
+@export_range(0.0, 3.0, 0.1) var wake_guard := 0.0
+@export_range(0.0, 1.5, 0.05) var wake_guard_from := 0.3
+## Chance to roll back out of reach (wake_action) instead of getting up in
+## place, when the player is on the side it faces (floored from behind: once
+## it has turned to them, if that is before wake_roll_by s into the get-up).
+@export_range(0.0, 1.0, 0.05) var wake_roll := 0.0
+@export var wake_action := &"hollow_wake_roll"
+@export_range(0.0, 1.0, 0.05) var wake_roll_by := 0.35
+## It turns to face the player while it gets up, from wake_turn_from s into
+## the get-up at wake_turn deg/s (0 = doesn't): floored from behind, it comes
+## up facing you, its shield too.
+@export_range(0.0, 720.0, 10.0) var wake_turn := 480.0
+@export_range(0.0, 1.5, 0.05) var wake_turn_from := 0.0
+
+@export_group("Flanked")
+## The back-check: after flank_time s with the player at least flank_angle
+## deg off its front and within flank_range m, it turns and swings,
+## flank_left when the player is on its left, else flank_right (0 = never).
+@export_range(0.0, 3.0, 0.05) var flank_time := 0.0
+@export_range(30.0, 180.0, 5.0) var flank_angle := 100.0
+@export_range(0.5, 5.0, 0.1) var flank_range := 2.5
+@export var flank_left := &""
+@export var flank_right := &""
 
 @export_group("Interrupts")
 @export_range(0.0, 15.0, 0.5) var heal_punish_range := 5.0
@@ -107,6 +153,10 @@ extends Resource
 ## guard_drop s before each first swing (a visible opening).
 @export var guard_moving := false
 @export_range(0.0, 2.0, 0.05) var guard_drop := 0.4
+## The shield stays up through each swing's wind-up, until its hitbox opens
+## (not a shield strike's): hits from the front are blocked mid-swing, so
+## nothing interrupts it from there (the paladin; guard_drop 0 with it).
+@export var guard_windup := false
 ## Parries the parry_hits-th light of a string whose hits land at most
 ## parry_gap s apart, parry_chance of the time, guarding and facing.
 ## 0 = never parries.
@@ -123,6 +173,14 @@ extends Resource
 @export_range(0.05, 1.0, 0.05) var roll_catch_speed := 0.25
 ## The swing's approach may stretch up to this × after a roll catch.
 @export_range(1.0, 3.0, 0.05) var roll_catch_stretch := 1.6
+
+@export_group("Guard counter (the paladin)")
+## After blocking counter_hits hits at most counter_gap s apart it answers
+## with counter_action, counter_chance of the time. 0 = never.
+@export_range(0, 10, 1) var counter_hits := 0
+@export_range(0.1, 3.0, 0.05) var counter_gap := 0.9
+@export_range(0.0, 1.0, 0.05) var counter_chance := 0.7
+@export var counter_action := &""
 
 @export_group("Acts")
 @export var acts: Array[HollowAct] = []

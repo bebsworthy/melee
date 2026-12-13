@@ -9,6 +9,7 @@ script = ExtResource("3_guard")
 absorb = 1.0
 stability = 0.62
 push = 1.35
+stops_bash = true
 parry = false
 window_scale = 1.0
 stamina_regen_scale = 0.7

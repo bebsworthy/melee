@@ -164,14 +164,19 @@ func test_combat_log_stats() -> void:
 		"took hollow_heavy from Hollow: BLOCKED 9 damage (hp 77)",
 		"took knight_riposte from Knight: CRIT 45 damage (hp 32)",
 		"parried by Knight",
+		"[  12.50] #4 light_b start  t=12.50s",
+		"[  12.73] #4 light_b HIT Paladin at t=0.23, contact (0, 1, 1)",
+		"[  12.73] #4 light_b → Paladin: BLOCKED 0 damage, 5 stance, blocked (hp 240, stance 105, idle)",
+		"[  13.10] took hollow_light from Paladin: HIT 10 damage (hp 22), flinch, during light_c",
 	]))
 	assert_dict(s.player["light_a"]).is_equal({"swings": 2, "hit": 1, "miss": 1, "cancelled": 0})
 	assert_int(s.player["heavy_a"].cancelled).is_equal(1)
+	assert_dict(s.player["light_b"]).is_equal({"swings": 1, "hit": 1, "miss": 0, "cancelled": 0})
 	var hl: Dictionary = s.enemy["hollow_light"]
 	assert_int(hl.swings).is_equal(2)
-	assert_int(hl.HIT).is_equal(1)
-	assert_int(CombatLogStats.taken(hl)).is_equal(1)
-	assert_float(hl.damage).is_equal_approx(14.0, 0.0001)
+	assert_int(hl.HIT).is_equal(2)
+	assert_int(CombatLogStats.taken(hl)).is_equal(2)
+	assert_float(hl.damage).is_equal_approx(24.0, 0.0001)
 	assert_int(s.enemy["hollow_heavy"].BLOCKED).is_equal(1)
 	assert_int(s.enemy["knight_riposte"].CRIT).is_equal(1)
 	assert_int(s.enemy["knight_riposte"].swings).is_equal(0)

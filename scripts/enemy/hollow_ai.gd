@@ -52,6 +52,9 @@ var _watch := 0.0
 var _repath := 0.0
 var _strafe_side := 1.0
 var _turtle := 0.0
+var _flank := 0.0
+## Back-checks started (the smoke test reads it).
+var back_checks := 0
 var _events: Array[StringName] = []
 var _player_attack := false
 var _player_hit := false
@@ -84,6 +87,7 @@ func reset() -> void:
 	_watch = 0.0
 	_glance = 0.0
 	_glance_hold = 0.0
+	_flank = 0.0
 	_glance_t = _glance_rng.randf_range(d.glance_min, d.glance_max)
 	AttackTokens.give(body)
 
@@ -93,6 +97,53 @@ func on_parry() -> void:
 	goals = [{"kind": Goal.RIPOSTE, "life": 1.2}]
 	if state != State.DEAD:
 		_set_state(State.BATTLE, "parry")
+
+
+## It blocked enough quick hits (the paladin): swings back at once, if no
+## other enemy is attacking.
+func on_counter() -> bool:
+	if not AttackTokens.take(body) or not body.start_attack(d.counter_action):
+		return false
+	goals = [{"kind": Goal.ATTACK, "id": d.counter_action, "reach": INF, "chain": false, "life": d.reach_time,
+		"started": true}, {"kind": Goal.STRAFE, "life": rng.randf_range(d.adjust_min, d.adjust_max)}]
+	swings += 1
+	_log("GUARD COUNTER %s" % d.counter_action)
+	return true
+
+
+## The player has stayed behind it (HollowRules.flanked) for flank_time s:
+## it turns toward them and swings (the back-check), if no other enemy is
+## attacking. True when it starts.
+func _back_check(delta: float, dist: float) -> bool:
+	if body.is_attacking():
+		_flank = 0.0
+		return false
+	var to := _flat(body.target.global_position - body.global_position)
+	var fwd := body.global_basis.z
+	var off := rad_to_deg(Vector2(fwd.x, fwd.z).angle_to(Vector2(to.x, to.z)))
+	if not HollowRules.flanked(absf(off), dist, d):
+		_flank = 0.0
+		return false
+	_flank += delta
+	if _flank < d.flank_time:
+		return false
+	# Its left is +X in its own frame: a positive angle from its front.
+	var id := d.flank_left if (body.global_basis.inverse() * to).x > 0.0 else d.flank_right
+	if not AttackTokens.take(body) or not body.start_attack(id):
+		return false
+	_flank = 0.0
+	back_checks += 1
+	goals = [{"kind": Goal.ATTACK, "id": id, "reach": INF, "chain": false, "life": d.reach_time,
+		"started": true}, {"kind": Goal.STRAFE, "life": rng.randf_range(d.adjust_min, d.adjust_max)}]
+	swings += 1
+	_log("BACK-CHECK %s (%.0f° off, %.1f m)" % [id, absf(off), dist])
+	return true
+
+
+## It rolls away instead of getting up: nothing else until that ends.
+func on_wake_roll() -> void:
+	goals = [{"kind": Goal.BACKSTEP, "life": 2.0, "started": true}]
+	_log("rolls away getting up")
 
 
 ## The body was hit (not blocked): fight back.
@@ -140,8 +191,11 @@ func tick(delta: float) -> void:
 
 
 ## Guard goals; with guard_moving (the knight) also strafing, walking in and
-## an attack's walk-up, until its guard drop.
+## an attack's walk-up, until its guard drop; with guard_windup (the paladin)
+## its swings' wind-ups too.
 func _wants_guard() -> bool:
+	if body.rising():
+		return true
 	if goals.is_empty():
 		return false
 	var g: Dictionary = goals[0]
@@ -153,8 +207,9 @@ func _wants_guard() -> bool:
 		Goal.APPROACH:
 			return d.guard_moving and not g.get("run", false)
 		Goal.ATTACK:
-			return d.guard_moving and not g.get("started", false) and g.get("drop", 0.0) <= 0.0 \
-					and g.reach != INF
+			if g.get("started", false):
+				return d.guard_windup  # body.set_guard keeps it to the wind-up
+			return d.guard_moving and g.get("drop", 0.0) <= 0.0 and g.reach != INF
 	return false
 
 
@@ -292,6 +347,11 @@ func _battle(delta: float, dist: float, events: Array) -> void:
 			if k != &"":
 				_interrupt(k, ev, dist)
 				break
+	if _back_check(delta, dist):
+		return
+	if body.take_wake() and d.wake_guard > 0.0 and goals.is_empty():
+		goals = [{"kind": Goal.GUARD, "life": d.wake_guard}]
+		_log("up → guard")
 	if goals.is_empty():
 		_think(dist)
 	_run_goal(delta, dist)
@@ -382,17 +442,31 @@ func _run_goal(delta: float, dist: float) -> void:
 				if dist > g.reach + body.model.extra_reach(body.actions[g.id]) and g.life > 0.0:
 					body.want = {"dir": _path_dir(body.target.global_position, dist, delta), "walk": true, "face": to2}
 					return
+				# Faces the player before it swings. Aiming ahead (d.lead), it
+				# swings once the wind-up's tracking can turn to where they
+				# will be at the hit.
+				var sa: ActionData = body.actions[g.id]
+				var aim3: Vector3 = body.aim_to(sa.hitbox_start)
+				var aim := Vector2(aim3.x, aim3.z).normalized()
 				var fwd := Vector2(body.global_basis.z.x, body.global_basis.z.z)
-				if rad_to_deg(absf(fwd.angle_to(to2))) > d.swing_face_angle and g.life > 0.0:
-					body.want = {"face": to2}
+				var face := d.swing_face_angle
+				if d.lead > 0.0:
+					face += sa.track_speed * d.track_mult * minf(sa.track_until, sa.hitbox_start) * g.get("track", 1.0)
+				if rad_to_deg(absf(fwd.angle_to(aim))) > face and g.life > 0.0:
+					body.want = {"face": aim}
 					return
 				if not AttackTokens.take(body):
 					goals = [{"kind": Goal.STRAFE, "life": 1.0}]
 					return
+				# Just blocked a hit: the shield stays up for the next one (the
+				# guard counter's second).
+				if g.get("drop", 0.0) <= 0.0 and g.life > 0.0 and g.reach != INF and body.blocked_lately():
+					body.want = {"face": aim}
+					return
 				# The guard drops before a first swing (a visible opening).
 				if d.guard_moving and g.reach != INF and g.get("drop", 0.0) < d.guard_drop:
 					g.drop = g.get("drop", 0.0) + delta
-					body.want = {"face": to2}
+					body.want = {"face": aim}
 					return
 				if body.start_attack(g.id, g.get("track", 1.0)):
 					g.started = true

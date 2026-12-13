@@ -106,3 +106,21 @@ func test_brake_keeps_heading_and_stops_at_decel_rate() -> void:
 		assert_float(v.normalized().dot(Vector3.RIGHT)).is_greater(0.999)
 	l.brake(10.0, DT)
 	assert_float(l.speed).is_less(1e-4)  # stopped after sprint_speed / decel (float rounding)
+
+
+## An enemy's turn limit: at most turn_rate_max deg/s; 0 = none (the player).
+func test_turn_rate_max() -> void:
+	var t := PlayerTuning.new()
+	t.turn_rate_max = 110.0
+	var l := Locomotion.new(t)
+	for i in 30:
+		l.step(Vector2.ZERO, true, false, DT, Vector2(0, -1))
+	assert_float(absf(rad_to_deg(l.yaw))).is_equal_approx(55.0, 0.5)
+	for i in 90:
+		l.step(Vector2.ZERO, true, false, DT, Vector2(0, -1))
+	assert_float(absf(rad_to_deg(l.yaw))).is_equal_approx(180.0, 1.0)
+	assert_float(PlayerTuning.new().turn_rate_max).is_equal(0.0)
+	var free := Locomotion.new(PlayerTuning.new())
+	for i in 30:
+		free.step(Vector2.ZERO, true, false, DT, Vector2(0, -1))
+	assert_float(absf(rad_to_deg(free.yaw))).is_greater(170.0)

@@ -192,3 +192,55 @@ func test_string_length() -> void:
 	assert_float(n[0] / 2000.0).is_between(0.26, 0.34)
 	assert_float(n[1] / 2000.0).is_between(0.41, 0.49)
 	assert_float(n[2] / 2000.0).is_between(0.21, 0.29)
+
+
+func test_guard_counter_after_quick_blocks() -> void:
+	var k := HollowAIData.new()
+	k.counter_hits = 2
+	k.counter_gap = 0.9
+	k.counter_chance = 0.7
+	# The second quick block: countered when the roll is under the chance.
+	assert_bool(HollowRules.guard_counter([1.0], 1.6, k, 0.69)).is_true()
+	assert_bool(HollowRules.guard_counter([1.0], 1.6, k, 0.71)).is_false()
+	# One block never is; nor two slow ones.
+	assert_bool(HollowRules.guard_counter([], 1.6, k, 0.0)).is_false()
+	assert_bool(HollowRules.guard_counter([0.5], 1.6, k, 0.0)).is_false()
+	# A third quick one gets another roll.
+	assert_bool(HollowRules.guard_counter([0.2, 1.0], 1.6, k, 0.0)).is_true()
+	# Off by default, and its own switch: parrying doesn't turn it on.
+	k.counter_hits = 0
+	k.parry_hits = 2
+	assert_bool(HollowRules.guard_counter([1.0], 1.6, k, 0.0)).is_false()
+
+
+func test_the_paladin_is_a_wall() -> void:
+	var k: HollowAIData = load("res://data/enemy/paladin_ai.tres")
+	var actions := ActionData.load_dir()
+	for a in k.acts:
+		for id in a.actions + ([a.alt] if a.alt != &"" else []):
+			assert_bool(actions.has(id)).override_failure_message("no action %s" % id).is_true()
+	# It counters and never parries; holding a guard brings the bash.
+	assert_int(k.parry_hits).is_equal(0)
+	assert_bool(actions.has(k.counter_action)).is_true()
+	var w := HollowRules.weights(k.acts, B.CLOSE, {}, [], {k.turtle_act: k.turtle_mult})
+	assert_float(w[k.acts.find(k.act(&"bash"))]).is_equal(75.0)
+	# Readable: the bash starts in at least 0.4 s and leaves at least 0.7 s;
+	# the counter starts at least 0.55 s after the block.
+	var bash: ActionData = actions[&"paladin_bash"]
+	assert_float(FrameData.startup(bash).x).is_greater_equal(0.4)
+	assert_float(FrameData.recovery(bash)).is_greater_equal(0.7)
+	assert_float(FrameData.startup(actions[k.counter_action]).x).is_greater_equal(0.55)
+
+
+func test_flanked_behind_and_close() -> void:
+	var p := HollowAIData.new()
+	# Off by default (the hollow, the knight).
+	assert_bool(HollowRules.flanked(180.0, 1.0, p)).is_false()
+	p.flank_time = 0.5
+	p.flank_angle = 100.0
+	p.flank_range = 2.5
+	assert_bool(HollowRules.flanked(150.0, 1.3, p)).is_true()
+	assert_bool(HollowRules.flanked(100.0, 2.5, p)).is_true()
+	# At its side, or out of reach: not.
+	assert_bool(HollowRules.flanked(90.0, 1.3, p)).is_false()
+	assert_bool(HollowRules.flanked(170.0, 2.6, p)).is_false()

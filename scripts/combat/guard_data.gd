@@ -14,6 +14,9 @@ extends Resource
 @export_range(0.0, 0.9, 0.05) var stability := 0.0
 ## Push back on a block (m/s, braked at the flinch rate).
 @export_range(0.0, 6.0, 0.1) var push := 1.6
+## A shield bash (ActionData.strike_shield) into it from the front bounces
+## off: no stance or stamina lost, the basher thrown back (`bounced`).
+@export var stops_bash := false
 
 @export_group("Perfect guard")
 ## The perfect guard is a parry (the attacker's `parried`: thrown open for a

@@ -1,0 +1,27 @@
+[gd_resource type="Resource" script_class="ActionData" load_steps=2 format=3]
+
+[ext_resource type="Script" path="res://scripts/combat/action_data.gd" id="1_script"]
+
+[resource]
+script = ExtResource("1_script")
+id = &"paladin_bash"
+clip = &"ual2/Shield_Dash"
+blend_in = 0.2
+blend_out = 0.3
+duration = 1.1
+distance = 1.0
+face_input = false
+damage = 10.0
+block_stamina = 62.0
+guard_pressure = 2.0
+strike_shield = true
+stagger = 0.8
+charge_speed = 0.12
+lock_spacing = 0.8
+warp_until = 0.22
+track_until = 0.05
+track_speed = 90.0
+hitbox_start = 0.1
+hitbox_end = 0.32
+charge_end = 0.05
+arm_hold = 0.0

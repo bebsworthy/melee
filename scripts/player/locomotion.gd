@@ -76,12 +76,17 @@ func brake(decel: float, delta: float) -> Vector3:
 	return Vector3(velocity.x, 0.0, velocity.y)
 
 
-## Turns the facing toward a world ground direction with the free-move smoothing.
+## Turns the facing toward a world ground direction with the free-move
+## smoothing, at most turn_rate_max deg/s (0 = no limit).
 func turn_toward(dir: Vector2, delta: float) -> void:
 	if dir == Vector2.ZERO:
 		return
 	var k := 1.0 - exp(-delta / maxf(tuning.turn_time, 0.001))
-	yaw = wrapf(yaw + angle_difference(yaw, atan2(dir.x, dir.y)) * k, -PI, PI)
+	var turn := angle_difference(yaw, atan2(dir.x, dir.y)) * k
+	if tuning.turn_rate_max > 0.0:
+		var most := deg_to_rad(tuning.turn_rate_max) * delta
+		turn = clampf(turn, -most, most)
+	yaw = wrapf(yaw + turn, -PI, PI)
 
 
 ## Snaps the facing to a world ground direction (roll start).
