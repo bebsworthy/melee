@@ -13,6 +13,7 @@
 - [07 M3 spec](design/07-m3-spec.md): a runnable public build, loadouts and stances (shield on / off), the shield in combat, an elite knight (Phases 13–16)
 - [08 Armor spec](design/08-armor-spec.md) (draft): mix-and-match armor in four slots for the player and enemies, body regions and part tags, rigid plates and skinned shells built in code, absorption / poise / equip load
 - [09 Paladin spec](design/09-paladin-spec.md) (MEL-wzrk, built): gear any character can wear, weapon stats, the shields over plate arms, and a tower-shield enemy
+- [10 Trial of Arms spec](design/10-trial-spec.md) (draft): the arena game: a six-round ladder in a Roman colosseum, Favor, the Grit / Wind / Might stats, loot and the armory
 - Playtest logs: [docs/playtests/](playtests/). Playtest 1 (locomotion + camera): [2026-12-05-playtest-1.md](playtests/2026-12-05-playtest-1.md)
 
 ## Licence
