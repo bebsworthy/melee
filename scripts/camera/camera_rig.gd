@@ -3,7 +3,8 @@
 ## (right stick with dead zone + response curve, or captured mouse) rotates
 ## immediately. Locked on (`lock_target`), it turns to frame the target from
 ## behind the player and ignores look input (the player reads it to switch
-## targets); a small marker sits on the target's chest.
+## targets). Free, it drifts behind the moving target once the look input has
+## rested (`CameraFollow`, the target's `camera_travel()`); a small marker sits on the target's chest.
 class_name CameraRig
 extends Node3D
 
@@ -29,6 +30,11 @@ var _shake_t := 0.0
 var _shake_freq := 28.0
 var _recenter := false
 var _recenter_yaw := 0.0
+## Auto-recentre allowed (scripted runs turn it off: they steer by the camera).
+var auto_enabled := true
+## Seconds since the last look input, and the drift's current rate (rad/s).
+var look_idle := INF
+var auto_rate := 0.0
 var _marker: MeshInstance3D
 
 
@@ -69,6 +75,7 @@ func _process(delta: float) -> void:
 	if lock_target != null:
 		look_stick = Vector2.ZERO
 		_recenter = false
+		look_idle = 0.0  # released, it waits before drifting
 	elif input_enabled:
 		var raw := Stick.read_actions(&"look_left", &"look_right", &"look_up", &"look_down")
 		look_stick = Stick.radial(raw, tuning.look_inner_deadzone, tuning.look_outer_deadzone, tuning.look_exponent)
@@ -77,6 +84,10 @@ func _process(delta: float) -> void:
 		look_stick = Vector2.ZERO
 	if _recenter and look_stick != Vector2.ZERO:
 		_recenter = false  # the player took over
+	if look_stick != Vector2.ZERO:
+		look_idle = 0.0
+	else:
+		look_idle += delta
 	if target != null:
 		var k := 1.0 if tuning.follow_lag <= 0.0 else 1.0 - exp(-delta / tuning.follow_lag)
 		global_position = global_position.lerp(_pivot_goal(), k)
@@ -88,11 +99,30 @@ func _process(delta: float) -> void:
 		yaw = wrapf(yaw + dy * kr, -PI, PI)
 		if absf(dy) < deg_to_rad(1.0):
 			_recenter = false
+	_auto_recentre(delta)
 	_marker.visible = lock_target != null
 	if lock_target != null:
 		_marker.global_position = (lock_target.call(&"lock_point") as Vector3)
 	_apply_rotation()
 	_apply_shake(delta)
+
+
+## Drifts the yaw behind the target's travel; look input stops it at once.
+func _auto_recentre(delta: float) -> void:
+	if look_idle < tuning.auto_delay or _recenter or lock_target != null or not input_enabled:
+		auto_rate = 0.0
+		return
+	var goal := 0.0
+	if tuning.auto_recentre and auto_enabled and target != null and target.has_method(&"camera_travel"):
+		var travel: Vector2 = target.call(&"camera_travel")
+		if travel.length() > 0.05:
+			goal = CameraFollow.rate(CameraFollow.offset(yaw, travel), travel.length(),
+				deg_to_rad(tuning.auto_yaw_speed), deg_to_rad(tuning.auto_deadzone),
+				deg_to_rad(tuning.auto_back))
+	auto_rate = lerpf(auto_rate, goal, 1.0 - exp(-delta / maxf(tuning.auto_ease, 0.001)))
+	if absf(auto_rate) < 1e-3 and goal == 0.0:
+		auto_rate = 0.0
+	yaw = wrapf(yaw + auto_rate * delta, -PI, PI)
 
 
 ## Turns (rate-limited) to look from the pivot at the target's chest.
@@ -157,6 +187,7 @@ func _unhandled_input(event: InputEvent) -> void:
 	if input_enabled and lock_target == null and event is InputEventMouseMotion \
 			and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		var m := (event as InputEventMouseMotion).relative * tuning.mouse_sensitivity
+		look_idle = 0.0
 		_turn(m.x, m.y)
 
 

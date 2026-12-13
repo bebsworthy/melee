@@ -29,6 +29,20 @@ extends Resource
 @export_range(0.02, 0.5, 0.005) var mouse_sensitivity := 0.12
 @export var invert_y := false
 
+@export_group("Auto-recentre")
+## Free camera (MEL-deya): with no look input for `auto_delay` s, the yaw
+## drifts behind the moving player, at `auto_yaw_speed` deg/s when running
+## sideways at run speed (less nearer ahead, and scaled by the pace).
+@export var auto_recentre := true
+@export_range(0.0, 5.0, 0.05) var auto_delay := 0.8
+@export_range(0.0, 180.0, 1.0) var auto_yaw_speed := 50.0
+## Time constant (s) the drift eases in and out with.
+@export_range(0.01, 1.0, 0.01) var auto_ease := 0.25
+## No drift within this angle (deg) of straight ahead, nor past `auto_back`
+## (running at the camera).
+@export_range(0.0, 30.0, 0.5) var auto_deadzone := 4.0
+@export_range(95.0, 180.0, 1.0) var auto_back := 150.0
+
 @export_group("Lock-on")
 ## Turn toward the target: time constant (s) and top speed (deg/s, so a target
 ## brushing past the player doesn't whip the camera round).

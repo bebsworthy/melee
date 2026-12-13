@@ -666,6 +666,16 @@ func _camera_relative(s: Vector2) -> Vector2:
 	return Vector2(w.x, w.z)
 
 
+## The free camera's auto-recentre (CameraRig): ground velocity / run speed
+## while the stick moves the body (on foot or in the air), else zero. The
+## velocity is the achieved one: pushing into a wall doesn't turn the camera.
+func camera_travel() -> Vector2:
+	if stick == Vector2.ZERO or not state in [State.LOCO, State.AIR]:
+		return Vector2.ZERO
+	var v := get_real_velocity()
+	return Vector2(v.x, v.z) / tuning.run_speed
+
+
 # --- actions ---------------------------------------------------------------------
 
 ## Foot IK weight goal (Phase 12, BodyIK): full in locomotion, the action's

@@ -70,6 +70,7 @@ func _ready() -> void:
 	var scripted := "--smoke" in OS.get_cmdline_user_args() or "--hitgrid" in OS.get_cmdline_user_args() \
 			or "--footik" in OS.get_cmdline_user_args()
 	dummy.attacks_enabled = not scripted
+	rig.auto_enabled = not scripted  # on again in _smoke_camera
 	# The hollow (Phase 10) fights on the navmesh baked from the level. Scripted
 	# runs take it out of the scene until their hollow section.
 	_bake_navmesh()
@@ -315,6 +316,7 @@ func _smoke() -> void:
 	var inputs := await _smoke_inputs(fails)
 	var jump := await _smoke_jump(fails)
 	var armor := await _smoke_armor(fails)
+	var cam := await _smoke_camera(fails)
 	var vox := await _smoke_voices(fails)
 
 	# Walk (slowest tier, least momentum) up the stairs and the ramp: the top
@@ -328,7 +330,7 @@ func _smoke() -> void:
 
 	if fails.is_empty():
 		print("SMOKE_OK arena run=%.2f sprint=%.2f skid=%.2f lean=%.2f stamina_after_sprint=%.0f arm=%.2f %s %s stairs_y=%.2f ramp_y=%.2f" % [
-			run, sprint, skid_speed, lean, drained, arm, roll, combat + " " + context + " " + lock + " " + defense + " " + charge + " " + crit + " " + hol + " " + kn + " " + fx + " " + ik + " " + stance + " " + shield + " " + inputs + " " + jump + " " + armor + " " + vox,
+			run, sprint, skid_speed, lean, drained, arm, roll, combat + " " + context + " " + lock + " " + defense + " " + charge + " " + crit + " " + hol + " " + kn + " " + fx + " " + ik + " " + stance + " " + shield + " " + inputs + " " + jump + " " + armor + " " + cam + " " + vox,
 			stairs_y, ramp_y])
 	else:
 		print("SMOKE_FAIL arena: " + "; ".join(fails))
@@ -3471,6 +3473,60 @@ func _smoke_jump(fails: PackedStringArray) -> String:
 	await _until(func() -> bool: return player.state == Player.State.LOCO, 4.0)
 	player.hp = t.hp_max
 	return " ".join(out)
+
+
+# --- camera auto-recentre (MEL-deya) ------------------------------------------------
+
+## Free camera: running sideways it holds still for auto_delay s after the
+## last look input, then drifts toward the run direction at about
+## auto_yaw_speed, so the run curves; back to stick up it is behind the
+## player at once and stays there; no drift running at the camera, standing,
+## or locked on, and look input stops it.
+func _smoke_camera(fails: PackedStringArray) -> String:
+	var t := rig.tuning
+	rig.auto_enabled = true
+	await _reset(Vector3(8, 0, -10), 0.0)
+	rig.look_idle = 0.0  # as if the stick was just let go
+	var y0 := rig.yaw
+	player.input_override = {"move": Vector2(1, 0)}
+	await _wait(t.auto_delay * 0.7)
+	var early := absf(rad_to_deg(angle_difference(y0, rig.yaw)))
+	await _wait(t.auto_delay * 0.3 + t.auto_ease * 4.0)
+	var y1 := rig.yaw
+	await _wait(1.0)
+	var rate := rad_to_deg(angle_difference(y1, rig.yaw))
+	if early > 0.5 or rate > -t.auto_yaw_speed * 0.8 or rate < -t.auto_yaw_speed * 1.2:
+		fails.append("camera: running right, turned %.1f° in the delay, then %.0f°/s (want 0, -%.0f)" % [
+			early, rate, t.auto_yaw_speed])
+	# Look input: the drift stops on the spot.
+	rig.look_idle = 0.0
+	y1 = rig.yaw
+	await _wait(t.auto_delay * 0.5)
+	var held := absf(rad_to_deg(angle_difference(y1, rig.yaw)))
+	await _wait(t.auto_delay)
+	# Stick up out of the curve: settles behind the run.
+	player.input_override = {"move": Vector2(0, -1)}
+	await _wait(1.2)
+	var behind := absf(rad_to_deg(CameraFollow.offset(rig.yaw, player.camera_travel())))
+	if held > 0.5 or behind > t.auto_deadzone + 1.0:
+		fails.append("camera: turned %.1f° right after look input, %.1f° from behind after the curve" % [held, behind])
+	# Running at the camera, then standing: still.
+	await _reset(Vector3(0, 0, 0), 0.0)
+	player.input_override = {"move": Vector2(0, 1)}
+	await _wait(0.6)
+	y1 = rig.yaw
+	await _wait(0.8)
+	var back := absf(rad_to_deg(angle_difference(y1, rig.yaw)))
+	player.input_override = {"move": Vector2.ZERO}
+	await _wait(1.0)
+	y1 = rig.yaw
+	await _wait(0.5)
+	var still := absf(rad_to_deg(angle_difference(y1, rig.yaw)))
+	if back > 1.0 or still > 0.1:
+		fails.append("camera: turned %.1f° running at it, %.1f° standing" % [back, still])
+	rig.auto_enabled = false
+	player.input_override = {"move": Vector2.ZERO}
+	return "cam_drift=%.0f°/s behind=%.1f°" % [absf(rate), behind]
 
 
 # --- voices (MEL-kpbc) --------------------------------------------------------------

@@ -99,6 +99,8 @@ func _process(_delta: float) -> void:
 	if rig != null:
 		inp += "   look %s  cam yaw %4.0f° pitch %4.0f°  arm %4.2f / %4.2f m" % [_v(rig.look_stick),
 			rad_to_deg(rig.yaw), rad_to_deg(rig.pitch), rig.arm.get_hit_length(), rig.arm.spring_length]
+		if rig.auto_rate != 0.0:
+			inp += "  auto %+4.0f°/s" % rad_to_deg(rig.auto_rate)
 	lines.append(inp)
 	if player.lock_target != null:
 		var lt := player.lock_target
