@@ -17,6 +17,11 @@ extends SkeletonModifier3D
 ## Thumb usually needs less opening than the fingers.
 @export_range(0.0, 1.0, 0.01) var thumb_curl := 0.9
 @export var side := "r"
+## A wrist bend on top of the animation (hand bone local, euler deg), eased in
+## by `wrist_weight` (0 = none): the owner sets both from the weapon's
+## `carry_wrist` while it runs or rolls (MEL-mcgf: the blade off the face).
+var wrist := Vector3.ZERO
+var wrist_weight := 0.0
 
 const FINGERS := ["index", "middle", "ring", "pinky"]
 const JOINTS := ["01", "02", "03"]
@@ -55,6 +60,11 @@ func _process_modification_with_delta(_delta: float) -> void:
 		return
 	if _bones.is_empty():
 		_cache()
+	if wrist_weight > 0.0 and wrist != Vector3.ZERO:
+		var hand := sk.find_bone("hand_" + side)
+		if hand >= 0:
+			var bend := Quaternion(Basis.from_euler(wrist * (PI / 180.0)))
+			sk.set_bone_pose_rotation(hand, sk.get_bone_pose_rotation(hand) * Quaternion.IDENTITY.slerp(bend, wrist_weight))
 	for k in _bones.size():
 		var b := _bones[k]
 		var rest := sk.get_bone_rest(b).basis.get_rotation_quaternion()

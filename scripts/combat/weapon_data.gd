@@ -26,6 +26,15 @@ enum Hand { RIGHT, LEFT }
 @export var back_bone := &"spine_03"
 @export var back := Transform3D.IDENTITY
 
+@export_group("Carry")
+## The wrist bend (hand bone local, euler deg) that keeps the blade off the
+## head and out of the floor in the roll (actions' `ActionData.carry` weight);
+## locomotion bends it by carry_run at run speed and above (MEL-mcgf).
+@export var carry_wrist := Vector3.ZERO
+@export_range(0.0, 1.0, 0.05) var carry_run := 0.0
+## Seconds to bend in or out.
+@export_range(0.01, 0.5, 0.01) var carry_fade := 0.1
+
 @export_group("Attack")
 ## What the weapon does to every attack made with it (not to a shield's
 ## strikes): × the action's `damage`, criticals too.

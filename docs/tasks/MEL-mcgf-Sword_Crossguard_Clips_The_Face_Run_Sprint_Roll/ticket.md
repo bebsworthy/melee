@@ -3,9 +3,9 @@ id: MEL-mcgf
 
 title: 'Sword crossguard clips the face (run, sprint, roll)'
 
-status: backlog
-closed:
-status_changed: 2026-12-08T11:45:04Z
+status: done
+closed: 2026-12-13T22:50:25Z
+status_changed: 2026-12-13T22:50:25Z
 
 theme:
 
@@ -19,7 +19,9 @@ related: []
 
 parent:
 
-rank: 393216
+rank:
+
+assignee: agent:claude for Boyd
 ---
 
 # Description

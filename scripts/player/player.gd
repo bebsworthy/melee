@@ -224,6 +224,7 @@ var upper := ActionRunner.new()
 ## Arm layer weight; swap layer weight and clip time.
 var arm_weight := 0.0
 var tuck_weight := 0.0
+var carry_weight := 0.0
 var grip_weight := 0.0
 var swap_weight := 0.0
 var _swap_t := 0.0
@@ -1785,6 +1786,22 @@ func set_stance(s: StanceData, fade := true) -> void:
 		_idle_mix = 1.0 if _idle_slot == "b" else 0.0
 
 
+## The right-hand weapon's carry bend (MEL-mcgf): the action's `carry`, or in
+## locomotion `carry_run` scaled by the pace up to run speed.
+func _update_carry(delta: float) -> void:
+	var w: WeaponData = model.right_weapon
+	var goal := 0.0
+	if w != null and w.carry_wrist != Vector3.ZERO:
+		if state == State.ACTION:
+			goal = runner.action.carry
+		elif state == State.LOCO:
+			goal = w.carry_run * clampf(anim_speed / tuning.run_speed, 0.0, 1.0)
+	var fade := w.carry_fade if w != null else 0.1
+	carry_weight = move_toward(carry_weight, goal, delta / fade)
+	model.hand_grip.wrist = w.carry_wrist if w != null else Vector3.ZERO
+	model.hand_grip.wrist_weight = carry_weight
+
+
 ## Arm, tuck and grip layers (the stance's arm, eased by the action's
 ## arm_hold / arm_tuck; the shield hand's fist), swap
 ## layer and idle cross-fade, once per tick.
@@ -1800,6 +1817,7 @@ func _update_stance_layers(delta: float) -> void:
 		tuck_goal = runner.action.arm_tuck
 	tuck_weight = move_toward(tuck_weight, tuck_goal, delta / stance.tuck_fade)
 	slots.set_layer("tuck", tuck_weight, stance.tuck_time)
+	_update_carry(delta)
 	grip_weight = move_toward(grip_weight,
 		1.0 if stance.grip_clip != &"" and state != State.DEAD else 0.0, rate)
 	slots.set_layer("grip", grip_weight, stance.grip_time)

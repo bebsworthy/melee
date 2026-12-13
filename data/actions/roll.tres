@@ -20,3 +20,4 @@ foot_ik = 0.0
 arm_tuck = 1.0
 weight_cost = true
 vocal = &"effort"
+carry = 1.0

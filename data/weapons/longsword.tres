@@ -13,3 +13,5 @@ grip = Transform3D(0.92857224, 0.37041166, 0.023424488, 0.37081805, -0.9232128, 
 damage_scale = 1.15
 impact_scale = 1.25
 stamina_scale = 1.15
+carry_wrist = Vector3(-25, -60, 0)
+carry_run = 0.5

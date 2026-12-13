@@ -1,0 +1,4 @@
+## Plan
+- Measured first (arena, the player in the knight set): the closest point of the hilt and blade to the head's centre, frame by frame. Before the fix: run 13.7 cm, sprint 12 cm, roll 6 cm, with the blade also 35 cm under the floor; backstep 13.6 cm. It is the blade, not the crossguard, that grazes the helmet in the run, and in the dive roll it goes through the visor.
+- Fix: a wrist bend on top of the animation. `HandGripModifier` gets `wrist` (hand_r local, euler deg) and `wrist_weight`. `WeaponData.carry_wrist` holds the bend for the weapon, `carry_run` its weight at run speed, `carry_fade` the ease. `ActionData.carry` is the action's weight (roll 1, backstep 1; attacks 0). `Player._update_carry` sets them each tick.
+- The bend was picked by a sweep of 343 wrist rotations, scoring the clearance to the head, the torso, the left arm, the legs and the floor: (−25, −60, 0).

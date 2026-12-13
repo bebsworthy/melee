@@ -150,6 +150,9 @@ const WINDOW_NAMES := ["iframes", "cancel_roll", "cancel_move", "rotation_free",
 ## Weight of the stance's tuck pose during this action (`StanceData.tuck_clip`,
 ## the shield arm drawn in front: the roll).
 @export_range(0.0, 1.0, 0.05) var arm_tuck := 0.0
+## Weight of the held weapon's carry bend during this action
+## (`WeaponData.carry_wrist`: the roll keeps the blade off the head).
+@export_range(0.0, 1.0, 0.05) var carry := 0.0
 
 @export_group("Effect")
 ## Action time (s) the action's effect happens (heal: the drink lands). An

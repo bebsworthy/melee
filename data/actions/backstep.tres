@@ -21,3 +21,4 @@ attack_cancel_start = 0.3
 attack_cancel_end = 0.45
 foot_ik = 0.0
 weight_cost = true
+carry = 1.0
