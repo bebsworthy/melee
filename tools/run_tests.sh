@@ -6,6 +6,10 @@
 #   3. runs gdUnit4 on tests/
 #   4. fails on any SCRIPT ERROR / Parse Error / ERROR line in any log
 #   5. fails if gdUnit4 ran fewer test cases than `func test_` definitions in tests/
+# Each Godot run goes through tools/q (runqueue, when installed) as a heavy job,
+# so suites from several agents take turns for the CPU instead of all running
+# at once; `[queue] waiting ...` means it starts by itself. One suite at a time
+# per checkout (a lock): two would overwrite each other's logs and import.
 # Usage: tools/run_tests.sh            (GODOT env var overrides the binary)
 #        tools/run_tests.sh --no-private   (as a fresh public clone: every
 #                                            assets/_private/ file counts as missing)
@@ -29,13 +33,31 @@ SMOKE_SCENES=(
 )
 ERROR_PATTERN='SCRIPT ERROR|Parse Error|^ERROR:|^\s*ERROR:'
 
+# One suite per checkout: wait for another one here to finish (a stale lock,
+# whose process is gone, is taken over).
+LOCK=".test-logs.lock"
+said=""
+until mkdir "$LOCK" 2>/dev/null; do
+  pid=$(cat "$LOCK/pid" 2>/dev/null)
+  if [ -n "$pid" ] && ! kill -0 "$pid" 2>/dev/null; then rm -rf "$LOCK"; continue; fi
+  [ -z "$said" ] && { echo "== waiting for another tools/run_tests.sh in this checkout (pid ${pid:-?})"; said=1; }
+  sleep 5
+done
+echo $$ >"$LOCK/pid"
+trap 'rm -rf "$LOCK"' EXIT
+
 rm -rf "$LOGS" && mkdir -p "$LOGS"
 fail=0
 red() { printf '\033[31m%s\033[0m\n' "$*"; }
 green() { printf '\033[32m%s\033[0m\n' "$*"; }
 
-# Run a command with a timeout (macOS has no `timeout` by default).
-with_timeout() { perl -e 'alarm shift; exec @ARGV' "$TIMEOUT" "$@"; }
+# Godot with a timeout (macOS has no `timeout` by default), queued as a heavy
+# job, its output in a log ($1); the queue's own notices stay on the terminal.
+# The timeout starts when the queue lets it run, not while it waits.
+godot_logged() { # $1 = log file, the rest = Godot's arguments
+  local log=$1; shift
+  tools/q --heavy --sh "perl -e 'alarm shift; exec @ARGV' $TIMEOUT \"$GODOT\" $* >\"$log\" 2>&1"
+}
 
 check_log() { # $1 = log file, $2 = label
   if grep -E "$ERROR_PATTERN" "$1" >/dev/null; then
@@ -46,14 +68,15 @@ check_log() { # $1 = log file, $2 = label
 }
 
 echo "== import"
-with_timeout "$GODOT" --headless --path . --import >"$LOGS/import.log" 2>&1
+godot_logged "$LOGS/import.log" --headless --path . --import
 rc=$?; [ $rc -ne 0 ] && { red "✗ import exit $rc"; fail=1; }
 check_log "$LOGS/import.log" import
 
 echo "== smoke"
-for scene in "${SMOKE_SCENES[@]}"; do
-  name=$(basename "$scene" .tscn)
-  with_timeout "$GODOT" --headless --path . "$scene" -- --smoke >"$LOGS/smoke_$name.log" 2>&1
+for entry in "${SMOKE_SCENES[@]}"; do
+  read -r scene extra <<<"$entry"  # "<scene> [extra argument]"
+  name=$(basename "$scene" .tscn)${extra:+_${extra#--only=}}
+  godot_logged "$LOGS/smoke_$name.log" --headless --path . "$scene" -- --smoke $extra
   if grep -q "^SMOKE_OK" "$LOGS/smoke_$name.log"; then
     green "✓ $name: $(grep '^SMOKE_OK' "$LOGS/smoke_$name.log")"
   else
@@ -64,9 +87,8 @@ done
 
 echo "== unit tests"
 # No -d: without the debugger flag Godot can't drop into its interactive `debug>` loop on parse errors.
-with_timeout "$GODOT" --headless --path . -s \
-  res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a res://tests --ignoreHeadlessMode -c \
-  >"$LOGS/unit.log" 2>&1
+godot_logged "$LOGS/unit.log" --headless --path . -s \
+  res://addons/gdUnit4/bin/GdUnitCmdTool.gd -a res://tests --ignoreHeadlessMode -c
 unit_rc=$?
 # strip ANSI colours for parsing
 sed -E 's/\x1b\[[0-9;]*m//g' "$LOGS/unit.log" >"$LOGS/unit.plain.log"

@@ -65,7 +65,7 @@ Debug keys:
 tools/run_tests.sh
 ```
 
-This imports the project, runs each debug scene's scripted smoke check, and runs the gdUnit4 suites in `tests/`. Add `--no-private` to run it as a fresh clone would, without the git-ignored `assets/_private/` folder.
+This imports the project, runs each debug scene's scripted smoke check, and runs the gdUnit4 suites in `tests/`. Add `--no-private` to run it as a fresh clone would, without the git-ignored `assets/_private/` folder. Where `queue` (runqueue, a job queue for machines shared by several agents) is installed, each Godot run waits for room on the machine (`tools/q`); elsewhere they run directly.
 
 ## Docs
 

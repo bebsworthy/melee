@@ -3,6 +3,11 @@
 godot := env("GODOT", "godot")
 blender := env("BLENDER", "/Applications/Blender.app/Contents/MacOS/Blender")
 woosh := env("WOOSH_DIR", home_directory() / "woosh")
+# runqueue: heavy runs wait for room on the machine (shared by many agents); empty when
+# `queue` isn't installed. Godot and Blender aren't known to it as heavy: hence --heavy.
+# Interactive recipes (play, edit, anim, mocap) aren't queued: they'd hold a slot.
+q := `command -v queue || true`
+qh := if q == "" { "" } else { q + " --heavy" }
 
 # List recipes
 default:
@@ -18,17 +23,21 @@ play *args:
 edit:
     {{godot}} --path . -e
 
-# All tests: import, smoke scenes, gdUnit4 (never trust a bare Godot exit code)
-test:
-    tools/run_tests.sh
+# All tests: import, smoke scenes, gdUnit4 (never trust a bare Godot exit code; each run is queued)
+test *args:
+    tools/run_tests.sh {{args}}
 
 # Re-import assets (after adding or regenerating files)
 import:
-    {{godot}} --headless --path . --import
+    {{qh}} {{godot}} --headless --path . --import
 
 # Scripted run/sprint/turn/stop check of the arena; `just smoke --shots=<dir>` saves PNGs
 smoke *args:
-    {{godot}} --path . scenes/arena/arena.tscn -- --smoke {{args}}
+    {{qh}} {{godot}} --path . scenes/arena/arena.tscn -- --smoke {{args}}
+
+# The same check headless with a timeout (agents), e.g. `just smoke-headless --only=gear`
+smoke-headless *args:
+    {{qh}} perl -e 'alarm shift; exec @ARGV' 480 {{godot}} --headless --path . scenes/arena/arena.tscn -- --smoke {{args}}
 
 # --- debug scenes -------------------------------------------------------------------------
 
@@ -42,15 +51,15 @@ mocap:
 
 # Hit-coverage grids, e.g. `just hitgrid --turn` or `just hitgrid --footslide --free`
 hitgrid *args:
-    {{godot}} --path . scenes/arena/arena.tscn -- --hitgrid {{args}}
+    {{qh}} {{godot}} --path . scenes/arena/arena.tscn -- --hitgrid {{args}}
 
 # Frame-data sheet (balance) to docs/balance/frame-data.md; `just frame-data --log` adds logs/combat.log counts
 frame-data *args:
-    {{godot}} --headless --path . -s res://tools/frame_data.gd -- --out=docs/balance/frame-data.md {{args}}
+    {{qh}} {{godot}} --headless --path . -s res://tools/frame_data.gd -- --out=docs/balance/frame-data.md {{args}}
 
 # Print what the imported assets contain (clip lengths, root motion, sockets)
 inspect:
-    {{godot}} --headless --path . -s res://tools/inspect_assets.gd
+    {{qh}} {{godot}} --headless --path . -s res://tools/inspect_assets.gd
 
 # --- generators ---------------------------------------------------------------------------
 
@@ -64,21 +73,21 @@ audio-buses:
 
 # Synthesize the combat SFX takes; `just sfx --library` also rewrites data/audio/sfx_library.tres
 sfx *args:
-    {{godot}} --headless --path . -s res://tools/make_sfx.gd {{ if args != "" { "-- " + args } else { "" } }}
-    {{godot}} --headless --path . --import
+    {{qh}} {{godot}} --headless --path . -s res://tools/make_sfx.gd {{ if args != "" { "-- " + args } else { "" } }}
+    {{qh}} {{godot}} --headless --path . --import
 
 # Copy the Kenney recordings from downloads/ into assets/audio/kenney/
 kenney:
     tools/import_kenney.sh
-    {{godot}} --headless --path . --import
+    {{qh}} {{godot}} --headless --path . --import
 
 # Extract the UAL mannequin mesh from UAL1_RM.glb
 mannequin:
-    {{godot}} --headless --path . -s res://tools/extract_mannequin.gd
+    {{qh}} {{godot}} --headless --path . -s res://tools/extract_mannequin.gd
 
 # Soften a UAL jog clip in Blender, e.g. `just soften-jog ~/ual/UAL1.blend --out assets/animations/UAL1_Jog_Soft_RM.glb`
 soften-jog blend *args:
-    {{blender}} -b {{blend}} --python tools/blender/soften_jog.py -- {{args}}
+    {{qh}} {{blender}} -b {{blend}} --python tools/blender/soften_jog.py -- {{args}}
 
 # --- Woosh (AI sound effects, weights CC-BY-NC: outputs stay in assets/_private/) ----------
 

@@ -1,0 +1,17 @@
+#!/bin/sh
+# Run a command through `queue` (runqueue: shares this Mac's CPU and memory
+# between agents) when it is installed, directly otherwise.
+# Usage: tools/q [--heavy] [--no-pause] [--] <cmd> [args...]
+#        tools/q --heavy --sh '<shell command>'
+# Godot and Blender aren't commands the queue knows as heavy: pass --heavy.
+if command -v queue >/dev/null 2>&1; then exec queue "$@"; fi
+while [ $# -gt 0 ]; do
+  case $1 in
+    --heavy|--light|--pause|--no-pause) shift ;;
+    --tenant) shift 2 ;;
+    --sh) exec "${SHELL:-/bin/sh}" -c "$2" ;;
+    --) shift; break ;;
+    *) break ;;
+  esac
+done
+exec "$@"
