@@ -116,10 +116,18 @@ extends Resource
 @export var wake_action := &"hollow_wake_roll"
 @export_range(0.0, 1.0, 0.05) var wake_roll_by := 0.35
 ## It turns to face the player while it gets up, from wake_turn_from s into
-## the get-up at wake_turn deg/s (0 = doesn't): floored from behind, it comes
-## up facing you, its shield too.
+## the get-up at wake_turn deg/s (0 = doesn't), once its pelvis is
+## wake_turn_height m up (crouched, never lying flat: MEL-wkhx): floored
+## from behind, it comes up facing you, its shield too.
 @export_range(0.0, 720.0, 10.0) var wake_turn := 480.0
 @export_range(0.0, 1.5, 0.05) var wake_turn_from := 0.0
+@export_range(0.0, 1.0, 0.05) var wake_turn_height := 0.5
+## Knocked down, the blow spins it toward the player at fall_turn deg/s for
+## the first fall_turn_time s of the fall, so it falls away from them and
+## lands facing them (hit from behind, it used to fall back into the player
+## and spin round on the floor). 0 = doesn't.
+@export_range(0.0, 1440.0, 10.0) var fall_turn := 900.0
+@export_range(0.0, 0.6, 0.05) var fall_turn_time := 0.25
 
 @export_group("Flanked")
 ## The back-check: after flank_time s with the player at least flank_angle

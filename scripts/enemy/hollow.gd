@@ -488,20 +488,34 @@ func rising() -> bool:
 	return ai_data.wake_guard > 0.0 and active and getting_up and _step_t >= ai_data.wake_guard_from
 
 
-## It turns to face the player while it gets up (from wake_turn_from s, at
-## wake_turn deg/s), pivoting on the pelvis so the body doesn't slide: floored
-## from behind, it comes up facing you (and its shield too).
+## Knocked down, the blow first spins it toward the player (fall_turn, for
+## fall_turn_time s): it falls away from them and lands facing them. Getting
+## up, it turns to face the player (from wake_turn_from s, at wake_turn
+## deg/s) once crouched (pelvis wake_turn_height m up), never lying flat:
+## floored from behind, it comes up facing you (and its shield too).
 func _reacting(delta: float) -> void:
-	if not (getting_up and active and ai_data.wake_turn > 0.0 and _step_t >= ai_data.wake_turn_from \
-			and _target_ok()):
+	if not (active and _target_ok()):
+		return
+	if reaction == knockdown and not crit_lock and ai_data.fall_turn > 0.0 and _step_t < ai_data.fall_turn_time:
+		_pivot_turn(ai_data.fall_turn, delta)
+		return
+	if not (getting_up and ai_data.wake_turn > 0.0 and _step_t >= ai_data.wake_turn_from):
 		return
 	if _roll_due and (_step_t > ai_data.wake_roll_by or _wake_roll()):
 		_roll_due = false
 		return
+	if _pelvis_height() < ai_data.wake_turn_height:
+		return
+	_pivot_turn(ai_data.wake_turn, delta)
+
+
+## Turns toward the player at up to `deg_per_s`, pivoting on the pelvis so the
+## body doesn't slide.
+func _pivot_turn(deg_per_s: float, delta: float) -> void:
 	var dd := _flat_to_target()
 	if dd.length() < 0.05:
 		return
-	var step := deg_to_rad(ai_data.wake_turn) * delta
+	var step := deg_to_rad(deg_per_s) * delta
 	var turn := clampf(angle_difference(rotation.y, atan2(dd.x, dd.z)), -step, step)
 	if absf(turn) < 0.0001:
 		return
@@ -514,6 +528,16 @@ func _reacting(delta: float) -> void:
 	rotation.y += turn
 	loco.yaw = rotation.y
 	global_position = pivot + (global_position - pivot).rotated(Vector3.UP, turn)
+
+
+## The pelvis's height above the feet's ground (the animated pose): about 1 m
+## standing, under 0.3 m lying.
+func _pelvis_height() -> float:
+	var sk := model.skeleton
+	var pelvis := sk.find_bone(&"pelvis")
+	if pelvis < 0:
+		return INF
+	return (sk.global_transform * sk.get_bone_global_pose(pelvis).origin).y - global_position.y
 
 
 ## True once after it was on the floor: the brain's first choice on its feet.

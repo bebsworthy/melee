@@ -165,6 +165,7 @@ The playtest of 2026-12-11 found a loop: a charged heavy timed on the get-up flo
 
 - **The time on the floor varies:** 0.3 to 1.5 s, drawn each time (`down_min` / `down_max`), so the next charged heavy is a guess.
 - **They turn to face you as they get up** (`wake_turn`, 480°/s from the start of the get-up, pivoting on the pelvis). The 2026-12-12 playtest looped the paladin from behind: it got up facing away, so its shield never came into play. Floored from behind, an enemy now stands facing you.
+- **The blow spins them round** (MEL-wkhx, 2026-12-13): the turn read as the body sliding round on the floor, and hit from behind they fell backward into the player. Now a knockdown first turns them toward you (`fall_turn` 900°/s for the first `fall_turn_time` 0.25 s), so they fall away from you and land on their back facing you. Whatever turn is left (you walked round them, or a backstab's fall) waits until the pelvis is `wake_turn_height` 0.5 m up: they turn as they stand, never lying flat. The smoke checks it (`*_landed`: 0° off the player as the get-up starts, no turn while low).
 - **The knight and the paladin get up behind the shield** (`wake_guard`), from 0.3 s into the get-up until 1 s after they stand. A charged heavy on it costs stance. Earlier in the get-up, it floors them again.
 - **The hollow rolls back 2.2 m** three times in four (`wake_roll`), else gets up in place. Floored from behind, it rolls once it has turned to you, if that is before `wake_roll_by` (0.35 s). It can be hit in the roll.
 

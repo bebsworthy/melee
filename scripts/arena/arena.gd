@@ -2399,13 +2399,22 @@ func _smoke_getups(fails: PackedStringArray) -> String:
 				fails.append("%s after a riposte: rolled %s, crit-locked %s" % [id, e.wake_rolls > r0, e.crit_lock])
 		d.wake_roll = saved
 
-		# 3. Floored from behind: it turns while it gets up and stands facing
-		# the player; the knight and the paladin block a hit late in it.
+		# 3. Floored from behind: the blow spins it round, so it falls away
+		# from the player and lands facing them (MEL-wkhx: it used to fall
+		# back into the player and spin round lying on the floor), gets up
+		# without turning while low, and stands facing the player; the knight
+		# and the paladin block a hit late in it.
 		var back := e.home * Vector3(0, 0, -1.3)
 		d.wake_roll = 0.0
 		for late: bool in [false, true]:
 			await _enemy_reset(e, back, true)
 			_floor(e, charged, -1.0)
+			if not late:
+				var w := await _watch_getup(e)
+				if w.landed > 30.0 or w.floor_turn > 5.0 or w.away < 0.0:
+					fails.append("%s floored from behind: %.0f° off the player as it got up (want 30), turned %.0f° lying (want 5), its pelvis %+.1f m further from the player (want >= 0: not into them)"
+						% [id, w.landed, w.floor_turn, w.away])
+				out.append("%s_landed=%.0f°/%.1fm" % [id, w.landed, w.away])
 			await _until(func() -> bool: return e.getting_up and e._step_t >= 0.95, 4.0)
 			if late:
 				var hp := e.hp
@@ -2451,6 +2460,41 @@ func _smoke_getups(fails: PackedStringArray) -> String:
 		e._respawn_home()
 	player.input_override = {"move": Vector2.ZERO}
 	return " ".join(out)
+
+
+## Watches `e` from a knockdown to the end of its get-up: how far off the
+## player it is as the get-up starts (deg), how much it turned while getting
+## up with its pelvis under wake_turn_height (deg), how much further from the
+## player its pelvis lies than it stood (m).
+func _watch_getup(e: Hollow) -> Dictionary:
+	var d0 := _flat(player.global_position - _pelvis_at(e)).length()
+	var landed := -1.0
+	var away := 0.0
+	var floor_turn := 0.0
+	var yaw := e.rotation.y
+	var t := 0.0
+	while t < 6.0:
+		await get_tree().physics_frame
+		t += 1.0 / Engine.physics_ticks_per_second
+		if e.getting_up:
+			if landed < 0.0:
+				var to := _flat(player.global_position - e.global_position)
+				landed = rad_to_deg(absf(angle_difference(e.rotation.y, atan2(to.x, to.z))))
+				away = _flat(player.global_position - _pelvis_at(e)).length() - d0
+			if e._pelvis_height() < e.ai_data.wake_turn_height:
+				floor_turn += rad_to_deg(absf(angle_difference(yaw, e.rotation.y)))
+		elif landed >= 0.0:
+			break
+		yaw = e.rotation.y
+	return {"landed": landed, "floor_turn": floor_turn, "away": away}
+
+
+## Where `e`'s pelvis is (world): its body, which a knockdown clip carries
+## away from its root.
+func _pelvis_at(e: Node3D) -> Vector3:
+	var sk: Skeleton3D = e.model.skeleton
+	var b := sk.find_bone(&"pelvis")
+	return sk.global_transform * sk.get_bone_global_pose(b).origin if b >= 0 else e.global_position
 
 
 ## A charged heavy lands on `e`, from in front (1) or behind it (-1).

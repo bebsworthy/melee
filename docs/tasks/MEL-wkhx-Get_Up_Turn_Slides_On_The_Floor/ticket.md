@@ -3,9 +3,9 @@ id: MEL-wkhx
 
 title: Get-up turn slides on the floor
 
-status: backlog
-closed:
-status_changed: 2026-12-12T18:15:35Z
+status: done
+closed: 2026-12-13T21:08:16Z
+status_changed: 2026-12-13T21:08:16Z
 
 theme:
 
@@ -19,7 +19,9 @@ related: []
 
 parent:
 
-rank: 196608
+rank:
+
+assignee: agent:claude for Boyd
 ---
 
 # Description
