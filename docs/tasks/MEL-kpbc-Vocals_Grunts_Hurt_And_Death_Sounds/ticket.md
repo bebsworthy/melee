@@ -3,9 +3,9 @@ id: MEL-kpbc
 
 title: 'Vocals: grunts, hurt and death sounds'
 
-status: doing
-closed:
-status_changed: 2026-12-10T06:10:41Z
+status: done
+closed: 2026-12-13T20:00:44Z
+status_changed: 2026-12-13T20:00:44Z
 
 theme:
 
@@ -19,7 +19,7 @@ related: []
 
 parent:
 
-rank: 131072
+rank:
 
 assignee: agent:claude for Boyd
 ---

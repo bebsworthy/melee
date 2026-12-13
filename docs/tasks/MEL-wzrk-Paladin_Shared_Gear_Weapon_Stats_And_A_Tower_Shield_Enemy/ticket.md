@@ -3,9 +3,9 @@ id: MEL-wzrk
 
 title: 'Paladin: shared gear, weapon stats and a tower-shield enemy'
 
-status: doing
-closed:
-status_changed: 2026-12-10T19:49:58Z
+status: done
+closed: 2026-12-13T20:02:50Z
+status_changed: 2026-12-13T20:02:50Z
 
 theme:
 
@@ -19,7 +19,7 @@ related: []
 
 parent:
 
-rank: 196608
+rank:
 ---
 
 # Description
