@@ -426,11 +426,7 @@ func take_hit(ev: HitEvent) -> void:
 	_damage(ev.damage)
 	if is_dead():
 		ev.reaction = "killed"
-		if lying:
-			_play_steps([{"clip": &"", "time": respawn_time}, _death_end_step(false)])
-		else:
-			_play_steps([{"clip": death, "time": _len(death) + respawn_time}, _death_end_step(false)],
-					0.1)
+		_play_death(lying)
 	elif lying:
 		ev.reaction = "on the floor"
 	elif broke:
@@ -459,6 +455,14 @@ func take_hit(ev: HitEvent) -> void:
 		_play_steps([{"clip": clip, "time": _len(clip) - 0.15}], blend)
 	_update_label()
 	hit_taken.emit(ev)
+
+
+## Dies: the death clip (lying: stays down), then the respawn.
+func _play_death(lying := false) -> void:
+	if lying:
+		_play_steps([{"clip": &"", "time": respawn_time}, _death_end_step(false)])
+	else:
+		_play_steps([{"clip": death, "time": _len(death) + respawn_time}, _death_end_step(false)], 0.1)
 
 
 ## Takes stance damage; true if the stance breaks (it refills at once). None

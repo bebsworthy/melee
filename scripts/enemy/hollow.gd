@@ -671,7 +671,15 @@ func _block(ev: HitEvent) -> void:
 			* (1.0 - g.stability if shield else 1.0)
 	_damage(ev.damage * (1.0 - (g.absorb if shield else guard_absorb)))
 	hits += 1
-	if guard_stamina > 0.0 or hp <= 0.0:
+	if is_dead():
+		# The chip through the guard kills: it dies behind it.
+		ev.result = HitEvent.Result.BLOCKED
+		ev.reaction = "killed through the guard"
+		guarding = false
+		_stop_attack(0.0)
+		jolt.kick(ev.direction, jolt_light)
+		_play_death()
+	elif guard_stamina > 0.0:
 		ev.result = HitEvent.Result.BLOCKED
 		ev.reaction = "blocked%s (guard %.0f)" % [" mid-swing" if is_attacking() else "", guard_stamina]
 		blocks += 1

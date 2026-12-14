@@ -208,9 +208,10 @@ func _smoke_gear_run() -> void:
 	await _wait(0.5)
 	var gear := await _smoke_gear(fails)
 	var pal := await _smoke_paladin(fails)
+	var chip := await _smoke_block_kill(fails)
 	var ups := await _smoke_getups(fails)
 	if fails.is_empty():
-		print("SMOKE_OK arena gear: %s %s %s" % [gear, pal, ups])
+		print("SMOKE_OK arena gear: %s %s %s %s" % [gear, pal, chip, ups])
 	else:
 		print("SMOKE_FAIL arena gear: " + "; ".join(fails))
 	await _quiet()
@@ -2335,6 +2336,31 @@ func _smoke_paladin(fails: PackedStringArray) -> String:
 ## rolls out of reach and can be hit in the roll. Floored from behind, each
 ## turns to face the player as it gets up. Then the player's own charged
 ## heavies, at the timing that looped the old get-up, from in front and behind.
+## A blocked hit whose chip damage kills: the hollow (it blocks with its
+## sword, which lets damage through) dies behind its guard and doesn't stand
+## there dead (MEL-dmkc playtest).
+func _smoke_block_kill(fails: PackedStringArray) -> String:
+	if hollow.get_parent() == null:
+		add_child(hollow)
+	for x in enemies:
+		x.active = false
+	await _enemy_reset(hollow, hollow.home * Vector3(0, 0, 1.6), true)
+	hollow.guarding = true
+	hollow.hp = 1.0
+	var ev := HitEvent.from_attack(player, player.action(&"heavy_a"), player.model.right_weapon)
+	ev.victim = hollow
+	ev.position = hollow.global_position + Vector3.UP
+	ev.direction = -hollow.global_basis.z
+	hollow.take_hit(ev)
+	await _wait(0.3)
+	if ev.result != HitEvent.Result.BLOCKED or not hollow.is_dead() or hollow.reaction != hollow.death:
+		fails.append("block kill: result %s, dead %s, reaction %s (want the death clip)" % [
+			HitEvent.Result.keys()[ev.result], hollow.is_dead(), hollow.reaction])
+	var out := "block_kill=%s" % hollow.reaction
+	await _enemy_reset(hollow, hollow.home * Vector3(0, 0, 1.6))
+	return out
+
+
 func _smoke_getups(fails: PackedStringArray) -> String:
 	var out := PackedStringArray()
 	var charged := player.action(&"heavy_charged")
