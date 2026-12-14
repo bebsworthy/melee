@@ -3,9 +3,9 @@ id: MEL-dmkc
 
 title: No heal animation when holding the shield
 
-status: backlog
-closed:
-status_changed: 2026-12-08T11:45:04Z
+status: done
+closed: 2026-12-14T06:14:09Z
+status_changed: 2026-12-14T06:14:09Z
 
 theme:
 
@@ -15,11 +15,13 @@ created: 2026-12-08T11:45:04Z
 
 blocks: []
 
-related: []
+related: [MEL-xzyt]
 
 parent:
 
-rank: 415061
+rank:
+
+assignee: agent:claude for Boyd
 ---
 
 # Description

@@ -62,6 +62,12 @@ const FALLBACK := &"sword"
 ## (`GuardData.held`).
 @export var guard: GuardData
 
+@export_group("Actions")
+## The stance's own version of an action, by id (the version keeps the id):
+## with a shield in the left hand, the sword hand drinks (`heal` →
+## data/actions/variants/heal_sword_hand.tres).
+@export var actions: Dictionary[StringName, ActionData] = {}
+
 static var _cache := {}
 
 

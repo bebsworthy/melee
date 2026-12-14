@@ -1,6 +1,7 @@
-[gd_resource type="Resource" script_class="StanceData" load_steps=2 format=3]
+[gd_resource type="Resource" script_class="StanceData" load_steps=3 format=3]
 
 [ext_resource type="Script" path="res://scripts/combat/stance_data.gd" id="1_script"]
+[ext_resource type="Resource" path="res://data/actions/variants/heal_sword_hand.tres" id="heal_sword_hand"]
 
 [resource]
 script = ExtResource("1_script")
@@ -15,3 +16,6 @@ guard_recoil_time = 0.5
 grip_clip = &"ual2/Idle_Shield"
 tuck_clip = &"ual2/Idle_Shield"
 guard_arc = 160.0
+actions = Dictionary[StringName, Resource]({
+&"heal": ExtResource("heal_sword_hand")
+})

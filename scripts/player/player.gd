@@ -225,6 +225,7 @@ var upper := ActionRunner.new()
 var arm_weight := 0.0
 var tuck_weight := 0.0
 var carry_weight := 0.0
+var _carry_wrist := Vector3.ZERO
 var grip_weight := 0.0
 var swap_weight := 0.0
 var _swap_t := 0.0
@@ -774,7 +775,7 @@ func _try_buffered(ended: ActionData = null) -> void:
 		_resolve_press(InputHistory.Outcome.FIRED, String(upper.action.id) if upper.is_running() else String(id))
 		buffer.consume()
 		return
-	var next: ActionData = actions.get(id)
+	var next: ActionData = stance.actions.get(id, actions.get(id))
 	# A light that would swing now: a riposte or backstab if one is on.
 	if buffer.action == &"light" and is_attack(next) and not airborne:
 		var c := find_crit()
@@ -1791,14 +1792,22 @@ func set_stance(s: StanceData, fade := true) -> void:
 func _update_carry(delta: float) -> void:
 	var w: WeaponData = model.right_weapon
 	var goal := 0.0
-	if w != null and w.carry_wrist != Vector3.ZERO:
+	var bend := w.carry_wrist if w != null else Vector3.ZERO
+	if state == State.ACTION and runner.action.carry_wrist != Vector3.ZERO:
+		bend = runner.action.carry_wrist
+	if w != null and bend != Vector3.ZERO:
 		if state == State.ACTION:
 			goal = runner.action.carry
 		elif state == State.LOCO:
 			goal = w.carry_run * clampf(anim_speed / tuning.run_speed, 0.0, 1.0)
 	var fade := w.carry_fade if w != null else 0.1
 	carry_weight = move_toward(carry_weight, goal, delta / fade)
-	model.hand_grip.wrist = w.carry_wrist if w != null else Vector3.ZERO
+	# The bend eases to a new rotation while it shows, holds while it fades.
+	if carry_weight <= 0.0:
+		_carry_wrist = bend
+	elif goal > 0.0:
+		_carry_wrist = _carry_wrist.move_toward(bend, 180.0 * delta / fade)
+	model.hand_grip.wrist = _carry_wrist
 	model.hand_grip.wrist_weight = carry_weight
 
 

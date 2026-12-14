@@ -17,7 +17,7 @@ const CUSTOM_CLIPS: Array[AnimationLibrary] = [
 static var _custom_lib: AnimationLibrary
 ## Clips mirrored left ↔ right at load (ClipMirror), as "mirror/<name>": the
 ## left hand's weapon swaps reach over the left shoulder.
-const MIRRORED := {&"Sword_Exit": &"ual1/Sword_Exit", &"Sword_Enter": &"ual1/Sword_Enter"}
+const MIRRORED := {&"Sword_Exit": &"ual1/Sword_Exit", &"Sword_Enter": &"ual1/Sword_Enter", &"Consume": &"ual2/Consume"}
 static var _mirror_lib: AnimationLibrary
 ## Poses and clips built by tools/make_poses.gd, as "pose/<name>".
 const POSES := ["shield_carry", "roll_back", "back_check_l", "back_check_r"]

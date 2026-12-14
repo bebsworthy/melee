@@ -117,3 +117,19 @@ func test_roll_and_backstep_cost_weight() -> void:
 	for id in ["roll", "backstep"]:
 		assert_bool((load("res://data/actions/%s.tres" % id) as ActionData).weight_cost).is_true()
 	assert_bool((load("res://data/actions/light_a.tres") as ActionData).weight_cost).is_false()
+
+
+func test_shield_stances_drink_with_the_sword_hand() -> void:
+	# MEL-dmkc: the shield's arm layer holds the left arm, so a stance with a
+	# shield drinks from the right hand (the mirrored clip, blade bent down).
+	var base := load("res://data/actions/heal.tres") as ActionData
+	assert_bool(StanceData.load_id("sword").actions.has(&"heal")).is_false()
+	for id in ["sword_shield", "sword_tower_shield"]:
+		var h: ActionData = StanceData.load_id(id).actions.get(&"heal")
+		assert_object(h).is_not_null()
+		assert_str(String(h.id)).is_equal("heal")
+		assert_str(String(h.clip)).is_equal("mirror/Consume")
+		assert_float(h.carry).is_equal(1.0)
+		assert_bool(h.carry_wrist != Vector3.ZERO).is_true()
+		assert_float(h.duration).is_equal(base.duration)
+		assert_float(h.effect_at).is_equal(base.effect_at)

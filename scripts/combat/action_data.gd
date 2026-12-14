@@ -153,6 +153,10 @@ const WINDOW_NAMES := ["iframes", "cancel_roll", "cancel_move", "rotation_free",
 ## Weight of the held weapon's carry bend during this action
 ## (`WeaponData.carry_wrist`: the roll keeps the blade off the head).
 @export_range(0.0, 1.0, 0.05) var carry := 0.0
+## The action's own carry bend (hand local, euler deg), in place of the
+## weapon's `carry_wrist` (zero: the weapon's): the sword-hand drink holds
+## the blade down, not up behind the head.
+@export var carry_wrist := Vector3.ZERO
 
 @export_group("Effect")
 ## Action time (s) the action's effect happens (heal: the drink lands). An
