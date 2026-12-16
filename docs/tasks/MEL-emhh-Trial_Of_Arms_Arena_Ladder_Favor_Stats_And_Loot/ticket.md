@@ -3,9 +3,9 @@ id: MEL-emhh
 
 title: 'Trial of Arms: arena ladder, Favor, stats and loot'
 
-status: backlog
+status: doing
 closed:
-status_changed: 2026-12-13T20:30:17Z
+status_changed: 2026-12-16T19:11:10Z
 
 theme:
 
@@ -19,7 +19,7 @@ related: []
 
 parent:
 
-rank: 655360
+rank: 65536
 ---
 
 # Description

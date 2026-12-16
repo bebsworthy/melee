@@ -20,3 +20,4 @@ tools/blender/paladin/__pycache__/
 tools/blender/weapons/__pycache__/
 # Blender working files (sources for the generated assets; too big for the repo)
 blend/
+tools/blender/arena/__pycache__/

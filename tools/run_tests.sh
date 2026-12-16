@@ -31,6 +31,7 @@ SMOKE_SCENES=(
   "res://scenes/debug/mocap_viewer.tscn"
   "res://scenes/arena/arena.tscn"
   "res://scenes/arena/arena.tscn --only=gear"
+  "res://scenes/trial/trial.tscn"
 )
 ERROR_PATTERN='SCRIPT ERROR|Parse Error|^ERROR:|^\s*ERROR:'
 

@@ -19,6 +19,15 @@ default:
 play *args:
     {{godot}} --path . scenes/arena/arena.tscn {{ if args != "" { "-- " + args } else { "" } }}
 
+# Play the Trial of Arms (the colosseum); G opens and shuts the gates
+trial *args:
+    {{godot}} --path . scenes/trial/trial.tscn {{ if args != "" { "-- " + args } else { "" } }}
+
+# Pictures of the colosseum from set places, e.g. `just trial-shots /tmp/shots --only=play,box --fps`
+trial-shots dir *args:
+    mkdir -p {{dir}}
+    {{qh}} {{godot}} --path . scenes/trial/trial.tscn -- --shots={{absolute_path(dir)}} {{args}}
+
 # Open the project in the Godot editor
 edit:
     {{godot}} --path . -e
@@ -76,6 +85,18 @@ sfx *args:
     {{qh}} {{godot}} --headless --path . -s res://tools/make_sfx.gd {{ if args != "" { "-- " + args } else { "" } }}
     {{qh}} {{godot}} --headless --path . --import
 
+# Rebuild the colosseum: statues posed in Godot, textures and meshes in Blender, then the scene
+arena-assets *args:
+    mkdir -p blend/statues && touch blend/.gdignore
+    {{qh}} {{godot}} --headless --path . -s res://tools/pose_statues.gd -- --out={{justfile_directory()}}/blend/statues
+    {{qh}} {{blender}} -b --python-exit-code 1 --python tools/blender/arena/export_arena.py -- --statues={{justfile_directory()}}/blend/statues {{args}}
+    just import
+    just colosseum
+
+# Put scenes/trial/colosseum.tscn together from assets/arena/ (props, fires, collision, light)
+colosseum:
+    {{qh}} {{godot}} --headless --path . -s res://tools/make_colosseum.gd
+
 # Copy the Kenney recordings from downloads/ into assets/audio/kenney/
 kenney:
     tools/import_kenney.sh
@@ -98,6 +119,10 @@ woosh-studio port="7861":
 # Batch takes from a prompts JSON, e.g. `just woosh-gen tools/woosh/prompts_clangs.json /tmp/clangs 6`
 woosh-gen prompts out takes="6":
     cd {{woosh}} && uv run python {{justfile_directory()}}/tools/woosh/gen_oneshots.py {{absolute_path(prompts)}} {{absolute_path(out)}} {{takes}}
+
+# Cut picked takes to length, timing and loudness, e.g. `just woosh-cut tools/woosh/picks_combat.json /tmp/takes assets/_private/sfx/woosh`
+woosh-cut picks takes out:
+    cd {{woosh}} && uv run python {{justfile_directory()}}/tools/woosh/cut_takes.py {{absolute_path(picks)}} {{absolute_path(takes)}} {{absolute_path(out)}}
 
 # Install Woosh and its weights (~3.5 GB) into $WOOSH_DIR (default ~/woosh)
 woosh-install:

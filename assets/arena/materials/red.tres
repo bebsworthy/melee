@@ -1,0 +1,16 @@
+[gd_resource type="ShaderMaterial" load_steps=5 format=3]
+
+[ext_resource type="Shader" path="res://assets/arena/materials/cloth.gdshader" id="shader"]
+[ext_resource type="Texture2D" path="res://assets/arena/textures/cloth_albedo.jpg" id="t0"]
+[ext_resource type="Texture2D" path="res://assets/arena/textures/cloth_normal.jpg" id="t1"]
+[ext_resource type="Texture2D" path="res://assets/arena/textures/clouds_arh.jpg" id="t2"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("shader")
+shader_parameter/weave_albedo = ExtResource("t0")
+shader_parameter/weave_normal = ExtResource("t1")
+shader_parameter/noise_tex = ExtResource("t2")
+shader_parameter/tint = Color(0.48, 0.09, 0.06, 1)
+shader_parameter/faded = Color(0.6, 0.28, 0.18, 1)
+shader_parameter/wind = 0.22

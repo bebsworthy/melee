@@ -1,0 +1,22 @@
+[gd_scene load_steps=6 format=3]
+
+[ext_resource type="Script" path="res://scripts/trial/trial.gd" id="1_trial"]
+[ext_resource type="PackedScene" path="res://scenes/trial/colosseum.tscn" id="2_colosseum"]
+[ext_resource type="PackedScene" path="res://scenes/player/player.tscn" id="3_player"]
+[ext_resource type="PackedScene" path="res://scenes/camera/camera_rig.tscn" id="4_rig"]
+[ext_resource type="PackedScene" path="res://scenes/enemy/hollow.tscn" id="5_hollow"]
+
+[node name="Trial" type="Node3D"]
+script = ExtResource("1_trial")
+
+[node name="Colosseum" parent="." instance=ExtResource("2_colosseum")]
+
+[node name="Player" parent="." node_paths=PackedStringArray("camera_rig") instance=ExtResource("3_player")]
+transform = Transform3D(0, 0, 1, 0, 1, 0, -1, 0, 0, -13, 0, 0)
+camera_rig = NodePath("../CameraRig")
+
+[node name="CameraRig" parent="." node_paths=PackedStringArray("target") instance=ExtResource("4_rig")]
+target = NodePath("../Player")
+
+[node name="Hollow" parent="." instance=ExtResource("5_hollow")]
+transform = Transform3D(0, 0, -1, 0, 1, 0, 1, 0, 0, 6, 0, 0)

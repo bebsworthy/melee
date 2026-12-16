@@ -20,7 +20,7 @@ for f in "$TMP"/impact/Audio/impactMetal_{light,medium,heavy}_00?.ogg \
 		"$TMP"/impact/Audio/impactSoft_medium_00?.ogg \
 		"$TMP"/impact/Audio/impactWood_heavy_00?.ogg "$TMP"/impact/Audio/impactPlate_heavy_00?.ogg \
 		"$TMP"/impact/Audio/footstep_concrete_00?.ogg "$TMP"/rpg/Audio/drawKnife?.ogg \
-		"$TMP"/rpg/Audio/cloth*.ogg; do
+		"$TMP"/rpg/Audio/cloth*.ogg "$TMP"/rpg/Audio/creak?.ogg; do
 	peak=$(ffmpeg -hide_banner -i "$f" -af volumedetect -f null - 2>&1 | sed -n 's/.*max_volume: \([-0-9.]*\) dB.*/\1/p')
 	gain=$(echo "-1 - ($peak)" | bc)
 	ffmpeg -v error -y -i "$f" -af "volume=${gain}dB" -c:a pcm_s16le "$OUT/$(basename "${f%.ogg}").wav"

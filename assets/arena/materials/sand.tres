@@ -1,0 +1,23 @@
+[gd_resource type="ShaderMaterial" load_steps=10 format=3]
+
+[ext_resource type="Shader" path="res://assets/arena/materials/sand.gdshader" id="shader"]
+[ext_resource type="Texture2D" path="res://assets/arena/textures/sand_albedo.jpg" id="t0"]
+[ext_resource type="Texture2D" path="res://assets/arena/textures/sand_normal.jpg" id="t1"]
+[ext_resource type="Texture2D" path="res://assets/arena/textures/sand_arh.jpg" id="t2"]
+[ext_resource type="Texture2D" path="res://assets/arena/textures/ashlar_albedo.jpg" id="t3"]
+[ext_resource type="Texture2D" path="res://assets/arena/textures/ashlar_normal.jpg" id="t4"]
+[ext_resource type="Texture2D" path="res://assets/arena/textures/ashlar_arh.jpg" id="t5"]
+[ext_resource type="Texture2D" path="res://assets/arena/textures/medallion_arh.jpg" id="t6"]
+[ext_resource type="Texture2D" path="res://assets/arena/textures/clouds_arh.jpg" id="t7"]
+
+[resource]
+render_priority = 0
+shader = ExtResource("shader")
+shader_parameter/albedo_tex = ExtResource("t0")
+shader_parameter/normal_tex = ExtResource("t1")
+shader_parameter/arh_tex = ExtResource("t2")
+shader_parameter/pave_albedo = ExtResource("t3")
+shader_parameter/pave_normal = ExtResource("t4")
+shader_parameter/pave_arh = ExtResource("t5")
+shader_parameter/emblem_tex = ExtResource("t6")
+shader_parameter/noise_tex = ExtResource("t7")

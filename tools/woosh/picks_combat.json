@@ -1,0 +1,20 @@
+{
+ "hit_flesh":   {"peak_at": 0.015, "len": 0.36, "fade": 0.10, "level": -13, "hp": 45,
+   "takes": ["hit_flesh_b_2", "hit_flesh_b_3", "hit_flesh_b_6", "hit_flesh_b_7", "hit_flesh_b_8", "hit_flesh_b_10"]},
+ "hit_heavy":   {"peak_at": 0.020, "len": 0.70, "fade": 0.25, "level": -10.5, "hp": 35,
+   "takes": ["hit_heavy_a_1", "hit_heavy_a_2", "hit_heavy_a_3", "hit_heavy_a_7", "hit_heavy_a_10"]},
+ "hurt":        {"peak_at": 0.020, "len": 0.60, "fade": 0.20, "level": -10.5, "hp": 40,
+   "takes": ["hurt_b_1", "hurt_b_3", "hurt_b_7", "hurt_a_2", "hurt_a_4"]},
+ "swing":       {"peak_at": 0.140, "len": 0.55, "fade": 0.15, "level": -12, "hp": 90,
+   "takes": ["swing_a_3", "swing_a_4", "swing_a_5", "swing_a_7", "swing_a_8", "swing_a_10"]},
+ "swing_heavy": {"peak_at": 0.180, "len": 0.80, "fade": 0.25, "level": -9, "hp": 60,
+   "takes": ["swing_heavy_a_2", "swing_heavy_a_3", "swing_heavy_a_7", "swing_heavy_a_9"]},
+ "guard_break_boom": {"peak_at": 0.020, "len": 1.50, "fade": 0.60, "level": -8, "hp": 28,
+   "takes": ["guard_break_boom_a_1", "guard_break_boom_a_2", "guard_break_boom_a_4", "guard_break_boom_a_6"]},
+ "body_fall":   {"peak_at": 0.030, "len": 1.00, "fade": 0.30, "level": -9.5, "hp": 35,
+   "takes": ["body_fall_a_1", "body_fall_a_2", "body_fall_a_8", "body_fall_a_9", "body_fall_a_10"]},
+ "heal":        {"len": 1.90, "fade": 0.60, "level": -13, "hp": 70, "mix": [
+   [["heal_gulp_a_1", 0.00, 0], ["heal_gulp_a_6", 0.30, 0], ["heal_gulp_a_10", 0.58, 0], ["heal_chime_a_7", 0.55, -11]],
+   [["heal_gulp_a_5", 0.00, 0], ["heal_gulp_a_10", 0.33, 0], ["heal_gulp_a_1", 0.64, 0], ["heal_chime_a_3", 0.55, -11]],
+   [["heal_gulp_a_6", 0.00, 0], ["heal_gulp_a_13", 0.29, 0], ["heal_gulp_a_5", 0.52, 0], ["heal_chime_a_1", 0.55, -11]]]}
+}

@@ -1,0 +1,26 @@
+{
+ "gate_rise_a": {
+  "text": "heavy iron portcullis being raised by a chain winch, rattling chains and grinding metal, castle gate opening",
+  "tail": 0.4
+ },
+ "gate_rise_b": {
+  "text": "large metal gate lifting slowly, thick iron chains clanking over a wooden wheel",
+  "tail": 0.4
+ },
+ "gate_rise_c": {
+  "text": "medieval drawbridge chain mechanism ratcheting, heavy chain links moving, stone hall",
+  "tail": 0.4
+ },
+ "gate_fall_a": {
+  "text": "heavy iron portcullis gate slamming down onto stone, a single massive metallic crash",
+  "tail": 0.8
+ },
+ "gate_fall_b": {
+  "text": "huge metal prison gate dropping and slamming shut, deep heavy impact with metal rattle",
+  "tail": 0.8
+ },
+ "gate_fall_c": {
+  "text": "a heavy iron grate falling and hitting the ground, one loud clang with low boom",
+  "tail": 0.8
+ }
+}
